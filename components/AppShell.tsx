@@ -225,8 +225,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             <footer className="app-foot">
               <span>ListJet v1.0.0</span>
               <Link href="/docs">Documentation</Link>
-              <Link href="/docs">Privacy</Link>
-              <Link href="/docs">Terms</Link>
+              <Link href="/privacy">Privacy</Link>
+              <Link href="/terms">Terms</Link>
               <span className="status-chip"><span className="status-dot" /> Status</span>
             </footer>
           </div>

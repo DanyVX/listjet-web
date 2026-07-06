@@ -139,9 +139,14 @@ export default function BillingPage() {
             })}
           </div>
           <p style={{ color: "var(--text-secondary)", fontSize: "0.82rem", marginTop: "1.25rem", textAlign: "center" }}>
-            {paddleError
-              ? paddleError + " Plan buttons will activate once payments are connected."
-              : "Payments are processed securely by Paddle. Cancel any time."}
+            {paddleError ? (
+              paddleError + " Plan buttons will activate once payments are connected."
+            ) : (
+              <>
+                Payments are processed securely by Paddle. Cancel any time — see our{" "}
+                <Link href="/refund-policy">refund policy</Link>.
+              </>
+            )}
           </p>
         </>
       )}

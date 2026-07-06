@@ -27,8 +27,8 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
           </div>
           <div className="footer-col">
             <h4>Legal</h4>
-            <Link href="/docs">Privacy</Link>
-            <Link href="/docs">Terms</Link>
+            <Link href="/privacy">Privacy</Link>
+            <Link href="/terms">Terms</Link>
           </div>
         </div>
         <div className="footer-base">
