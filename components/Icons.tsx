@@ -120,3 +120,10 @@ export function IconBell() {
 export function IconJet() {
   return (<svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M2 13l8-1 4-8 2 1-2 7 6 1v2l-6 1 1 6-2 1-3-6-8 1v-3Z" fill="currentColor"/></svg>);
 }
+
+export function IconSun() {
+  return (<svg width="18" height="18" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="4.5" stroke="currentColor" strokeWidth="1.6"/><path d="M12 2.5v2.5M12 19v2.5M4.2 4.2l1.8 1.8M18 18l1.8 1.8M2.5 12H5M19 12h2.5M4.2 19.8 6 18M18 6l1.8-1.8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"/></svg>);
+}
+export function IconMoon() {
+  return (<svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M20 13.5A8.5 8.5 0 1 1 10.5 4a7 7 0 0 0 9.5 9.5Z" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"/></svg>);
+}

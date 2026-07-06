@@ -67,7 +67,7 @@ export default function Home() {
           <div className="badge-row" style={{ marginTop: "1.75rem" }}>
             <span className="badge">Official eBay Browse API</span>
             <span className="badge">No scraping</span>
-            <span className="badge">Any wholesale supplier</span>
+            <span className="badge">Any eBay seller</span>
             <span className="badge">eBay Motors &amp; general</span>
           </div>
         </Reveal>
@@ -170,7 +170,7 @@ export default function Home() {
             {[
               { icon: <IconStore />, title: "Any supplier", desc: "Point it at any eBay seller's storefront — wholesale, retail arbitrage, or your own catalog." },
               { icon: <IconTag />, title: "Custom pricing formula", desc: "Set your own margin, ad rate, and marketplace fees. Every listing prices itself." },
-              { icon: <IconLayers />, title: "eBay Motors &amp; general", desc: "Auto parts fitment or general merchandise — ListJet formats categories correctly." },
+              { icon: <IconLayers />, title: "eBay Motors & general", desc: "Auto parts fitment or general merchandise — ListJet formats categories correctly." },
               { icon: <IconShield />, title: "Duplicate protection", desc: "Already-listed items are automatically skipped so you never upload the same part twice." },
               { icon: <IconFile />, title: "Upload-ready CSV export", desc: "Formatted for eBay's bulk upload tool from the first row — no manual cleanup." },
               { icon: <IconBolt />, title: "Built for bulk runs", desc: "Generate hundreds of listings in one pass instead of one tab at a time." },
