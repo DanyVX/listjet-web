@@ -1,0 +1,128 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { supabaseBrowser } from "@/lib/supabase-browser";
+
+export default function AuthPage() {
+  const router = useRouter();
+  const [mode, setMode] = useState<"login" | "signup">("login");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError("");
+    setNotice("");
+    setBusy(true);
+
+    try {
+      if (mode === "signup") {
+        const { error: signupError } = await supabaseBrowser.auth.signUp({
+          email,
+          password,
+        });
+        if (signupError) throw signupError;
+        setNotice("Account created. You're signed in — redirecting…");
+      } else {
+        const { error: loginError } =
+          await supabaseBrowser.auth.signInWithPassword({ email, password });
+        if (loginError) throw loginError;
+      }
+      router.push("/dashboard");
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="section" style={{ paddingTop: "3rem" }}>
+      <div className="container-narrow" style={{ maxWidth: 420 }}>
+        <div className="card card-bordered" style={{ padding: "2rem" }}>
+          <h1 className="h2" style={{ marginBottom: "0.25rem", textAlign: "center" }}>
+            {mode === "login" ? "Log in" : "Create your account"}
+          </h1>
+          <p className="sub" style={{ textAlign: "center", marginBottom: "1.75rem" }}>
+            {mode === "login"
+              ? "Welcome back to ListJet."
+              : "Start generating eBay listings in minutes."}
+          </p>
+
+          <form onSubmit={handleSubmit}>
+            <div className="field">
+              <label>Email</label>
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@example.com"
+              />
+            </div>
+            <div className="field">
+              <label>Password</label>
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="At least 6 characters"
+              />
+            </div>
+
+            {error && (
+              <p style={{ color: "#e5484d", fontSize: "0.85rem", marginBottom: "1rem" }}>
+                {error}
+              </p>
+            )}
+            {notice && (
+              <p style={{ color: "var(--text-secondary)", fontSize: "0.85rem", marginBottom: "1rem" }}>
+                {notice}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={busy}
+              className="btn btn-primary btn-lg"
+              style={{ width: "100%", marginTop: "0.5rem" }}
+            >
+              {busy ? "Please wait…" : mode === "login" ? "Log in" : "Sign up"}
+            </button>
+          </form>
+
+          <p style={{ textAlign: "center", marginTop: "1.5rem", fontSize: "0.88rem", color: "var(--text-secondary)" }}>
+            {mode === "login" ? (
+              <>
+                Don&apos;t have an account?{" "}
+                <button
+                  onClick={() => { setMode("signup"); setError(""); setNotice(""); }}
+                  style={{ background: "none", border: "none", color: "var(--accent)", cursor: "pointer", padding: 0, font: "inherit" }}
+                >
+                  Sign up
+                </button>
+              </>
+            ) : (
+              <>
+                Already have an account?{" "}
+                <button
+                  onClick={() => { setMode("login"); setError(""); setNotice(""); }}
+                  style={{ background: "none", border: "none", color: "var(--accent)", cursor: "pointer", padding: 0, font: "inherit" }}
+                >
+                  Log in
+                </button>
+              </>
+            )}
+          </p>
+        </div>
+      </div>
+    </main>
+  );
+}

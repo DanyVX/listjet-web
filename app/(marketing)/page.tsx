@@ -1,0 +1,305 @@
+import Link from "next/link";
+import Reveal from "@/components/Reveal";
+import CountUp from "@/components/CountUp";
+import Magnetic from "@/components/Magnetic";
+import TiltCard from "@/components/TiltCard";
+import ProductPreview from "@/components/ProductPreview";
+import {
+  IconStore,
+  IconTag,
+  IconLayers,
+  IconShield,
+  IconFile,
+  IconBolt,
+  IconSearch,
+  IconWand,
+  IconUpload,
+} from "@/components/Icons";
+
+export default function Home() {
+  return (
+    <main>
+      {/* ── HERO ─────────────────────────────────────── */}
+      <section className="glow-bg" style={{ padding: "6.5rem 2rem 3rem", textAlign: "center" }}>
+        <div className="container-narrow">
+          <div className="eyebrow" style={{ justifyContent: "center", display: "flex" }}>
+            Bulk eBay listing, automated
+          </div>
+          <h1 className="h1" style={{ lineHeight: 1.02 }}>
+            <span className="hollow">List on eBay.</span>
+            <br />
+            <span className="filled">At any scale.</span>
+          </h1>
+          <p className="sub" style={{ margin: "1.1rem 0 2rem" }}>
+            Point ListJet at any supplier, price every item with your own
+            formula, and export an upload-ready eBay CSV in minutes.
+          </p>
+          <div
+            style={{
+              display: "flex",
+              gap: "1.75rem",
+              justifyContent: "center",
+              alignItems: "center",
+              flexWrap: "wrap",
+            }}
+          >
+            <Magnetic>
+              <Link href="/auth" className="btn btn-primary btn-lg btn-morph magnetic">
+                Start free<span className="arrow">→</span>
+              </Link>
+            </Magnetic>
+            <Link href="/docs" className="link-accent">
+              Read the docs <span style={{ fontSize: "1.1rem" }}>›</span>
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      {/* ── INTERACTIVE PRODUCT PREVIEW (real screens) ── */}
+      <section style={{ padding: "0 2rem 4rem" }}>
+        <Reveal>
+          <div style={{ maxWidth: 900, margin: "0 auto" }}>
+            <ProductPreview />
+          </div>
+        </Reveal>
+
+        <Reveal delay={100}>
+          <div className="badge-row" style={{ marginTop: "1.75rem" }}>
+            <span className="badge">Official eBay Browse API</span>
+            <span className="badge">No scraping</span>
+            <span className="badge">Any wholesale supplier</span>
+            <span className="badge">eBay Motors &amp; general</span>
+          </div>
+        </Reveal>
+      </section>
+
+      {/* ── HOW IT WORKS ─────────────────────────────── */}
+      <section id="how" className="section section-gray">
+        <div className="container" style={{ textAlign: "center" }}>
+          <Reveal>
+            <div className="eyebrow" style={{ justifyContent: "center", display: "flex" }}>
+              How it works
+            </div>
+            <h2 className="h2" style={{ marginBottom: "1rem" }}>
+              Three steps. Every time.
+            </h2>
+            <p className="sub" style={{ maxWidth: 520, margin: "0 auto 2.5rem" }}>
+              The same repeatable pipeline, whether you&apos;re listing 10
+              items or 1,000.
+            </p>
+          </Reveal>
+
+          <Reveal delay={100}>
+            <div className="pipeline">
+              <div className="pipeline-node">
+                <div className="pipeline-icon"><IconSearch /></div>
+                <p className="pipeline-label">Search supplier</p>
+              </div>
+              <div className="pipeline-line" />
+              <div className="pipeline-node">
+                <div className="pipeline-icon"><IconWand /></div>
+                <p className="pipeline-label">Auto-price &amp; format</p>
+              </div>
+              <div className="pipeline-line" />
+              <div className="pipeline-node">
+                <div className="pipeline-icon"><IconFile /></div>
+                <p className="pipeline-label">Build CSV</p>
+              </div>
+              <div className="pipeline-line" />
+              <div className="pipeline-node">
+                <div className="pipeline-icon"><IconUpload /></div>
+                <p className="pipeline-label">Upload to eBay</p>
+              </div>
+            </div>
+          </Reveal>
+
+          <div className="grid-3" style={{ textAlign: "left", marginTop: "1rem" }}>
+            <Reveal>
+              <div className="card card-bordered">
+                <div className="chip">01</div>
+                <h3 style={{ fontSize: "1.15rem", fontWeight: 600, marginBottom: "0.5rem" }}>
+                  Configure
+                </h3>
+                <p style={{ color: "var(--text-secondary)", fontSize: "0.92rem", lineHeight: 1.5 }}>
+                  Point ListJet at any eBay seller. Set your keywords, price
+                  filters, and policies once.
+                </p>
+              </div>
+            </Reveal>
+            <Reveal delay={100}>
+              <div className="card card-bordered">
+                <div className="chip">02</div>
+                <h3 style={{ fontSize: "1.15rem", fontWeight: 600, marginBottom: "0.5rem" }}>
+                  Price
+                </h3>
+                <p style={{ color: "var(--text-secondary)", fontSize: "0.92rem", lineHeight: 1.5 }}>
+                  Your margin formula prices every item automatically — fees,
+                  ads, and profit target included.
+                </p>
+              </div>
+            </Reveal>
+            <Reveal delay={200}>
+              <div className="card card-bordered">
+                <div className="chip">03</div>
+                <h3 style={{ fontSize: "1.15rem", fontWeight: 600, marginBottom: "0.5rem" }}>
+                  Export
+                </h3>
+                <p style={{ color: "var(--text-secondary)", fontSize: "0.92rem", lineHeight: 1.5 }}>
+                  Download a CSV ready for eBay&apos;s bulk upload tool. Drop
+                  it in and you&apos;re listed.
+                </p>
+              </div>
+            </Reveal>
+          </div>
+        </div>
+      </section>
+
+      {/* ── FEATURE GRID ──────────────────────────────── */}
+      <section className="section">
+        <div className="container" style={{ textAlign: "center" }}>
+          <Reveal>
+            <div className="eyebrow" style={{ justifyContent: "center", display: "flex" }}>
+              Built for volume sellers
+            </div>
+            <h2 className="h2" style={{ marginBottom: "2.5rem" }}>
+              Everything you need to list fast.
+            </h2>
+          </Reveal>
+
+          <div className="grid-features" style={{ textAlign: "left" }}>
+            {[
+              { icon: <IconStore />, title: "Any supplier", desc: "Point it at any eBay seller's storefront — wholesale, retail arbitrage, or your own catalog." },
+              { icon: <IconTag />, title: "Custom pricing formula", desc: "Set your own margin, ad rate, and marketplace fees. Every listing prices itself." },
+              { icon: <IconLayers />, title: "eBay Motors &amp; general", desc: "Auto parts fitment or general merchandise — ListJet formats categories correctly." },
+              { icon: <IconShield />, title: "Duplicate protection", desc: "Already-listed items are automatically skipped so you never upload the same part twice." },
+              { icon: <IconFile />, title: "Upload-ready CSV export", desc: "Formatted for eBay's bulk upload tool from the first row — no manual cleanup." },
+              { icon: <IconBolt />, title: "Built for bulk runs", desc: "Generate hundreds of listings in one pass instead of one tab at a time." },
+            ].map((f, i) => (
+              <Reveal key={f.title} delay={i * 60}>
+                <TiltCard className="feature-card">
+                  <div className="feature-icon">{f.icon}</div>
+                  <h3>{f.title}</h3>
+                  <p dangerouslySetInnerHTML={{ __html: f.desc }} />
+                </TiltCard>
+              </Reveal>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ── COMPARISON ────────────────────────────────── */}
+      <section className="section section-gray">
+        <div className="container-narrow">
+          <Reveal>
+            <div style={{ textAlign: "center" }}>
+              <div className="eyebrow" style={{ justifyContent: "center", display: "flex" }}>
+                Why bother
+              </div>
+              <h2 className="h2" style={{ marginBottom: "2.5rem" }}>
+                Manual listing vs. ListJet.
+              </h2>
+            </div>
+          </Reveal>
+
+          <Reveal delay={100}>
+            <div className="compare">
+              <div className="compare-row head">
+                <div className="compare-cell">500 listings</div>
+                <div className="compare-cell">By hand</div>
+                <div className="compare-cell">ListJet</div>
+              </div>
+              <div className="compare-row">
+                <div className="compare-cell">Time to list</div>
+                <div className="compare-cell no">Days of copy-paste</div>
+                <div className="compare-cell yes">Minutes</div>
+              </div>
+              <div className="compare-row">
+                <div className="compare-cell">Pricing consistency</div>
+                <div className="compare-cell no">Manual, error-prone</div>
+                <div className="compare-cell yes">Same formula, every item</div>
+              </div>
+              <div className="compare-row">
+                <div className="compare-cell">Duplicate items</div>
+                <div className="compare-cell no">Easy to miss</div>
+                <div className="compare-cell yes">Skipped automatically</div>
+              </div>
+              <div className="compare-row">
+                <div className="compare-cell">Title formatting</div>
+                <div className="compare-cell no">Inconsistent</div>
+                <div className="compare-cell yes">Templated per category</div>
+              </div>
+            </div>
+          </Reveal>
+        </div>
+      </section>
+
+      {/* ── PRICING PREVIEW ──────────────────────────── */}
+      <section className="section">
+        <div className="container" style={{ textAlign: "center" }}>
+          <Reveal>
+            <h2 className="h2" style={{ marginBottom: "0.5rem" }}>
+              Simple pricing.
+            </h2>
+            <p className="sub" style={{ fontSize: "1.1rem", marginBottom: "3rem" }}>
+              Pick a plan based on how many listings you generate each month.
+            </p>
+          </Reveal>
+          <div className="grid-3" style={{ maxWidth: 900, margin: "0 auto" }}>
+            <Reveal>
+              <div className="price-card">
+                <h3 style={{ fontSize: "1rem", fontWeight: 600, marginBottom: "0.75rem" }}>Starter</h3>
+                <div className="price-num">$5<span style={{ fontSize: "1rem", color: "var(--text-secondary)", fontWeight: 400 }}>/mo</span></div>
+                <p className="price-desc">500 listings / month</p>
+                <Link href="/pricing" className="btn btn-secondary btn-lg" style={{ width: "100%", textAlign: "center" }}>
+                  See plans
+                </Link>
+              </div>
+            </Reveal>
+            <Reveal delay={100}>
+              <div className="price-card featured">
+                <div className="price-badge">Most popular</div>
+                <h3 style={{ fontSize: "1rem", fontWeight: 600, margin: "0.5rem 0 0.75rem" }}>Pro</h3>
+                <div className="price-num">$15<span style={{ fontSize: "1rem", color: "var(--text-secondary)", fontWeight: 400 }}>/mo</span></div>
+                <p className="price-desc">2,000 listings / month</p>
+                <Link href="/pricing" className="btn btn-primary btn-lg" style={{ width: "100%", textAlign: "center" }}>
+                  See plans
+                </Link>
+              </div>
+            </Reveal>
+            <Reveal delay={200}>
+              <div className="price-card">
+                <h3 style={{ fontSize: "1rem", fontWeight: 600, marginBottom: "0.75rem" }}>Max</h3>
+                <div className="price-num">$50<span style={{ fontSize: "1rem", color: "var(--text-secondary)", fontWeight: 400 }}>/mo</span></div>
+                <p className="price-desc">10,000 listings / month</p>
+                <Link href="/pricing" className="btn btn-secondary btn-lg" style={{ width: "100%", textAlign: "center" }}>
+                  See plans
+                </Link>
+              </div>
+            </Reveal>
+          </div>
+        </div>
+      </section>
+
+      {/* ── FINAL CTA ─────────────────────────────────── */}
+      <section className="section">
+        <div className="container-narrow">
+          <Reveal>
+            <div className="cta-band glow-bg">
+              <h2 className="h2" style={{ marginBottom: "0.75rem" }}>
+                Ready to list at scale?
+              </h2>
+              <p className="sub" style={{ marginBottom: "1.75rem" }}>
+                Create an account and generate your first CSV today.
+              </p>
+              <Magnetic>
+                <Link href="/auth" className="btn btn-primary btn-lg btn-morph magnetic">
+                  Start free<span className="arrow">→</span>
+                </Link>
+              </Magnetic>
+            </div>
+          </Reveal>
+        </div>
+      </section>
+    </main>
+  );
+}
