@@ -58,8 +58,9 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: themeInit }} />
       </head>
       <body>
+        <a href="#main" className="skip-link">Skip to content</a>
         <ScrollProgress />
-        {children}
+        <div id="main">{children}</div>
       </body>
     </html>
   );

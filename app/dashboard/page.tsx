@@ -141,9 +141,9 @@ export default function DashboardPage() {
             <div className="sw-trend" style={{ color: "var(--text-secondary)" }}>this billing cycle</div>
           </div>
           <div className="stat-widget">
-            <div className="sw-label">Last activity</div>
-            <div className="sw-value" style={{ fontSize: "1.4rem" }}>{used > 0 ? "Today" : "Never"}</div>
-            <div className="sw-trend" style={{ color: "var(--text-secondary)" }}>{used > 0 ? "listing run" : "no runs yet"}</div>
+            <div className="sw-label">Remaining this cycle</div>
+            <div className="sw-value"><CountUp end={remaining} /></div>
+            <div className="sw-trend" style={{ color: "var(--text-secondary)" }}>{plan === "none" ? "no active plan" : "listings left"}</div>
           </div>
         </div>
       )}
@@ -179,8 +179,8 @@ export default function DashboardPage() {
             <div>
               <div className="activity-item">
                 <span className="activity-ico"><IconList /></span>
-                Generated listings
-                <span className="activity-time">Today</span>
+                Generated {used.toLocaleString()} listing{used === 1 ? "" : "s"}
+                <span className="activity-time">this cycle</span>
               </div>
             </div>
           ) : (

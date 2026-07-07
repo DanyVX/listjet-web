@@ -15,9 +15,29 @@ import {
   IconUpload,
 } from "@/components/Icons";
 
+const structuredData = {
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  name: "ListJet",
+  applicationCategory: "BusinessApplication",
+  operatingSystem: "Web",
+  description:
+    "Bulk eBay listing generation. Search any eBay seller, auto-price every item with your own formula, and export upload-ready eBay CSVs in minutes.",
+  url: "https://listjet-web.vercel.app",
+  offers: [
+    { "@type": "Offer", name: "Starter", price: "5", priceCurrency: "USD" },
+    { "@type": "Offer", name: "Pro", price: "15", priceCurrency: "USD" },
+    { "@type": "Offer", name: "Max", price: "50", priceCurrency: "USD" },
+  ],
+};
+
 export default function Home() {
   return (
     <main>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
+      />
       {/* ── HERO ─────────────────────────────────────── */}
       <section className="glow-bg" style={{ padding: "6.5rem 2rem 3rem", textAlign: "center" }}>
         <div className="container-narrow">

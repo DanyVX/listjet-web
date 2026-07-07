@@ -90,7 +90,7 @@ export default function BillingPage() {
                     <div className="detail-line"><span className="dl-label">Price</span><span className="dl-value">${PLAN_INFO[plan].price}/mo</span></div>
                     <div className="detail-line"><span className="dl-label">Renews</span><span className="dl-value">{new Date(row!.usage_reset_at).toLocaleDateString(undefined, { month: "long", day: "numeric" })}</span></div>
                     <div className="detail-line"><span className="dl-label">Member since</span><span className="dl-value">{new Date(row!.created_at).toLocaleDateString(undefined, { month: "long", year: "numeric" })}</span></div>
-                    <div className="detail-line"><span className="dl-label">Status</span><span className="dl-value" style={{ color: "#16a34a" }}>Active</span></div>
+                    <div className="detail-line"><span className="dl-label">Status</span><span className="dl-value" style={{ color: "var(--success)" }}>Active</span></div>
                   </div>
                 </>
               )}
