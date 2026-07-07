@@ -11,14 +11,24 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://listjet-web.vercel.app"),
   title: "ListJet — Bulk eBay listings at any scale",
   description:
-    "Point ListJet at any supplier, price every item automatically, and export upload-ready eBay CSVs in minutes.",
+    "Point ListJet at any eBay seller, price every item automatically, and export upload-ready eBay CSVs in minutes.",
+  icons: { icon: "/icon.svg" },
   openGraph: {
     title: "ListJet — Bulk eBay listings at any scale",
     description:
-      "Search any supplier, auto-price, export eBay-ready CSVs in minutes.",
+      "Search any eBay seller, auto-price, export eBay-ready CSVs in minutes.",
     type: "website",
+    url: "https://listjet-web.vercel.app",
+    images: [{ url: "/og.svg", width: 1200, height: 630, alt: "ListJet — bulk eBay listing generation" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "ListJet — Bulk eBay listings at any scale",
+    description: "Search any eBay seller, auto-price, export eBay-ready CSVs in minutes.",
+    images: ["/og.svg"],
   },
 };
 

@@ -23,7 +23,7 @@ export default function Home() {
       <section className="glow-bg" style={{ padding: "6.5rem 2rem 3rem", textAlign: "center" }}>
         <div className="container-narrow">
           <div className="eyebrow" style={{ justifyContent: "center", display: "flex" }}>
-            Bulk eBay listing, automated
+            For eBay volume sellers
           </div>
           <h1 className="h1" style={{ lineHeight: 1.02 }}>
             <span className="hollow">List on eBay.</span>
@@ -45,12 +45,12 @@ export default function Home() {
           >
             <Magnetic>
               <Link href="/auth" className="btn btn-primary btn-lg btn-morph magnetic">
-                Start free<span className="arrow">→</span>
+                Get started<span className="arrow">→</span>
               </Link>
             </Magnetic>
-            <Link href="/docs" className="link-accent">
-              Read the docs <span style={{ fontSize: "1.1rem" }}>›</span>
-            </Link>
+            <a href="#how" className="link-accent">
+              See how it works <span style={{ fontSize: "1.1rem" }}>↓</span>
+            </a>
           </div>
         </div>
       </section>
@@ -81,7 +81,7 @@ export default function Home() {
               How it works
             </div>
             <h2 className="h2" style={{ marginBottom: "1rem" }}>
-              Three steps. Every time.
+              Four steps. Every time.
             </h2>
             <p className="sub" style={{ maxWidth: 520, margin: "0 auto 2.5rem" }}>
               The same repeatable pipeline, whether you&apos;re listing 10
@@ -113,7 +113,7 @@ export default function Home() {
             </div>
           </Reveal>
 
-          <div className="grid-3" style={{ textAlign: "left", marginTop: "1rem" }}>
+          <div className="grid-steps" style={{ textAlign: "left", marginTop: "1rem" }}>
             <Reveal>
               <div className="card card-bordered">
                 <div className="chip">01</div>
@@ -145,8 +145,20 @@ export default function Home() {
                   Export
                 </h3>
                 <p style={{ color: "var(--text-secondary)", fontSize: "0.92rem", lineHeight: 1.5 }}>
-                  Download a CSV ready for eBay&apos;s bulk upload tool. Drop
-                  it in and you&apos;re listed.
+                  Download a CSV formatted for eBay&apos;s bulk upload tool —
+                  titles, prices, images, and categories already in place.
+                </p>
+              </div>
+            </Reveal>
+            <Reveal delay={300}>
+              <div className="card card-bordered">
+                <div className="chip">04</div>
+                <h3 style={{ fontSize: "1.15rem", fontWeight: 600, marginBottom: "0.5rem" }}>
+                  Upload
+                </h3>
+                <p style={{ color: "var(--text-secondary)", fontSize: "0.92rem", lineHeight: 1.5 }}>
+                  Drop the file into eBay Seller Hub&apos;s upload tool.
+                  You review everything — nothing goes live without you.
                 </p>
               </div>
             </Reveal>
@@ -162,13 +174,13 @@ export default function Home() {
               Built for volume sellers
             </div>
             <h2 className="h2" style={{ marginBottom: "2.5rem" }}>
-              Everything you need to list fast.
+              Built for the listing grind.
             </h2>
           </Reveal>
 
           <div className="grid-features" style={{ textAlign: "left" }}>
             {[
-              { icon: <IconStore />, title: "Any supplier", desc: "Point it at any eBay seller's storefront — wholesale, retail arbitrage, or your own catalog." },
+              { icon: <IconStore />, title: "Any supplier", desc: "Point it at any eBay seller's storefront — wholesale suppliers or retail arbitrage sources." },
               { icon: <IconTag />, title: "Custom pricing formula", desc: "Set your own margin, ad rate, and marketplace fees. Every listing prices itself." },
               { icon: <IconLayers />, title: "eBay Motors & general", desc: "Auto parts fitment or general merchandise — ListJet formats categories correctly." },
               { icon: <IconShield />, title: "Duplicate protection", desc: "Already-listed items are automatically skipped so you never upload the same part twice." },
@@ -204,7 +216,7 @@ export default function Home() {
           <Reveal delay={100}>
             <div className="compare">
               <div className="compare-row head">
-                <div className="compare-cell">500 listings</div>
+                <div className="compare-cell">A batch of listings</div>
                 <div className="compare-cell">By hand</div>
                 <div className="compare-cell">ListJet</div>
               </div>
@@ -228,6 +240,16 @@ export default function Home() {
                 <div className="compare-cell no">Inconsistent</div>
                 <div className="compare-cell yes">Templated per category</div>
               </div>
+              <div className="compare-row">
+                <div className="compare-cell">Item images</div>
+                <div className="compare-cell no">Copy one by one</div>
+                <div className="compare-cell yes">Pulled from the source listing</div>
+              </div>
+              <div className="compare-row">
+                <div className="compare-cell">Category mapping</div>
+                <div className="compare-cell no">Pick per item</div>
+                <div className="compare-cell yes">Set once per run</div>
+              </div>
             </div>
           </Reveal>
         </div>
@@ -250,8 +272,13 @@ export default function Home() {
                 <h3 style={{ fontSize: "1rem", fontWeight: 600, marginBottom: "0.75rem" }}>Starter</h3>
                 <div className="price-num">$5<span style={{ fontSize: "1rem", color: "var(--text-secondary)", fontWeight: 400 }}>/mo</span></div>
                 <p className="price-desc">500 listings / month</p>
-                <Link href="/pricing" className="btn btn-secondary btn-lg" style={{ width: "100%", textAlign: "center" }}>
-                  See plans
+                <ul className="price-feat">
+                  <li>Any eBay seller as source</li>
+                  <li>Custom pricing formula</li>
+                  <li>CSV export</li>
+                </ul>
+                <Link href="/auth" className="btn btn-secondary btn-lg" style={{ width: "100%", textAlign: "center" }}>
+                  Get started
                 </Link>
               </div>
             </Reveal>
@@ -261,8 +288,13 @@ export default function Home() {
                 <h3 style={{ fontSize: "1rem", fontWeight: 600, margin: "0.5rem 0 0.75rem" }}>Pro</h3>
                 <div className="price-num">$15<span style={{ fontSize: "1rem", color: "var(--text-secondary)", fontWeight: 400 }}>/mo</span></div>
                 <p className="price-desc">2,000 listings / month</p>
-                <Link href="/pricing" className="btn btn-primary btn-lg" style={{ width: "100%", textAlign: "center" }}>
-                  See plans
+                <ul className="price-feat">
+                  <li>Everything in Starter</li>
+                  <li>eBay Motors + general</li>
+                  <li>Priority generation queue</li>
+                </ul>
+                <Link href="/auth" className="btn btn-primary btn-lg" style={{ width: "100%", textAlign: "center" }}>
+                  Get started
                 </Link>
               </div>
             </Reveal>
@@ -271,8 +303,13 @@ export default function Home() {
                 <h3 style={{ fontSize: "1rem", fontWeight: 600, marginBottom: "0.75rem" }}>Max</h3>
                 <div className="price-num">$50<span style={{ fontSize: "1rem", color: "var(--text-secondary)", fontWeight: 400 }}>/mo</span></div>
                 <p className="price-desc">10,000 listings / month</p>
-                <Link href="/pricing" className="btn btn-secondary btn-lg" style={{ width: "100%", textAlign: "center" }}>
-                  See plans
+                <ul className="price-feat">
+                  <li>Everything in Pro</li>
+                  <li>Highest monthly ceiling</li>
+                  <li>Built for daily bulk runs</li>
+                </ul>
+                <Link href="/auth" className="btn btn-secondary btn-lg" style={{ width: "100%", textAlign: "center" }}>
+                  Get started
                 </Link>
               </div>
             </Reveal>
@@ -288,12 +325,15 @@ export default function Home() {
               <h2 className="h2" style={{ marginBottom: "0.75rem" }}>
                 Ready to list at scale?
               </h2>
-              <p className="sub" style={{ marginBottom: "1.75rem" }}>
-                Create an account and generate your first CSV today.
+              <p className="sub" style={{ marginBottom: "0.75rem" }}>
+                Generate your first CSV in under two minutes.
+              </p>
+              <p style={{ color: "var(--text-secondary)", fontSize: "0.9rem", marginBottom: "1.75rem" }}>
+                Built by an eBay seller running 8,000+ live listings — for sellers who move volume.
               </p>
               <Magnetic>
                 <Link href="/auth" className="btn btn-primary btn-lg btn-morph magnetic">
-                  Start free<span className="arrow">→</span>
+                  Get started<span className="arrow">→</span>
                 </Link>
               </Magnetic>
             </div>

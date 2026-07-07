@@ -32,7 +32,7 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
           </div>
         </div>
         <div className="footer-base">
-          <p>© 2026 ListJet. All rights reserved.</p>
+          <p>© 2026 ListJet. Built by a seller, for sellers.</p>
         </div>
       </footer>
     </>

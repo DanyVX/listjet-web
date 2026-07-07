@@ -69,7 +69,8 @@ export default function Nav() {
             <Link href="/pricing" className={isActive("/pricing") ? "active-link" : ""}>Pricing</Link>
             <Link href="/docs" className={isActive("/docs") ? "active-link" : ""}>Docs</Link>
             <ThemeToggle />
-            <Link href="/auth" className="btn btn-primary btn-sm">Log in</Link>
+            <Link href="/auth">Log in</Link>
+            <Link href="/auth" className="btn btn-primary btn-sm">Get started</Link>
           </>
         )}
       </div>

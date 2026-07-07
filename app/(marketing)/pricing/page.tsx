@@ -1,15 +1,13 @@
-import Link from "next/link";
-import Reveal from "@/components/Reveal";
+"use client";
 
-export const metadata = {
-  title: "Pricing — ListJet",
-  description: "Simple, usage-based pricing for bulk eBay listing.",
-};
+import Link from "next/link";
+import { useState } from "react";
+import Reveal from "@/components/Reveal";
 
 const faqs = [
   {
     q: "How is a plan measured?",
-    a: "By listings generated per month — every row in a CSV you export counts once, whether it's 5 items or 500 in a single run.",
+    a: "By listings generated per month — every row in a CSV you export counts once.",
   },
   {
     q: "What happens if I go over my limit?",
@@ -17,11 +15,11 @@ const faqs = [
   },
   {
     q: "Do I need my own eBay API keys?",
-    a: "No. ListJet runs on its own eBay connection, so there's nothing to configure on your end — just sign up and start generating.",
+    a: "No — ListJet uses its own eBay API connection. Nothing to configure on your end.",
   },
   {
     q: "Which suppliers does it work with?",
-    a: "Any seller on eBay. Point ListJet at their username and it sources items via eBay's official Browse API — no scraping, no gray areas.",
+    a: "Any seller on eBay. ListJet searches their public listings via eBay's official Browse API — no scraping, no gray areas.",
   },
   {
     q: "Does it list items automatically on my account?",
@@ -32,6 +30,25 @@ const faqs = [
     a: "Yes, upgrade or downgrade any time from your dashboard. Changes take effect on your next billing cycle.",
   },
 ];
+
+function FaqItem({ q, a }: { q: string; a: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="faq-item">
+      <button
+        className="faq-q"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+      >
+        {q}
+        <svg className="faq-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none">
+          <path d="M6 9l6 6 6-6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
+        </svg>
+      </button>
+      <p className={`faq-a ${open ? "open" : ""}`}>{a}</p>
+    </div>
+  );
+}
 
 export default function Pricing() {
   return (
@@ -58,7 +75,7 @@ export default function Pricing() {
                 <p className="price-desc">For testing the waters</p>
                 <ul className="price-feat">
                   <li>500 listings / month</li>
-                  <li>Any supplier</li>
+                  <li>Any eBay seller as source</li>
                   <li>Custom pricing formula</li>
                   <li>CSV export</li>
                   <li>Duplicate protection</li>
@@ -73,14 +90,14 @@ export default function Pricing() {
             <Reveal delay={100}>
               <div className="price-card featured">
                 <div className="price-badge">Most popular</div>
-                <h3 style={{ fontSize: "1rem", fontWeight: 600, margin: "0.5rem 0 0.75rem" }}>Pro</h3>
+                <h3 style={{ fontSize: "1rem", fontWeight: 700, margin: "0.5rem 0 0.75rem" }}>Pro</h3>
                 <div className="price-num">$15<span style={{ fontSize: "1rem", color: "var(--text-secondary)", fontWeight: 400 }}>/mo</span></div>
                 <p className="price-desc">For sellers who move volume</p>
                 <ul className="price-feat">
                   <li>2,000 listings / month</li>
                   <li>Everything in Starter</li>
                   <li>eBay Motors + general</li>
-                  <li>Priority queue on generation</li>
+                  <li>Priority generation queue</li>
                 </ul>
                 <p className="price-example">≈ 66 listings/day at full volume</p>
                 <Link href="/auth" className="btn btn-primary btn-lg" style={{ width: "100%", textAlign: "center" }}>
@@ -98,6 +115,7 @@ export default function Pricing() {
                   <li>10,000 listings / month</li>
                   <li>Everything in Pro</li>
                   <li>Highest monthly ceiling</li>
+                  <li>Built for daily bulk runs</li>
                 </ul>
                 <p className="price-example">≈ 333 listings/day at full volume</p>
                 <Link href="/auth" className="btn btn-secondary btn-lg" style={{ width: "100%", textAlign: "center" }}>
@@ -108,7 +126,7 @@ export default function Pricing() {
           </div>
 
           <p style={{ color: "var(--text-secondary)", fontSize: "0.85rem", marginTop: "2rem" }}>
-            All plans are billed monthly. Cancel any time from your dashboard.
+            All plans billed monthly. Cancel any time from your dashboard.
           </p>
         </div>
       </section>
@@ -116,18 +134,17 @@ export default function Pricing() {
       <section className="section section-gray">
         <div className="container-narrow">
           <Reveal>
-            <h2 className="h2" style={{ textAlign: "center", marginBottom: "2.5rem" }}>
+            <h2 className="h2" style={{ textAlign: "center", marginBottom: "2rem" }}>
               Questions, answered.
             </h2>
           </Reveal>
-          {faqs.map((f, i) => (
-            <Reveal key={f.q} delay={i * 40}>
-              <div className="card card-bordered" style={{ marginBottom: "1rem", padding: "1.5rem 1.75rem" }}>
-                <h3 style={{ fontSize: "1rem", fontWeight: 600, marginBottom: "0.4rem" }}>{f.q}</h3>
-                <p style={{ color: "var(--text-secondary)", fontSize: "0.92rem", lineHeight: 1.6 }}>{f.a}</p>
-              </div>
-            </Reveal>
-          ))}
+          <Reveal delay={80}>
+            <div>
+              {faqs.map((f) => (
+                <FaqItem key={f.q} q={f.q} a={f.a} />
+              ))}
+            </div>
+          </Reveal>
         </div>
       </section>
     </main>
