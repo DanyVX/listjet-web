@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import AppShell from "@/components/AppShell";
+import { showToast } from "@/components/ToastHost";
 
 const TABS = ["Profile", "Appearance", "Notifications", "API", "Danger Zone"] as const;
 type Tab = typeof TABS[number];
@@ -10,12 +11,25 @@ type Tab = typeof TABS[number];
 export default function SettingsPage() {
   const [tab, setTab] = useState<Tab>("Profile");
   const [email, setEmail] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   useEffect(() => {
-    supabaseBrowser.auth.getSession().then(({ data }) => {
-      setEmail(data.session?.user.email ?? "");
+    supabaseBrowser.auth.getUser().then(({ data }) => {
+      setEmail(data.user?.email ?? "");
+      setDisplayName((data.user?.user_metadata?.display_name as string) ?? "");
     });
   }, []);
+
+  async function saveProfile() {
+    setSaving(true);
+    const { error } = await supabaseBrowser.auth.updateUser({
+      data: { display_name: displayName.trim() },
+    });
+    setSaving(false);
+    showToast(error ? "Couldn't save changes — try again." : "Changes saved");
+  }
 
   return (
     <AppShell>
@@ -24,9 +38,17 @@ export default function SettingsPage() {
         <p className="page-sub">Manage your account and preferences.</p>
       </div>
 
-      <div className="tabs">
+      <div className="tabs" role="tablist">
         {TABS.map((t) => (
-          <button key={t} className={`tab ${tab === t ? "active" : ""}`} onClick={() => setTab(t)}>{t}</button>
+          <button
+            key={t}
+            role="tab"
+            aria-selected={tab === t}
+            className={`tab ${tab === t ? "active" : ""}`}
+            onClick={() => setTab(t)}
+          >
+            {t}
+          </button>
         ))}
       </div>
 
@@ -34,14 +56,27 @@ export default function SettingsPage() {
         <div className="widget" style={{ maxWidth: 520 }}>
           <div className="widget-title">Profile</div>
           <div className="field">
-            <label>Email</label>
-            <input value={email} disabled />
+            <label htmlFor="settings-email">Email</label>
+            <input id="settings-email" value={email} disabled />
           </div>
           <div className="field">
-            <label>Display name</label>
-            <input placeholder={email ? email.split("@")[0] : "Your name"} />
+            <label htmlFor="settings-name">Display name</label>
+            <input
+              id="settings-name"
+              value={displayName}
+              onChange={(e) => setDisplayName(e.target.value)}
+              placeholder={email ? email.split("@")[0] : "Your name"}
+              maxLength={60}
+            />
           </div>
-          <button className="btn btn-primary" style={{ marginTop: "0.5rem" }}>Save changes</button>
+          <button
+            className="btn btn-primary"
+            style={{ marginTop: "0.5rem" }}
+            onClick={saveProfile}
+            disabled={saving}
+          >
+            {saving ? "Saving…" : "Save changes"}
+          </button>
         </div>
       )}
 
@@ -76,7 +111,28 @@ export default function SettingsPage() {
           <p style={{ color: "var(--text-secondary)", fontSize: "0.9rem", lineHeight: 1.5, marginBottom: "1rem" }}>
             Deleting your account is permanent and removes all your data. This can&apos;t be undone.
           </p>
-          <button className="btn btn-secondary" style={{ borderColor: "var(--error)", color: "var(--error)" }}>Delete account</button>
+          {!confirmDelete ? (
+            <button
+              className="btn btn-secondary"
+              style={{ borderColor: "var(--error)", color: "var(--error)" }}
+              onClick={() => setConfirmDelete(true)}
+            >
+              Delete account
+            </button>
+          ) : (
+            <div>
+              <p style={{ fontSize: "0.9rem", lineHeight: 1.55, marginBottom: "0.75rem" }}>
+                While ListJet is in early access, deletions are handled manually. Message{" "}
+                <a href="https://x.com/listjet" target="_blank" rel="noopener noreferrer" style={{ color: "var(--accent)" }}>@listjet on X</a>{" "}
+                or open an issue on{" "}
+                <a href="https://github.com/DanyVX" target="_blank" rel="noopener noreferrer" style={{ color: "var(--accent)" }}>GitHub</a>{" "}
+                from this account&apos;s email and your account and data will be removed within 48 hours.
+              </p>
+              <button className="btn btn-secondary" onClick={() => setConfirmDelete(false)}>
+                Never mind
+              </button>
+            </div>
+          )}
         </div>
       )}
     </AppShell>

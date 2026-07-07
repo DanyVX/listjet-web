@@ -56,9 +56,11 @@ export default function AuthPage() {
 
           <form onSubmit={handleSubmit}>
             <div className="field">
-              <label>Email</label>
+              <label htmlFor="auth-email">Email</label>
               <input
+                id="auth-email"
                 type="email"
+                autoComplete="email"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -66,9 +68,11 @@ export default function AuthPage() {
               />
             </div>
             <div className="field">
-              <label>Password</label>
+              <label htmlFor="auth-password">Password</label>
               <input
+                id="auth-password"
                 type="password"
+                autoComplete={mode === "login" ? "current-password" : "new-password"}
                 required
                 minLength={6}
                 value={password}
@@ -78,7 +82,7 @@ export default function AuthPage() {
             </div>
 
             {error && (
-              <p style={{ color: "#e5484d", fontSize: "0.85rem", marginBottom: "1rem" }}>
+              <p role="alert" style={{ color: "var(--error)", fontSize: "0.85rem", marginBottom: "1rem" }}>
                 {error}
               </p>
             )}

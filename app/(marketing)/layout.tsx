@@ -18,12 +18,12 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
             <h4>Product</h4>
             <Link href="/#how">How it works</Link>
             <Link href="/pricing">Pricing</Link>
-            <Link href="/tool">Tool</Link>
+            <Link href="/docs">Documentation</Link>
           </div>
           <div className="footer-col">
             <h4>Resources</h4>
-            <Link href="/docs">Documentation</Link>
             <Link href="/auth">Log in</Link>
+            <Link href="/auth">Create account</Link>
             <a href="https://x.com/listjet" target="_blank" rel="noopener noreferrer">Twitter / X</a>
             <a href="https://github.com/DanyVX" target="_blank" rel="noopener noreferrer">GitHub</a>
           </div>
@@ -31,6 +31,7 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
             <h4>Legal</h4>
             <Link href="/privacy">Privacy</Link>
             <Link href="/terms">Terms</Link>
+            <Link href="/refund-policy">Refund policy</Link>
           </div>
         </div>
         <div className="footer-base">

@@ -1,6 +1,5 @@
 import Link from "next/link";
 import Reveal from "@/components/Reveal";
-import CountUp from "@/components/CountUp";
 import Magnetic from "@/components/Magnetic";
 import TiltCard from "@/components/TiltCard";
 import ProductPreview from "@/components/ProductPreview";
@@ -191,7 +190,7 @@ export default function Home() {
                 <TiltCard className="feature-card">
                   <div className="feature-icon">{f.icon}</div>
                   <h3>{f.title}</h3>
-                  <p dangerouslySetInnerHTML={{ __html: f.desc }} />
+                  <p>{f.desc}</p>
                 </TiltCard>
               </Reveal>
             ))}

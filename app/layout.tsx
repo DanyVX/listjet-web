@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
 import ScrollProgress from "@/components/ScrollProgress";
@@ -22,14 +22,21 @@ export const metadata: Metadata = {
       "Search any eBay seller, auto-price, export eBay-ready CSVs in minutes.",
     type: "website",
     url: "https://listjet-web.vercel.app",
-    images: [{ url: "/og.svg", width: 1200, height: 630, alt: "ListJet — bulk eBay listing generation" }],
+    images: [{ url: "/og.png", width: 1200, height: 630, alt: "ListJet — bulk eBay listing generation" }],
   },
   twitter: {
     card: "summary_large_image",
     title: "ListJet — Bulk eBay listings at any scale",
     description: "Search any eBay seller, auto-price, export eBay-ready CSVs in minutes.",
-    images: ["/og.svg"],
+    images: ["/og.png"],
   },
+};
+
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#FCFCFD" },
+    { media: "(prefers-color-scheme: dark)", color: "#0B0B0D" },
+  ],
 };
 
 const themeInit = `

@@ -213,9 +213,15 @@ export default function Tool() {
             <input value={quantity} onChange={(e) => setQuantity(e.target.value)} inputMode="numeric" />
           </div>
 
-          <p className="side-h" style={{ cursor: "pointer" }} onClick={() => setShowPricing(!showPricing)}>
+          <button
+            type="button"
+            className="side-h"
+            aria-expanded={showPricing}
+            onClick={() => setShowPricing(!showPricing)}
+            style={{ cursor: "pointer", background: "none", border: "none", padding: 0, width: "100%", textAlign: "left", font: "inherit", color: "inherit" }}
+          >
             Pricing formula {showPricing ? "▾" : "▸"}
-          </p>
+          </button>
           {showPricing && (
             <>
               <div className="field-row">

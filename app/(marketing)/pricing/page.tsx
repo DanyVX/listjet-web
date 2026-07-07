@@ -1,10 +1,14 @@
-"use client";
-
 import Link from "next/link";
-import { useState } from "react";
 import Reveal from "@/components/Reveal";
+import Faq, { type FaqEntry } from "@/components/Faq";
 
-const faqs = [
+export const metadata = {
+  title: "Pricing — ListJet",
+  description:
+    "Simple monthly plans for bulk eBay listing generation. Starter $5, Pro $15, Max $50 — priced by listings generated per month.",
+};
+
+const faqs: FaqEntry[] = [
   {
     q: "How is a plan measured?",
     a: "By listings generated per month — every row in a CSV you export counts once.",
@@ -30,25 +34,6 @@ const faqs = [
     a: "Yes, upgrade or downgrade any time from your dashboard. Changes take effect on your next billing cycle.",
   },
 ];
-
-function FaqItem({ q, a }: { q: string; a: string }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="faq-item">
-      <button
-        className="faq-q"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-      >
-        {q}
-        <svg className="faq-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none">
-          <path d="M6 9l6 6 6-6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
-        </svg>
-      </button>
-      <p className={`faq-a ${open ? "open" : ""}`}>{a}</p>
-    </div>
-  );
-}
 
 export default function Pricing() {
   return (
@@ -139,11 +124,7 @@ export default function Pricing() {
             </h2>
           </Reveal>
           <Reveal delay={80}>
-            <div>
-              {faqs.map((f) => (
-                <FaqItem key={f.q} q={f.q} a={f.a} />
-              ))}
-            </div>
+            <Faq items={faqs} />
           </Reveal>
         </div>
       </section>

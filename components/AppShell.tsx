@@ -37,7 +37,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const [email, setEmail] = useState<string>("");
   const [plan, setPlan] = useState<PlanId>("none");
   const [menuOpen, setMenuOpen] = useState(false);
-  const [statusOpen, setStatusOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [cmdkOpen, setCmdkOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -60,12 +59,17 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     });
   }, [router]);
 
-  // Global ⌘K / Ctrl+K
+  // Global ⌘K / Ctrl+K, Escape closes any open overlay
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setCmdkOpen((v) => !v);
+      }
+      if (e.key === "Escape") {
+        setMenuOpen(false);
+        setNotifOpen(false);
+        setSidebarOpen(false);
       }
     }
     window.addEventListener("keydown", onKey);
@@ -157,30 +161,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
           <div className="topbar-spacer" />
 
-          <div className="status-wrap">
-            <span className="status-chip" onClick={() => setStatusOpen((v) => !v)}>
-              <span className="status-dot" /> All systems operational
-            </span>
-            {statusOpen && (
-              <>
-                <div style={{ position: "fixed", inset: 0, zIndex: 35 }} onClick={() => setStatusOpen(false)} />
-                <div className="status-menu">
-                  <h4>System status</h4>
-                  <div className="status-line"><span>Application</span><span className="ok"><span className="status-dot" /> Operational</span></div>
-                  <div className="status-line"><span>eBay API</span><span className="ok"><span className="status-dot" /> Operational</span></div>
-                  <div className="status-line"><span>Database</span><span className="ok"><span className="status-dot" /> Operational</span></div>
-                </div>
-              </>
-            )}
-          </div>
-
-          <div className="topbar-div" />
-
-          <div className="topbar-meta">
-            <span className="tm-label">Last sync</span>
-            <span className="tm-value">Just now</span>
-          </div>
-
           <div className="bell-wrap" style={{ position: "relative" }}>
             <button className="icon-btn" aria-label="Notifications" onClick={() => setNotifOpen((v) => !v)}><IconBell /></button>
             {notifOpen && <NotificationsPanel onClose={() => setNotifOpen(false)} />}
@@ -227,7 +207,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               <Link href="/docs">Documentation</Link>
               <Link href="/privacy">Privacy</Link>
               <Link href="/terms">Terms</Link>
-              <span className="status-chip"><span className="status-dot" /> Status</span>
             </footer>
           </div>
         </div>

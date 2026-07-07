@@ -57,14 +57,13 @@ export default function Nav() {
       <div className={`nav-links ${mobileOpen ? "open" : ""}`}>
         {loggedIn ? (
           <>
-            <Link href="/#how" className={isActive("/#how") ? "active-link" : ""}>How it works</Link>
+            <Link href="/#how">How it works</Link>
             <Link href="/docs" className={isActive("/docs") ? "active-link" : ""}>Docs</Link>
             <ThemeToggle />
             <Link href="/dashboard" className="btn btn-primary btn-sm">Dashboard</Link>
           </>
         ) : (
           <>
-            <Link href="/tool" className={isActive("/tool") ? "active-link" : ""}>Try it</Link>
             <Link href="/#how">How it works</Link>
             <Link href="/pricing" className={isActive("/pricing") ? "active-link" : ""}>Pricing</Link>
             <Link href="/docs" className={isActive("/docs") ? "active-link" : ""}>Docs</Link>
