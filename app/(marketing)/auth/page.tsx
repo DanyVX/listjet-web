@@ -21,12 +21,21 @@ export default function AuthPage() {
 
     try {
       if (mode === "signup") {
-        const { error: signupError } = await supabaseBrowser.auth.signUp({
+        const { data: signupData, error: signupError } = await supabaseBrowser.auth.signUp({
           email,
           password,
         });
         if (signupError) throw signupError;
-        setNotice("Account created. You're signed in — redirecting…");
+
+        if (!signupData.session) {
+          // Email confirmation is required — there's no session yet, so
+          // redirecting to /dashboard would just bounce back to /auth.
+          setNotice("Account created. Check your email to confirm it, then log in.");
+          setMode("login");
+          setPassword("");
+          return;
+        }
+        setNotice("Account created — redirecting…");
       } else {
         const { error: loginError } =
           await supabaseBrowser.auth.signInWithPassword({ email, password });

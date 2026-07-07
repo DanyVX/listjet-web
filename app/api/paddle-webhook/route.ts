@@ -14,6 +14,10 @@ import { planFromPriceId } from "@/lib/paddle";
  *
  * We pass the Supabase user id as customData.userId when opening checkout,
  * so every event can be traced back to exactly one ListJet user.
+ *
+ * Idempotency: Paddle guarantees at-least-once delivery and retries on
+ * timeout, so the same event_id can arrive more than once. We record every
+ * processed event_id in `paddle_processed_events` and skip repeats.
  */
 
 const WEBHOOK_SECRET = process.env.PADDLE_WEBHOOK_SECRET ?? "";
@@ -52,6 +56,7 @@ export async function POST(req: NextRequest) {
   }
 
   let event: {
+    event_id?: string;
     event_type?: string;
     data?: {
       id?: string;
@@ -67,6 +72,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
+  const eventId = event.event_id ?? "";
   const type = event.event_type ?? "";
   const data = event.data ?? {};
   const userId = data.custom_data?.userId;
@@ -87,6 +93,27 @@ export async function POST(req: NextRequest) {
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!
   );
+
+  // ── Idempotency guard ──
+  // Insert the event_id first; if it already exists, we've seen this event
+  // before (a Paddle retry) and should not apply it twice.
+  if (eventId) {
+    const { error: dupeError } = await supabase
+      .from("paddle_processed_events")
+      .insert({ event_id: eventId, event_type: type });
+    if (dupeError) {
+      // Unique violation (Postgres code 23505) means we've already
+      // processed this event_id — expected on a retry, not a real error.
+      if (dupeError.code === "23505") {
+        return NextResponse.json({ received: true, duplicate: true });
+      }
+      console.error("Failed to record Paddle event id", dupeError);
+      // Fall through and process anyway rather than dropping a real event
+      // over a logging failure.
+    }
+  } else {
+    console.error("Paddle webhook missing event_id — cannot dedupe", { type, subId: data.id });
+  }
 
   if (type === "subscription.activated" || type === "subscription.updated") {
     const priceId = data.items?.[0]?.price?.id ?? "";

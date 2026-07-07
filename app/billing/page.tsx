@@ -10,7 +10,13 @@ import { usePaddle } from "@/lib/usePaddle";
 import { showToast } from "@/components/ToastHost";
 import { IconCard } from "@/components/Icons";
 
-type Row = { plan: PlanId; listings_used_this_month: number; usage_reset_at: string; created_at: string };
+type Row = {
+  plan: PlanId;
+  listings_used_this_month: number;
+  usage_reset_at: string;
+  created_at: string;
+  stripe_subscription_status: string | null;
+};
 
 const PLANS: { id: Exclude<PlanId, "none">; tagline: string }[] = [
   { id: "starter", tagline: "For testing the waters" },
@@ -23,22 +29,25 @@ export default function BillingPage() {
   const [loading, setLoading] = useState(true);
   const [userId, setUserId] = useState("");
   const [email, setEmail] = useState("");
+  const [canceling, setCanceling] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState(false);
   const { ready: paddleReady, error: paddleError, openCheckout } = usePaddle();
 
+  async function load() {
+    const { data: s } = await supabaseBrowser.auth.getSession();
+    if (!s.session) return;
+    setUserId(s.session.user.id);
+    setEmail(s.session.user.email ?? "");
+    const { data } = await supabaseBrowser
+      .from("users")
+      .select("plan, listings_used_this_month, usage_reset_at, created_at, stripe_subscription_status")
+      .eq("id", s.session.user.id)
+      .single();
+    if (data) setRow(data as Row);
+    setLoading(false);
+  }
+
   useEffect(() => {
-    async function load() {
-      const { data: s } = await supabaseBrowser.auth.getSession();
-      if (!s.session) return;
-      setUserId(s.session.user.id);
-      setEmail(s.session.user.email ?? "");
-      const { data } = await supabaseBrowser
-        .from("users")
-        .select("plan, listings_used_this_month, usage_reset_at, created_at")
-        .eq("id", s.session.user.id)
-        .single();
-      if (data) setRow(data as Row);
-      setLoading(false);
-    }
     load();
 
     // Returning from a successful Paddle checkout
@@ -48,12 +57,42 @@ export default function BillingPage() {
       // Webhook may take a few seconds; refresh plan data shortly after
       setTimeout(load, 4000);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  async function cancelSubscription() {
+    setCanceling(true);
+    try {
+      const { data: sessionData } = await supabaseBrowser.auth.getSession();
+      const token = sessionData.session?.access_token;
+      if (!token) {
+        showToast("Your session expired — please log in again.");
+        return;
+      }
+      const res = await fetch("/api/cancel-subscription", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || "Couldn't cancel your subscription.");
+        return;
+      }
+      showToast(data.message || "Your subscription will cancel at the end of this billing period.");
+      setConfirmCancel(false);
+      await load();
+    } catch {
+      showToast("Couldn't reach the server. Please try again.");
+    } finally {
+      setCanceling(false);
+    }
+  }
 
   const plan = row?.plan ?? "none";
   const limit = plan === "none" ? 0 : PLAN_LIMITS[plan];
   const used = row?.listings_used_this_month ?? 0;
   const pct = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0;
+  const pendingCancel = row?.stripe_subscription_status === "canceled" && plan !== "none";
 
   return (
     <AppShell>
@@ -78,8 +117,15 @@ export default function BillingPage() {
                 <>
                   <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", marginBottom: "0.9rem" }}>
                     <span style={{ fontSize: "1.4rem", fontWeight: 800 }}>{PLAN_INFO[plan].name}</span>
-                    <span className="badge-pill ok">✓ Active</span>
+                    <span className={`badge-pill ${pendingCancel ? "warn" : "ok"}`}>
+                      {pendingCancel ? "Ending soon" : "✓ Active"}
+                    </span>
                   </div>
+                  {pendingCancel && (
+                    <div className="alert info" style={{ marginBottom: "0.9rem" }}>
+                      Your plan is set to cancel at the end of this billing period. You&apos;ll keep access until then.
+                    </div>
+                  )}
                   <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.85rem", marginBottom: "0.5rem" }}>
                     <span style={{ color: "var(--text-secondary)" }}>Monthly usage</span>
                     <span style={{ fontWeight: 600 }}>{pct}%</span>
@@ -88,10 +134,43 @@ export default function BillingPage() {
                   <div className="detail-rows">
                     <div className="detail-line"><span className="dl-label">Listings</span><span className="dl-value">{used.toLocaleString()} / {limit.toLocaleString()}</span></div>
                     <div className="detail-line"><span className="dl-label">Price</span><span className="dl-value">${PLAN_INFO[plan].price}/mo</span></div>
-                    <div className="detail-line"><span className="dl-label">Renews</span><span className="dl-value">{new Date(row!.usage_reset_at).toLocaleDateString(undefined, { month: "long", day: "numeric" })}</span></div>
+                    <div className="detail-line"><span className="dl-label">{pendingCancel ? "Ends" : "Renews"}</span><span className="dl-value">{new Date(row!.usage_reset_at).toLocaleDateString(undefined, { month: "long", day: "numeric" })}</span></div>
                     <div className="detail-line"><span className="dl-label">Member since</span><span className="dl-value">{new Date(row!.created_at).toLocaleDateString(undefined, { month: "long", year: "numeric" })}</span></div>
-                    <div className="detail-line"><span className="dl-label">Status</span><span className="dl-value" style={{ color: "var(--success)" }}>Active</span></div>
+                    <div className="detail-line"><span className="dl-label">Status</span><span className="dl-value" style={{ color: pendingCancel ? "var(--warning)" : "var(--success)" }}>{pendingCancel ? "Canceling" : "Active"}</span></div>
                   </div>
+
+                  {!pendingCancel && (
+                    <div style={{ marginTop: "1.1rem" }}>
+                      {!confirmCancel ? (
+                        <button
+                          className="btn btn-secondary"
+                          style={{ borderColor: "var(--error)", color: "var(--error)" }}
+                          onClick={() => setConfirmCancel(true)}
+                        >
+                          Cancel plan
+                        </button>
+                      ) : (
+                        <div>
+                          <p style={{ fontSize: "0.85rem", color: "var(--text-secondary)", marginBottom: "0.6rem" }}>
+                            You&apos;ll keep {PLAN_INFO[plan].name} access until the end of this billing period, then it won&apos;t renew. Continue?
+                          </p>
+                          <div style={{ display: "flex", gap: "0.6rem" }}>
+                            <button
+                              className="btn btn-secondary"
+                              style={{ borderColor: "var(--error)", color: "var(--error)" }}
+                              onClick={cancelSubscription}
+                              disabled={canceling}
+                            >
+                              {canceling ? "Canceling…" : "Yes, cancel"}
+                            </button>
+                            <button className="btn btn-secondary" onClick={() => setConfirmCancel(false)} disabled={canceling}>
+                              Never mind
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </>
               )}
             </div>
@@ -108,7 +187,7 @@ export default function BillingPage() {
           <div className="widget-title" style={{ marginBottom: "0.75rem" }}>Available plans</div>
           <div className="grid-3">
             {PLANS.map((p) => {
-              const active = plan === p.id;
+              const active = plan === p.id && !pendingCancel;
               return (
                 <div key={p.id} className={`price-card ${p.id === "pro" ? "featured" : ""}`}>
                   {p.id === "pro" && !active && <div className="price-badge">Most popular</div>}
