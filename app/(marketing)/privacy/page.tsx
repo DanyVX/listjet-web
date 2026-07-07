@@ -34,12 +34,12 @@ export default function Privacy() {
         <ul>
           <li><strong>Supabase</strong> — hosts our authentication and account database</li>
           <li><strong>Paddle</strong> — processes payments and acts as merchant of record; see <a href="https://www.paddle.com/legal/privacy" target="_blank" rel="noreferrer">Paddle&apos;s Privacy Policy</a></li>
-          <li><strong>Vercel &amp; Render</strong> — host our website and backend infrastructure</li>
+          <li><strong>Vercel & Render</strong> — host our website and backend infrastructure</li>
           <li><strong>eBay</strong> — we send search requests to eBay&apos;s Browse API on your behalf; we don&apos;t send eBay any of your personal account information</li>
         </ul>
         <p>We don&apos;t sell your data to anyone, for any reason.</p>
 
-        <h2>Cookies &amp; local storage</h2>
+        <h2>Cookies & local storage</h2>
         <p>
           We store your login session and your light/dark theme preference in
           your browser. We don&apos;t use advertising or tracking cookies.

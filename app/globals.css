@@ -629,6 +629,10 @@ a { color: inherit; text-decoration: none; }
 /* Max width per spec: 1280 */
 .container { max-width: 1200px; }
 
+/* ── Page transition: fade prevents white flash ─────── */
+@keyframes page-fade-in { from { opacity: 0; } to { opacity: 1; } }
+main { animation: page-fade-in 0.2s ease; }
+
 /* ── Scroll progress bar ────────────────────────────── */
 .scroll-progress {
   position: fixed; top: 0; left: 0; height: 2px; background: var(--accent);

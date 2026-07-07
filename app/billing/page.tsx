@@ -58,7 +58,7 @@ export default function BillingPage() {
   return (
     <AppShell>
       <div className="page-head">
-        <h1 className="page-title">Billing &amp; Usage</h1>
+        <h1 className="page-title">Billing & Usage</h1>
         <p className="page-sub">Manage your plan, usage, and payment history.</p>
       </div>
 

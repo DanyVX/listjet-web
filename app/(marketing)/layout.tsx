@@ -24,6 +24,8 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
             <h4>Resources</h4>
             <Link href="/docs">Documentation</Link>
             <Link href="/auth">Log in</Link>
+            <a href="https://x.com/listjet" target="_blank" rel="noopener noreferrer">Twitter / X</a>
+            <a href="https://github.com/DanyVX" target="_blank" rel="noopener noreferrer">GitHub</a>
           </div>
           <div className="footer-col">
             <h4>Legal</h4>

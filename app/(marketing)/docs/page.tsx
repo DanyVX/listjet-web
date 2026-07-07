@@ -25,9 +25,9 @@ export default function Docs() {
           <a href="#plan">2. Choose a plan</a>
           <a href="#generate">3. Generate listings</a>
           <a href="#pricing-formula">4. How pricing works</a>
-          <a href="#export">5. Review &amp; export your CSV</a>
+          <a href="#export">5. Review & export your CSV</a>
           <a href="#upload">6. Upload to eBay</a>
-          <a href="#usage">Plans &amp; usage</a>
+          <a href="#usage">Plans & usage</a>
           <a href="#troubleshooting">Troubleshooting</a>
         </aside>
 
@@ -51,7 +51,7 @@ export default function Docs() {
 
           <h2 id="plan">2. Choose a plan</h2>
           <p>
-            From your dashboard, open <a href="/billing">Billing &amp; Usage</a>{" "}
+            From your dashboard, open <a href="/billing">Billing & Usage</a>{" "}
             and pick Starter, Pro, or Max based on how many listings you
             expect to generate per month. Your plan determines your monthly
             listing limit — nothing else changes between plans.
@@ -104,7 +104,7 @@ export default function Docs() {
             (10 × 1.10) / (1 − 0.1325 − 0.15) ≈ <strong>$15.33</strong>.
           </p>
 
-          <h2 id="export">5. Review &amp; export your CSV</h2>
+          <h2 id="export">5. Review & export your CSV</h2>
           <p>
             Once a run finishes, you&apos;ll see the listings it built —
             titles, prices, and total list value. Nothing is uploaded to
@@ -123,9 +123,9 @@ export default function Docs() {
             builds the file, it never touches your eBay account directly.
           </p>
 
-          <h2 id="usage">Plans &amp; usage</h2>
+          <h2 id="usage">Plans & usage</h2>
           <p>
-            Your <a href="/billing">Billing &amp; Usage</a> page shows how
+            Your <a href="/billing">Billing & Usage</a> page shows how
             many listings you&apos;ve generated this month against your
             plan&apos;s limit, and when it resets. You can change plans there
             any time — the new limit applies right away.
@@ -134,13 +134,13 @@ export default function Docs() {
           <h2 id="troubleshooting">Troubleshooting</h2>
           <h3>&quot;You don&apos;t have an active plan yet&quot;</h3>
           <p>
-            Choose a plan from <a href="/billing">Billing &amp; Usage</a> —
+            Choose a plan from <a href="/billing">Billing & Usage</a> —
             generating listings needs an active plan.
           </p>
           <h3>Monthly limit reached</h3>
           <p>
             You&apos;ve used all the listings included in your current plan
-            this month. Upgrade from Billing &amp; Usage to keep generating,
+            this month. Upgrade from Billing & Usage to keep generating,
             or wait for your monthly reset date shown on that page.
           </p>
           <h3>0 results found</h3>

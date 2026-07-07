@@ -14,7 +14,7 @@ export default function RefundPolicy() {
         <h2>Cancel any time</h2>
         <p>
           You can cancel your ListJet subscription at any time from your
-          Billing &amp; Usage page. Cancelling stops future billing — you
+          Billing & Usage page. Cancelling stops future billing — you
           keep access to your current plan until the end of the billing
           period you&apos;ve already paid for.
         </p>

@@ -68,7 +68,7 @@ export default function Home() {
             <span className="badge">Official eBay Browse API</span>
             <span className="badge">No scraping</span>
             <span className="badge">Any eBay seller</span>
-            <span className="badge">eBay Motors &amp; general</span>
+            <span className="badge">eBay Motors & general</span>
           </div>
         </Reveal>
       </section>
@@ -98,7 +98,7 @@ export default function Home() {
               <div className="pipeline-line" />
               <div className="pipeline-node">
                 <div className="pipeline-icon"><IconWand /></div>
-                <p className="pipeline-label">Auto-price &amp; format</p>
+                <p className="pipeline-label">Auto-price & format</p>
               </div>
               <div className="pipeline-line" />
               <div className="pipeline-node">
@@ -180,7 +180,7 @@ export default function Home() {
 
           <div className="grid-features" style={{ textAlign: "left" }}>
             {[
-              { icon: <IconStore />, title: "Any supplier", desc: "Point it at any eBay seller's storefront — wholesale suppliers or retail arbitrage sources." },
+              { icon: <IconStore />, title: "Any supplier", desc: "Point it at any eBay seller's storefront and pull their catalog in." },
               { icon: <IconTag />, title: "Custom pricing formula", desc: "Set your own margin, ad rate, and marketplace fees. Every listing prices itself." },
               { icon: <IconLayers />, title: "eBay Motors & general", desc: "Auto parts fitment or general merchandise — ListJet formats categories correctly." },
               { icon: <IconShield />, title: "Duplicate protection", desc: "Already-listed items are automatically skipped so you never upload the same part twice." },

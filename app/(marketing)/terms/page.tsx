@@ -28,7 +28,7 @@ export default function Terms() {
           your account.
         </p>
 
-        <h2>3. Subscriptions &amp; billing</h2>
+        <h2>3. Subscriptions & billing</h2>
         <p>
           ListJet is billed monthly through <strong>Paddle.com</strong>, our
           payment provider, who acts as the merchant of record for all
@@ -42,7 +42,7 @@ export default function Terms() {
           Each plan includes a monthly listing-generation limit. Generation
           stops once you reach your plan&apos;s limit until it resets or you
           upgrade. You can change or cancel your plan at any time from your
-          Billing &amp; Usage page; changes apply going forward, not
+          Billing & Usage page; changes apply going forward, not
           retroactively.
         </p>
 

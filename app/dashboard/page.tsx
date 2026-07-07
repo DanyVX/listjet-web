@@ -74,7 +74,7 @@ export default function DashboardPage() {
           <p>Let&apos;s get your first batch of listings online. About 2 minutes, start to finish.</p>
           <div className="onboard-steps">
             <span><b>1</b> Point at a supplier</span>
-            <span><b>2</b> Auto-price &amp; generate</span>
+            <span><b>2</b> Auto-price & generate</span>
             <span><b>3</b> Export your CSV</span>
           </div>
           <Link href="/tool" className="btn btn-lg">Get started</Link>
