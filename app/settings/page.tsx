@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import AppShell from "@/components/AppShell";
 import { showToast } from "@/components/ToastHost";
+import { IconCheck } from "@/components/Icons";
 
 const TABS = ["Profile", "Appearance", "Notifications", "API", "Danger Zone"] as const;
 type Tab = typeof TABS[number];
@@ -13,7 +14,9 @@ export default function SettingsPage() {
   const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [saving, setSaving] = useState(false);
+  const [justSaved, setJustSaved] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     supabaseBrowser.auth.getUser().then(({ data }) => {
@@ -28,7 +31,14 @@ export default function SettingsPage() {
       data: { display_name: displayName.trim() },
     });
     setSaving(false);
-    showToast(error ? "Couldn't save changes — try again." : "Changes saved");
+    if (error) {
+      showToast("Couldn't save changes — try again.", "error");
+      return;
+    }
+    showToast("Changes saved");
+    setJustSaved(true);
+    if (savedTimer.current) clearTimeout(savedTimer.current);
+    savedTimer.current = setTimeout(() => setJustSaved(false), 1800);
   }
 
   return (
@@ -70,12 +80,12 @@ export default function SettingsPage() {
             />
           </div>
           <button
-            className="btn btn-primary"
+            className={`btn btn-primary ${justSaved ? "btn-just-saved" : ""}`}
             style={{ marginTop: "0.5rem" }}
             onClick={saveProfile}
             disabled={saving}
           >
-            {saving ? "Saving…" : "Save changes"}
+            {justSaved ? (<><IconCheck /> Saved</>) : saving ? "Saving…" : "Save changes"}
           </button>
         </div>
       )}
