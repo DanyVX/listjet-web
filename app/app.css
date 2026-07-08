@@ -27,7 +27,7 @@
 /* subtle 2% grid background behind content */
 .app-canvas {
   flex: 1;
-  padding: 2rem clamp(1.25rem, 3vw, 2.5rem);
+  padding: 1.5rem clamp(1rem, 2vw, 2rem);
   background-image:
     linear-gradient(var(--grid-line) 1px, transparent 1px),
     linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
@@ -227,7 +227,7 @@
 .menu-item.danger { color: var(--error); }
 
 /* ── Page header ────────────────────────────────────── */
-.page-head { margin-bottom: 1.75rem; }
+.page-head { margin-bottom: 1.25rem; }
 .page-title { font-size: 1.6rem; font-weight: 700; letter-spacing: -0.02em; }
 .page-sub { color: var(--text-secondary); font-size: 0.95rem; margin-top: 0.2rem; }
 
@@ -236,7 +236,7 @@
   background: var(--bg-card);
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
-  padding: 1.4rem;
+  padding: 1rem;
   box-shadow: var(--shadow-card);
 }
 .widget-title { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 700; color: var(--text-secondary); margin-bottom: 0.9rem; }
@@ -247,9 +247,9 @@
 @media (max-width: 520px) { .grid-4 { grid-template-columns: 1fr; } }
 
 /* ── Stat widget ────────────────────────────────────── */
-.stat-widget { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 1.25rem; box-shadow: var(--shadow-card); }
+.stat-widget { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 1rem; box-shadow: var(--shadow-card); }
 .stat-widget .sw-label { font-size: 0.8rem; color: var(--text-secondary); display: flex; align-items: center; gap: 0.35rem; }
-.stat-widget .sw-value { font-size: 1.9rem; font-weight: 800; letter-spacing: -0.02em; margin-top: 0.35rem; }
+.stat-widget .sw-value { font-size: 1.9rem; font-weight: 800; letter-spacing: -0.02em; margin-top: 0.35rem; font-family: var(--font-jetbrains-mono), ui-monospace, "SF Mono", Menlo, monospace; }
 .stat-widget .sw-trend { font-size: 0.78rem; margin-top: 0.2rem; color: var(--success); }
 
 /* ── Progress bar ───────────────────────────────────── */
@@ -270,7 +270,7 @@
   font-weight: 600; font-size: 0.9rem;
   color: var(--text-primary);
 }
-.qa:hover { border-color: var(--accent); transform: translateY(-2px); box-shadow: var(--shadow-card); }
+.qa:hover { border-color: var(--accent); }
 .qa .qa-ico { width: 34px; height: 34px; border-radius: 9px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; flex: 0 0 auto; }
 
 /* ── Activity list ──────────────────────────────────── */
@@ -380,7 +380,7 @@
 /* Richer sidebar hover: bg fades, icon nudges 2px, border appears */
 .nav-item { border: 1px solid transparent; }
 .nav-item .nav-ico { transition: transform var(--t-fast) ease; }
-.nav-item:hover .nav-ico { transform: translateX(2px); }
+.nav-item:hover .nav-ico { transform: none; }
 .nav-item:hover { border-color: var(--border-subtle); }
 .nav-item.active { border-color: transparent; }
 
@@ -518,7 +518,7 @@
 
 /* ── Clickable stat widgets ─────────────────────────── */
 .stat-widget.clickable { cursor: pointer; transition: transform var(--t-fast) ease, box-shadow var(--t-fast) ease; text-decoration: none; display: block; color: inherit; }
-.stat-widget.clickable:hover { transform: translateY(-2px); box-shadow: var(--shadow-lift); }
+.stat-widget.clickable:hover { border-color: var(--accent); }
 .stat-widget .sw-link { font-size: 0.76rem; color: var(--accent); font-weight: 600; margin-top: 0.4rem; opacity: 0; transition: opacity var(--t-fast) ease; }
 .stat-widget.clickable:hover .sw-link { opacity: 1; }
 
