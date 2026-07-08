@@ -43,10 +43,18 @@ const NAV_SECTIONS = [
   { key: "resources", label: "Resources", items: NAV_RESOURCES },
 ];
 
+type ServiceState = "operational" | "degraded" | "down" | "unconfigured";
+type StatusResponse = {
+  overall: ServiceState;
+  checkedAt: string;
+  services: { name: string; state: ServiceState; detail: string }[];
+};
+
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [email, setEmail] = useState<string>("");
+  const [displayName, setDisplayName] = useState<string>("");
   const [plan, setPlan] = useState<PlanId>("none");
   const [menuOpen, setMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
@@ -56,6 +64,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const navRef = useRef<HTMLDivElement>(null);
   const [indicator, setIndicator] = useState<{ top: number; height: number } | null>(null);
+  const [statusOpen, setStatusOpen] = useState(false);
+  const [status, setStatus] = useState<StatusResponse | null>(null);
 
   useEffect(() => {
     try {
@@ -73,12 +83,35 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   useEffect(() => {
+    let cancelled = false;
+    async function checkStatus() {
+      try {
+        const res = await fetch("/api/status", { cache: "no-store" });
+        const data = await res.json();
+        if (!cancelled) setStatus(data);
+      } catch {
+        if (!cancelled) {
+          setStatus({
+            overall: "down",
+            checkedAt: new Date().toISOString(),
+            services: [{ name: "Status check", state: "down", detail: "Couldn't reach the status endpoint." }],
+          });
+        }
+      }
+    }
+    checkStatus();
+    const interval = setInterval(checkStatus, 60_000);
+    return () => { cancelled = true; clearInterval(interval); };
+  }, []);
+
+  useEffect(() => {
     supabaseBrowser.auth.getSession().then(async ({ data }) => {
       if (!data.session) {
         router.push("/auth");
         return;
       }
       setEmail(data.session.user.email ?? "");
+      setDisplayName((data.session.user.user_metadata?.display_name as string) ?? "");
       const { data: row } = await supabaseBrowser
         .from("users")
         .select("plan")
@@ -100,6 +133,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         setNotifOpen(false);
         setSidebarOpen(false);
         setToolSwitcherOpen(false);
+        setStatusOpen(false);
       }
     }
     window.addEventListener("keydown", onKey);
@@ -112,8 +146,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     router.refresh();
   }
 
-  const initial = (email[0] ?? "U").toUpperCase();
-  const name = email ? email.split("@")[0] : "";
+  const name = displayName || (email ? email.split("@")[0] : "");
+  const initial = (displayName[0] ?? email[0] ?? "U").toUpperCase();
   const currentLabel = ALL_NAV.find((i) => i.href === pathname)?.label;
 
   useEffect(() => {
@@ -234,6 +268,47 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="topbar-spacer" />
+
+          <div className="status-wrap">
+            <span
+              className="status-chip"
+              role="button"
+              tabIndex={0}
+              onClick={() => setStatusOpen((v) => !v)}
+              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setStatusOpen((v) => !v); }}
+              aria-expanded={statusOpen}
+            >
+              <span className={`status-dot ${status?.overall ?? "unconfigured"}`} />
+              {status?.overall === "operational" ? "All systems operational"
+                : status?.overall === "degraded" ? "Degraded performance"
+                : status?.overall === "down" ? "Service disruption"
+                : "Checking status…"}
+            </span>
+            {statusOpen && (
+              <>
+                <div style={{ position: "fixed", inset: 0, zIndex: 35 }} onClick={() => setStatusOpen(false)} />
+                <div className="status-menu">
+                  <h4>System status</h4>
+                  {status ? status.services.map((s) => (
+                    <div className="status-line" key={s.name}>
+                      <span>{s.name}</span>
+                      <span className={s.state === "operational" ? "ok" : `ok ${s.state}`}>
+                        <span className={`status-dot ${s.state}`} />
+                        {s.state === "operational" ? "Operational" : s.state === "degraded" ? "Degraded" : s.state === "down" ? "Down" : "Not configured"}
+                      </span>
+                    </div>
+                  )) : (
+                    <div className="status-line"><span style={{ color: "var(--text-secondary)" }}>Checking…</span></div>
+                  )}
+                  {status && (
+                    <p style={{ fontSize: "0.72rem", color: "var(--text-secondary)", marginTop: "0.5rem" }}>
+                      Checked {new Date(status.checkedAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}
+                    </p>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
 
           <div className="bell-wrap" style={{ position: "relative" }}>
             <button className="icon-btn" aria-label="Notifications" onClick={() => setNotifOpen((v) => !v)}><IconBell /></button>
