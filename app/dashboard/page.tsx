@@ -27,6 +27,7 @@ function greeting() {
 
 export default function DashboardPage() {
   const [user, setUser] = useState<UserRow | null>(null);
+  const [displayName, setDisplayName] = useState("");
   const [loading, setLoading] = useState(true);
   const [showWelcome, setShowWelcome] = useState(false);
 
@@ -34,6 +35,7 @@ export default function DashboardPage() {
     async function load() {
       const { data: s } = await supabaseBrowser.auth.getSession();
       if (!s.session) return;
+      setDisplayName((s.session.user.user_metadata?.display_name as string) ?? "");
       const { data } = await supabaseBrowser
         .from("users")
         .select("email, plan, listings_used_this_month, usage_reset_at, created_at")
@@ -53,7 +55,7 @@ export default function DashboardPage() {
     try { localStorage.setItem("lj_welcomed", "1"); } catch {}
   }
 
-  const name = user?.email ? user.email.split("@")[0] : "";
+  const name = displayName || (user?.email ? user.email.split("@")[0] : "");
   const plan = user?.plan ?? "none";
   const limit = plan === "none" ? 0 : PLAN_LIMITS[plan];
   const used = user?.listings_used_this_month ?? 0;
@@ -87,7 +89,17 @@ export default function DashboardPage() {
 
       <div className="page-head boot-in" style={{ animationDelay: "0ms" }}>
         <h1 className="page-title">{greeting()}, {name || "there"} 👋</h1>
-        <p className="page-sub">Your activity at a glance.</p>
+        <p className="page-sub">
+          Your activity at a glance.
+          {!loading && !displayName && (
+            <>
+              {" "}·{" "}
+              <Link href="/settings" className="link-accent" style={{ fontSize: "inherit" }}>
+                Set your name
+              </Link>
+            </>
+          )}
+        </p>
       </div>
 
       {/* Quick actions */}

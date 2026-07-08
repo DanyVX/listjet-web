@@ -7,6 +7,7 @@ import { supabaseBrowser } from "@/lib/supabase-browser";
 export default function AuthPage() {
   const router = useRouter();
   const [mode, setMode] = useState<"login" | "signup">("login");
+  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -24,6 +25,7 @@ export default function AuthPage() {
         const { data: signupData, error: signupError } = await supabaseBrowser.auth.signUp({
           email,
           password,
+          options: { data: { display_name: name.trim() } },
         });
         if (signupError) throw signupError;
 
@@ -64,6 +66,21 @@ export default function AuthPage() {
           </p>
 
           <form onSubmit={handleSubmit}>
+            {mode === "signup" && (
+              <div className="field">
+                <label htmlFor="auth-name">What should we call you?</label>
+                <input
+                  id="auth-name"
+                  type="text"
+                  autoComplete="name"
+                  required
+                  maxLength={60}
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Your name"
+                />
+              </div>
+            )}
             <div className="field">
               <label htmlFor="auth-email">Email</label>
               <input
