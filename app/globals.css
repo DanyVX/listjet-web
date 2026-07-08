@@ -2,6 +2,34 @@
 /* ListJet — crimson premium design system */
 
 :root {
+  /* ── Core primitives (Stripe-style layered token architecture) ──
+     Raw, theme-agnostic scale. Nothing below should be consumed
+     directly by components — always go through a semantic alias. */
+  --space-core-0: 0px;
+  --space-core-1: 1px;
+  --space-core-2: 2px;
+  --space-core-4: 4px;
+  --space-core-6: 6px;
+  --space-core-8: 8px;
+  --space-core-12: 12px;
+  --space-core-16: 16px;
+  --space-core-20: 20px;
+  --space-core-24: 24px;
+  --space-core-32: 32px;
+  --space-core-48: 48px;
+  --space-core-64: 64px;
+
+  --radius-core-xs: 2px;
+  --radius-core-sm: 4px;
+  --radius-core-md: 6px;
+  --radius-core-lg: 16px;
+  --radius-core-xl: 32px;
+  --radius-core-round: 99999px;
+
+  --border-core-sm: 1px;
+  --border-core-md: 1.25px;
+  --border-core-lg: 2px;
+
   --bg-page: #FCFCFD;
   --bg-section: #F7F7F9;
   --bg-card: #FFFFFF;
@@ -10,6 +38,7 @@
   --text-secondary: #6B7280;
   --border: #E5E7EB;
   --border-subtle: #EEF0F3;
+  --border-strong: #D1D5DB;
   --accent: #C1121F;
   --accent-hover: #A30F1A;
   --accent-soft: #FDECEC;
@@ -19,13 +48,21 @@
   --shot-grad-b: #FFFFFF;
   --glow: rgba(193, 18, 31, 0.08);
   --glow-soft: rgba(193, 18, 31, 0.04);
-  --shadow-card: 0 8px 30px rgba(0, 0, 0, 0.06);
-  --shadow-lift: 0 12px 40px rgba(0, 0, 0, 0.10);
+  /* Dual-layer shadow system: soft top glow + tighter bottom contact
+     shadow, stacked — reads more refined than a single shadow. */
+  --shadow-xs: 0 1px 2px rgba(17, 24, 39, 0.04), 0 1px 1px rgba(17, 24, 39, 0.03);
+  --shadow-sm: 0 4px 10px rgba(17, 24, 39, 0.05), 0 2px 4px rgba(17, 24, 39, 0.04);
+  --shadow-md: 0 8px 24px rgba(17, 24, 39, 0.06), 0 2px 6px rgba(17, 24, 39, 0.04);
+  --shadow-lg: 0 16px 40px rgba(17, 24, 39, 0.08), 0 4px 10px rgba(17, 24, 39, 0.05);
+  --shadow-card: var(--shadow-sm);
+  --shadow-lift: var(--shadow-md);
+  /* Flat/technical alternative — a thin bottom rule instead of a soft shadow */
+  --shadow-flat: 0 1px 0 var(--border-subtle);
   --nav-border: transparent;
   --outline-text: #111827;
-  --radius-btn: 14px;
-  --radius-card: 18px;
-  --radius-input: 14px;
+  --radius-btn: var(--radius-core-md);
+  --radius-card: var(--radius-core-md);
+  --radius-input: var(--radius-core-md);
   --success: #22C55E;
   --warning: #F59E0B;
   --error: #DC2626;
@@ -41,6 +78,7 @@
   --text-secondary: #9CA3AF;
   --border: #26262E;
   --border-subtle: #1C1C22;
+  --border-strong: #33333C;
   --accent: #E23744;
   --accent-hover: #F04452;
   --accent-soft: rgba(226, 55, 68, 0.14);
@@ -50,10 +88,22 @@
   --shot-grad-b: #101014;
   --glow: rgba(226, 55, 68, 0.16);
   --glow-soft: rgba(226, 55, 68, 0.07);
-  --shadow-card: 0 8px 30px rgba(0, 0, 0, 0.4);
-  --shadow-lift: 0 12px 40px rgba(0, 0, 0, 0.55);
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.3), 0 1px 1px rgba(0, 0, 0, 0.25);
+  --shadow-sm: 0 4px 10px rgba(0, 0, 0, 0.35), 0 2px 4px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.4), 0 2px 6px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.5), 0 4px 10px rgba(0, 0, 0, 0.4);
+  --shadow-card: var(--shadow-sm);
+  --shadow-lift: var(--shadow-md);
+  --shadow-flat: 0 1px 0 var(--border-subtle);
   --nav-border: rgba(255, 255, 255, 0.06);
   --outline-text: #F5F6F8;
+}
+
+/* ── Monospace utility (JetBrains Mono) — numbers/data only,
+   never headings, body copy, nav, or buttons ── */
+.mono {
+  font-family: var(--font-jetbrains-mono), ui-monospace, "SF Mono", Menlo, monospace;
+  font-feature-settings: "tnum" 1;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
