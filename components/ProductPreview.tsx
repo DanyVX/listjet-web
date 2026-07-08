@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { IconGrid, IconList, IconDownload, IconCard, IconJet } from "./Icons";
+import { IconGrid, IconList, IconDownload, IconCard } from "./Icons";
 
 const TABS = [
   { id: "dashboard", label: "Dashboard" },
@@ -22,7 +22,7 @@ function MiniSidebar({ active }: { active: string }) {
   ];
   return (
     <div className="mini-side">
-      <div className="mb"><IconJet /> ListJet</div>
+      <div className="mb"><img src="/logo-mark.png" alt="" width={15} height={15} style={{ objectFit: "contain" }} /> ListJet</div>
       {items.map((i) => (
         <div key={i.k} className={`mi ${active === i.k ? "on" : ""}`}>{i.label}</div>
       ))}

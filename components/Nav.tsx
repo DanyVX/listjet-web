@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import Link from "next/link";
 import ThemeToggle from "./ThemeToggle";
 import { supabaseBrowser } from "@/lib/supabase-browser";
-import { IconJet, IconMenu } from "./Icons";
+import { IconMenu } from "./Icons";
 
 export default function Nav() {
   const pathname = usePathname();
@@ -40,8 +40,8 @@ export default function Nav() {
   return (
     <nav className={`nav ${scrolled ? "scrolled" : ""}`}>
       <Link href="/" className="nav-brand">
-        <span className="jet-mark" style={{ width: 26, height: 26, borderRadius: 8, background: "var(--accent)", color: "#fff", display: "grid", placeItems: "center" }}>
-          <IconJet />
+        <span className="jet-mark" style={{ width: 26, height: 26, display: "grid", placeItems: "center" }}>
+          <img src="/logo-mark.png" alt="" width={26} height={26} style={{ width: "100%", height: "100%", objectFit: "contain" }} />
         </span>
         ListJet
       </Link>

@@ -57,12 +57,10 @@
 }
 .sidebar-brand .jet-mark {
   width: 26px; height: 26px;
-  border-radius: 8px;
-  background: var(--accent);
-  color: #fff;
   display: grid; place-items: center;
   flex: 0 0 auto;
 }
+.sidebar-brand .jet-mark img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .sidebar-section-label {
   font-size: 0.68rem;
   text-transform: uppercase;

@@ -12,7 +12,7 @@ import ToastHost from "./ToastHost";
 import {
   IconGrid, IconList, IconDownload, IconCard, IconBook, IconMap,
   IconGear, IconChat, IconUser, IconLogout, IconMenu, IconBell,
-  IconJet, IconSearch, IconTag, IconChevronDown, IconTools, IconCheck,
+  IconSearch, IconTag, IconChevronDown, IconTools, IconCheck,
 } from "./Icons";
 
 const NAV_MAIN = [
@@ -180,7 +180,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       {sidebarOpen && <div className="scrim" onClick={() => setSidebarOpen(false)} />}
       <aside className={`sidebar ${sidebarOpen ? "open" : ""}`}>
         <div className="sidebar-brand">
-          <span className="jet-mark"><IconJet /></span>
+          <span className="jet-mark"><img src="/logo-mark.png" alt="" width={26} height={26} /></span>
           ListJet
         </div>
 

@@ -22,7 +22,7 @@ export const metadata: Metadata = {
   title: "ListJet — Bulk eBay listings at any scale",
   description:
     "Point ListJet at any eBay seller, price every item automatically, and export upload-ready eBay CSVs in minutes.",
-  icons: { icon: "/icon.svg", shortcut: "/icon.svg", apple: "/icon.svg" },
+  icons: { icon: "/icon.png", shortcut: "/icon.png", apple: "/icon.png" },
   openGraph: {
     title: "ListJet — Bulk eBay listings at any scale",
     description:
