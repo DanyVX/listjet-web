@@ -12,7 +12,7 @@ import ToastHost from "./ToastHost";
 import {
   IconGrid, IconList, IconDownload, IconCard, IconBook, IconMap,
   IconGear, IconChat, IconUser, IconLogout, IconMenu, IconBell,
-  IconJet, IconSearch, IconTag,
+  IconJet, IconSearch, IconTag, IconChevronDown, IconTools, IconCheck,
 } from "./Icons";
 
 const NAV_MAIN = [
@@ -31,6 +31,18 @@ const NAV_RESOURCES = [
 ];
 const ALL_NAV = [...NAV_MAIN, ...NAV_ACCOUNT, ...NAV_RESOURCES, { href: "/tool", label: "Generate listings", icon: <IconTag /> }];
 
+// Every tool ListJet ships lives here. Today there's one; the sidebar
+// switcher is built to grow this list without further nav rework.
+const TOOLS = [
+  { id: "ebay-lister", name: "eBay Lister", desc: "Bulk eBay listing generator", active: true },
+];
+
+const NAV_SECTIONS = [
+  { key: "workspace", label: "Workspace", items: NAV_MAIN },
+  { key: "account", label: "Account", items: NAV_ACCOUNT },
+  { key: "resources", label: "Resources", items: NAV_RESOURCES },
+];
+
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -40,8 +52,25 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const [notifOpen, setNotifOpen] = useState(false);
   const [cmdkOpen, setCmdkOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [toolSwitcherOpen, setToolSwitcherOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const navRef = useRef<HTMLDivElement>(null);
   const [indicator, setIndicator] = useState<{ top: number; height: number } | null>(null);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("lj_nav_collapsed");
+      if (saved) setCollapsed(JSON.parse(saved));
+    } catch {}
+  }, []);
+
+  function toggleSection(key: string) {
+    setCollapsed((prev) => {
+      const next = { ...prev, [key]: !prev[key] };
+      try { localStorage.setItem("lj_nav_collapsed", JSON.stringify(next)); } catch {}
+      return next;
+    });
+  }
 
   useEffect(() => {
     supabaseBrowser.auth.getSession().then(async ({ data }) => {
@@ -70,6 +99,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         setMenuOpen(false);
         setNotifOpen(false);
         setSidebarOpen(false);
+        setToolSwitcherOpen(false);
       }
     }
     window.addEventListener("keydown", onKey);
@@ -120,6 +150,41 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           ListJet
         </div>
 
+        <div className="tool-switcher-wrap">
+          <button
+            className="tool-switcher"
+            onClick={() => setToolSwitcherOpen((v) => !v)}
+            aria-expanded={toolSwitcherOpen}
+          >
+            <span className="tool-switcher-ico"><IconTools /></span>
+            <span className="tool-switcher-name">{TOOLS.find((t) => t.active)?.name}</span>
+            <span className={`section-chevron ${toolSwitcherOpen ? "" : "closed"}`}><IconChevronDown /></span>
+          </button>
+          {toolSwitcherOpen && (
+            <>
+              <div style={{ position: "fixed", inset: 0, zIndex: 35 }} onClick={() => setToolSwitcherOpen(false)} />
+              <div className="tool-menu">
+                <div className="tool-menu-label">Tools</div>
+                {TOOLS.map((t) => (
+                  <div key={t.id} className={`tool-menu-item ${t.active ? "active" : ""}`}>
+                    <div className="tmi-main">
+                      <span className="tmi-name">{t.name}</span>
+                      <span className="tmi-desc">{t.desc}</span>
+                    </div>
+                    {t.active && <IconCheck />}
+                  </div>
+                ))}
+                <div className="tool-menu-item soon">
+                  <div className="tmi-main">
+                    <span className="tmi-name">More tools</span>
+                    <span className="tmi-desc">Coming soon</span>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+
         <nav ref={navRef}>
           {indicator && (
             <span
@@ -127,12 +192,21 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               style={{ transform: `translateY(${indicator.top}px)`, height: indicator.height }}
             />
           )}
-          <div className="sidebar-section-label">Workspace</div>
-          {NAV_MAIN.map((i) => <NavLink key={i.href} item={i} />)}
-          <div className="sidebar-section-label">Account</div>
-          {NAV_ACCOUNT.map((i) => <NavLink key={i.href} item={i} />)}
-          <div className="sidebar-section-label">Resources</div>
-          {NAV_RESOURCES.map((i) => <NavLink key={i.href} item={i} />)}
+          {NAV_SECTIONS.map((section) => (
+            <div className="sidebar-section" key={section.key}>
+              <button
+                className="sidebar-section-label toggle"
+                onClick={() => toggleSection(section.key)}
+                aria-expanded={!collapsed[section.key]}
+              >
+                {section.label}
+                <span className={`section-chevron ${collapsed[section.key] ? "closed" : ""}`}><IconChevronDown /></span>
+              </button>
+              <div className={`sidebar-section-items ${collapsed[section.key] ? "closed" : ""}`}>
+                {section.items.map((i) => <NavLink key={i.href} item={i} />)}
+              </div>
+            </div>
+          ))}
         </nav>
 
         <div className="sidebar-spacer" />

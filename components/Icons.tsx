@@ -127,3 +127,12 @@ export function IconSun() {
 export function IconMoon() {
   return (<svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M20 13.5A8.5 8.5 0 1 1 10.5 4a7 7 0 0 0 9.5 9.5Z" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"/></svg>);
 }
+export function IconChevronDown() {
+  return (<svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M6 9l6 6 6-6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>);
+}
+export function IconTools() {
+  return (<svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M14.7 6.3a3.5 3.5 0 0 1-4.6 4.6L4.5 16.5a1.7 1.7 0 0 0 2.4 2.4L12.5 13a3.5 3.5 0 0 1 4.6-4.6l-2.4-2Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round"/><path d="m14 7 2.5-2.5L19 5l.5 2.5L17 10" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round"/></svg>);
+}
+export function IconCheck() {
+  return (<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M5 13l4 4L19 7" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/></svg>);
+}

@@ -124,8 +124,6 @@ export default function SettingsPage() {
               <p style={{ fontSize: "0.9rem", lineHeight: 1.55, marginBottom: "0.75rem" }}>
                 While ListJet is in early access, deletions are handled manually. Message{" "}
                 <a href="https://x.com/listjet" target="_blank" rel="noopener noreferrer" style={{ color: "var(--accent)" }}>@listjet on X</a>{" "}
-                or open an issue on{" "}
-                <a href="https://github.com/DanyVX" target="_blank" rel="noopener noreferrer" style={{ color: "var(--accent)" }}>GitHub</a>{" "}
                 from this account&apos;s email and your account and data will be removed within 48 hours.
               </p>
               <button className="btn btn-secondary" onClick={() => setConfirmDelete(false)}>
