@@ -21,7 +21,7 @@ create table if not exists users (
   stripe_subscription_id    text,
   stripe_subscription_status text,
   listings_used_this_month  int default 0,
-  usage_reset_at            timestamptz default (now() + interval '30 days'),
+  usage_reset_at            timestamptz default (now() + interval '1 month'),
   created_at                timestamptz default now()
 );
 
@@ -52,7 +52,7 @@ set search_path = public
 as $$
 begin
   insert into public.users (id, email, plan, listings_used_this_month, usage_reset_at)
-  values (new.id, new.email, 'none', 0, now() + interval '30 days')
+  values (new.id, new.email, 'none', 0, now() + interval '1 month')
   on conflict (id) do nothing;
   return new;
 end;

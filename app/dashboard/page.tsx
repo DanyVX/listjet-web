@@ -61,7 +61,11 @@ export default function DashboardPage() {
   const pct = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0;
   const planName = plan === "none" ? "No plan" : PLAN_INFO[plan].name;
   const daysElapsed = user
-    ? Math.max(1, Math.ceil((Date.now() - (new Date(user.usage_reset_at).getTime() - 30 * 86400000)) / 86400000))
+    ? (() => {
+        const cycleStart = new Date(user.usage_reset_at);
+        cycleStart.setMonth(cycleStart.getMonth() - 1);
+        return Math.max(1, Math.ceil((Date.now() - cycleStart.getTime()) / 86400000));
+      })()
     : 1;
   const avgPerDay = used > 0 ? (used / daysElapsed).toFixed(1) : "0";
 

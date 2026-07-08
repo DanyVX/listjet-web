@@ -11,7 +11,7 @@
 -- 1. Add columns the app code already depends on
 -- ─────────────────────────────────────────────────────────────
 alter table users
-  add column if not exists usage_reset_at timestamptz default (now() + interval '30 days'),
+  add column if not exists usage_reset_at timestamptz default (now() + interval '1 month'),
   add column if not exists stripe_subscription_status text;
 
 -- App treats "no active plan" as plan = 'none', not 'free'.
@@ -87,7 +87,7 @@ set search_path = public
 as $$
 begin
   insert into public.users (id, email, plan, listings_used_this_month, usage_reset_at)
-  values (new.id, new.email, 'none', 0, now() + interval '30 days')
+  values (new.id, new.email, 'none', 0, now() + interval '1 month')
   on conflict (id) do nothing;
   return new;
 end;
