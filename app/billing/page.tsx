@@ -66,7 +66,7 @@ export default function BillingPage() {
       const { data: sessionData } = await supabaseBrowser.auth.getSession();
       const token = sessionData.session?.access_token;
       if (!token) {
-        showToast("Your session expired — please log in again.");
+        showToast("Your session expired — please log in again.", "error");
         return;
       }
       const res = await fetch("/api/cancel-subscription", {
@@ -75,14 +75,14 @@ export default function BillingPage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        showToast(data.error || "Couldn't cancel your subscription.");
+        showToast(data.error || "Couldn't cancel your subscription.", "error");
         return;
       }
       showToast(data.message || "Your subscription will cancel at the end of this billing period.");
       setConfirmCancel(false);
       await load();
     } catch {
-      showToast("Couldn't reach the server. Please try again.");
+      showToast("Couldn't reach the server. Please try again.", "error");
     } finally {
       setCanceling(false);
     }
@@ -142,28 +142,23 @@ export default function BillingPage() {
                   {!pendingCancel && (
                     <div style={{ marginTop: "1.1rem" }}>
                       {!confirmCancel ? (
-                        <button
-                          className="btn btn-secondary"
-                          style={{ borderColor: "var(--error)", color: "var(--error)" }}
-                          onClick={() => setConfirmCancel(true)}
-                        >
+                        <button className="btn btn-danger btn-sm" onClick={() => setConfirmCancel(true)}>
                           Cancel plan
                         </button>
                       ) : (
-                        <div>
-                          <p style={{ fontSize: "0.85rem", color: "var(--text-secondary)", marginBottom: "0.6rem" }}>
+                        <div className="reveal visible" style={{ background: "var(--bg-card-inset)", borderRadius: "var(--radius-input)", padding: "0.9rem" }}>
+                          <p style={{ fontSize: "0.85rem", color: "var(--text-secondary)", marginBottom: "0.75rem", lineHeight: 1.5 }}>
                             You&apos;ll keep {PLAN_INFO[plan].name} access until the end of this billing period, then it won&apos;t renew. Continue?
                           </p>
                           <div style={{ display: "flex", gap: "0.6rem" }}>
                             <button
-                              className="btn btn-secondary"
-                              style={{ borderColor: "var(--error)", color: "var(--error)" }}
+                              className="btn btn-danger btn-sm"
                               onClick={cancelSubscription}
                               disabled={canceling}
                             >
-                              {canceling ? "Canceling…" : "Yes, cancel"}
+                              {canceling ? (<><span className="spinner" style={{ borderTopColor: "var(--error)", borderColor: "rgba(220,38,38,0.25)" }} />Canceling…</>) : "Yes, cancel"}
                             </button>
-                            <button className="btn btn-secondary" onClick={() => setConfirmCancel(false)} disabled={canceling}>
+                            <button className="btn btn-secondary btn-sm" onClick={() => setConfirmCancel(false)} disabled={canceling}>
                               Never mind
                             </button>
                           </div>
