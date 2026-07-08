@@ -199,7 +199,7 @@
   right: clamp(1.25rem, 3vw, 2.5rem);
   background: var(--bg-card);
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius-core-lg); /* floating overlay: intentionally softer than data cards */
   box-shadow: var(--shadow-lift);
   width: 230px;
   padding: 0.5rem;
@@ -402,7 +402,7 @@
 .status-menu {
   position: absolute; top: calc(100% + 10px); left: 0;
   background: var(--bg-card); border: 1px solid var(--border);
-  border-radius: 14px; box-shadow: var(--shadow-lift);
+  border-radius: var(--radius-core-lg); box-shadow: var(--shadow-lift);
   width: 240px; padding: 0.75rem; z-index: 40;
   animation: menu-in var(--t-fast) ease;
 }
@@ -527,7 +527,7 @@
 .cmdk-panel {
   position: fixed; top: 14vh; left: 50%; transform: translateX(-50%);
   width: min(520px, 90vw); max-height: 60vh; overflow: hidden;
-  background: var(--bg-card); border: 1px solid var(--border); border-radius: 16px;
+  background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-core-lg);
   box-shadow: var(--shadow-lift); z-index: 91; display: flex; flex-direction: column;
 }
 .cmdk-input-row { display: flex; align-items: center; gap: 0.6rem; padding: 0.9rem 1rem; border-bottom: 1px solid var(--border-subtle); }
@@ -546,7 +546,7 @@
 /* ── Notifications panel ────────────────────────────── */
 .notif-panel {
   position: absolute; top: calc(var(--app-topbar-h) - 8px); right: clamp(1.25rem, 3vw, 2.5rem);
-  width: 300px; background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px;
+  width: 300px; background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-core-lg);
   box-shadow: var(--shadow-lift); z-index: 40; padding: 0.5rem;
 }
 .notif-head { padding: 0.6rem 0.7rem 0.5rem; font-size: 0.85rem; font-weight: 700; border-bottom: 1px solid var(--border-subtle); margin-bottom: 0.4rem; }
