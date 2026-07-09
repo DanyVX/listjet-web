@@ -1,11 +1,34 @@
-export const metadata = {
+import { pageMetadata } from "@/lib/site";
+
+export const metadata = pageMetadata({
   title: "Docs — ListJet",
   description: "How to generate your first bulk eBay listing CSV with ListJet.",
+  path: "/docs",
+});
+
+const howToSchema = {
+  "@context": "https://schema.org",
+  "@type": "HowTo",
+  name: "How to generate bulk eBay listings with ListJet",
+  description:
+    "Create an account, choose a plan, generate listings from any eBay seller, and upload the CSV through eBay Seller Hub.",
+  step: [
+    { "@type": "HowToStep", name: "Create an account", text: "Sign up with your email — nothing else to set up." },
+    { "@type": "HowToStep", name: "Choose a plan", text: "Pick Starter, Pro, or Max from Billing & Usage based on how many listings you generate per month." },
+    { "@type": "HowToStep", name: "Generate listings", text: "Enter the supplier's eBay username, keyword, filters, and your pricing formula, then click generate." },
+    { "@type": "HowToStep", name: "Review pricing", text: "Every listing is priced automatically by your margin formula, accounting for fees, ads, and target profit." },
+    { "@type": "HowToStep", name: "Export your CSV", text: "Download the CSV — it's already formatted for eBay's bulk upload tool." },
+    { "@type": "HowToStep", name: "Upload to eBay", text: "Upload the file in eBay Seller Hub and review the result file eBay returns." },
+  ],
 };
 
 export default function Docs() {
   return (
     <main className="section" style={{ paddingTop: "3rem" }}>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(howToSchema) }}
+      />
       <div className="container docs-layout">
         {/* Sidebar */}
         <aside className="docs-nav">
@@ -44,9 +67,9 @@ export default function Docs() {
 
           <h2 id="signup">1. Create an account</h2>
           <p>
-            Go to <a href="/auth">listjet.app/auth</a> and sign up with your
-            email. That&apos;s it — there&apos;s nothing else to set up before
-            you can look around your dashboard.
+            Go to the <a href="/auth">sign-up page</a> and create an account
+            with your email. That&apos;s it — there&apos;s nothing else to set
+            up before you can look around your dashboard.
           </p>
 
           <h2 id="plan">2. Choose a plan</h2>
@@ -73,7 +96,11 @@ export default function Docs() {
             <li><strong>Min $ / Max $</strong> — optional price range filter</li>
             <li><strong>Condition</strong> — new, used, etc.</li>
             <li><strong>Max items</strong> — how many results to pull in this run</li>
-            <li><strong>Location / ZIP</strong> — the ship-from location shown on your listings</li>
+            <li>
+              <strong>Location / ZIP</strong> — the ship-from location shown on
+              your listings. This feeds eBay&apos;s shipping-time estimates and
+              distance-based search filters, so use the ZIP you actually ship from
+            </li>
             <li><strong>Quantity per listing</strong> — how many units you&apos;re listing per item</li>
           </ul>
           <p>
@@ -90,8 +117,11 @@ export default function Docs() {
           <div className="codeblock">{`your price = (source price × Source buffer + Offset)
              ÷ (1 − Marketplace fee − Ad rate − Other deduction − Target profit)`}</div>
           <p>
-            <strong>Source buffer</strong> pads the source price slightly to
-            absorb small price changes. <strong>Offset</strong> adds a flat
+            <strong>Source buffer</strong> pads the source price slightly —
+            supplier prices can change between when you generate a batch and
+            when your listing actually sells, and the buffer absorbs those
+            small moves so you don&apos;t end up below margin.{" "}
+            <strong>Offset</strong> adds a flat
             dollar amount. The four percentages on the bottom —{" "}
             <strong>Marketplace fee</strong>, <strong>Ad rate</strong>,{" "}
             <strong>Other deduction</strong>, and <strong>Target profit</strong> —
@@ -128,7 +158,8 @@ export default function Docs() {
             Your <a href="/billing">Billing & Usage</a> page shows how
             many listings you&apos;ve generated this month against your
             plan&apos;s limit, and when it resets. You can change plans there
-            any time — the new limit applies right away.
+            any time — the new limit applies right away.{" "}
+            <a href="/pricing">See plans →</a>
           </p>
 
           <h2 id="troubleshooting">Troubleshooting</h2>
