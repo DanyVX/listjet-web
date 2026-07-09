@@ -3,6 +3,8 @@ import Reveal from "@/components/Reveal";
 import Magnetic from "@/components/Magnetic";
 import TiltCard from "@/components/TiltCard";
 import ProductPreview from "@/components/ProductPreview";
+import Faq from "@/components/Faq";
+import { faqs } from "@/lib/faqs";
 import {
   IconStore,
   IconTag,
@@ -65,7 +67,7 @@ export default function Home() {
             }}
           >
             <Magnetic>
-              <Link href="/auth" className="btn btn-primary btn-lg btn-morph magnetic">
+              <Link href="/signup" className="btn btn-primary btn-lg btn-morph magnetic">
                 Get started<span className="arrow">→</span>
               </Link>
             </Magnetic>
@@ -94,6 +96,11 @@ export default function Home() {
             <span className="badge">Any eBay seller</span>
             <span className="badge">eBay Motors & general</span>
           </div>
+          <p style={{ textAlign: "center", marginTop: "1.25rem" }}>
+            <a href="/sample-listjet-export.csv" download className="link-accent">
+              Download a sample CSV export →
+            </a>
+          </p>
         </Reveal>
       </section>
 
@@ -301,7 +308,7 @@ export default function Home() {
                   <li>Custom pricing formula</li>
                   <li>CSV export</li>
                 </ul>
-                <Link href="/auth" className="btn btn-secondary btn-lg" style={{ width: "100%", textAlign: "center" }}>
+                <Link href="/signup" className="btn btn-secondary btn-lg" style={{ width: "100%", textAlign: "center" }}>
                   Get started
                 </Link>
               </div>
@@ -317,7 +324,7 @@ export default function Home() {
                   <li>eBay Motors + general</li>
                   <li>Faster generation during peak hours</li>
                 </ul>
-                <Link href="/auth" className="btn btn-primary btn-lg" style={{ width: "100%", textAlign: "center" }}>
+                <Link href="/signup" className="btn btn-primary btn-lg" style={{ width: "100%", textAlign: "center" }}>
                   Get started
                 </Link>
               </div>
@@ -332,12 +339,26 @@ export default function Home() {
                   <li>Highest monthly ceiling</li>
                   <li>Built for daily bulk runs</li>
                 </ul>
-                <Link href="/auth" className="btn btn-secondary btn-lg" style={{ width: "100%", textAlign: "center" }}>
+                <Link href="/signup" className="btn btn-secondary btn-lg" style={{ width: "100%", textAlign: "center" }}>
                   Get started
                 </Link>
               </div>
             </Reveal>
           </div>
+        </div>
+      </section>
+
+      {/* ── FAQ ───────────────────────────────────────── */}
+      <section className="section section-gray">
+        <div className="container-narrow">
+          <Reveal>
+            <h2 className="h2" style={{ textAlign: "center", marginBottom: "2rem" }}>
+              Questions, answered.
+            </h2>
+          </Reveal>
+          <Reveal delay={80}>
+            <Faq items={faqs} />
+          </Reveal>
         </div>
       </section>
 
@@ -353,7 +374,7 @@ export default function Home() {
                 Built by an eBay seller running 8,000+ live listings — for sellers who move volume.
               </p>
               <Magnetic>
-                <Link href="/auth" className="btn btn-primary btn-lg btn-morph magnetic">
+                <Link href="/signup" className="btn btn-primary btn-lg btn-morph magnetic">
                   Get started<span className="arrow">→</span>
                 </Link>
               </Magnetic>

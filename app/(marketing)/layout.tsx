@@ -19,11 +19,12 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
             <Link href="/#how">How it works</Link>
             <Link href="/pricing">Pricing</Link>
             <Link href="/docs">Documentation</Link>
+            <Link href="/changelog">Changelog</Link>
           </div>
           <div className="footer-col">
             <h4>Resources</h4>
-            <Link href="/auth">Log in</Link>
-            <Link href="/auth">Create account</Link>
+            <Link href="/login">Log in</Link>
+            <Link href="/signup">Create account</Link>
             <a href="https://x.com/listjet" target="_blank" rel="noopener noreferrer">Twitter / X</a>
           </div>
           <div className="footer-col">

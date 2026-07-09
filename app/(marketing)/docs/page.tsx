@@ -52,6 +52,7 @@ export default function Docs() {
           <a href="#upload">6. Upload to eBay</a>
           <a href="#usage">Plans & usage</a>
           <a href="#troubleshooting">Troubleshooting</a>
+          <a href="#ebay-errors">eBay upload errors</a>
         </aside>
 
         {/* Content */}
@@ -67,7 +68,7 @@ export default function Docs() {
 
           <h2 id="signup">1. Create an account</h2>
           <p>
-            Go to the <a href="/auth">sign-up page</a> and create an account
+            Go to the <a href="/signup">sign-up page</a> and create an account
             with your email. That&apos;s it — there&apos;s nothing else to set
             up before you can look around your dashboard.
           </p>
@@ -139,7 +140,12 @@ export default function Docs() {
             Once a run finishes, you&apos;ll see the listings it built —
             titles, prices, and total list value. Nothing is uploaded to
             eBay automatically. Download the CSV, and it&apos;s already
-            formatted for eBay&apos;s bulk upload tool.
+            formatted for eBay&apos;s bulk upload tool. Curious what the
+            output looks like before running a batch?{" "}
+            <a href="/sample-listjet-export.csv" download>
+              Download a sample CSV
+            </a>{" "}
+            with demo data.
           </p>
 
           <h2 id="upload">6. Upload to eBay</h2>
@@ -186,6 +192,53 @@ export default function Docs() {
             Browse API. It never lists, edits, or accesses your eBay account
             — you download a CSV and choose whether and when to upload it
             yourself.
+          </p>
+
+          <h2 id="ebay-errors">Common eBay upload errors</h2>
+          <p>
+            eBay validates every row when you upload the CSV and returns a
+            result file listing anything it rejected. These are the
+            rejections sellers hit most, and how to fix them:
+          </p>
+          <h3>&quot;Missing required item specifics&quot;</h3>
+          <p>
+            Some categories require specifics like Brand, Type, or MPN that
+            the source listing didn&apos;t expose. Upload the rest of the
+            batch, then fill the missing specifics for the flagged items in
+            Seller Hub — eBay tells you exactly which fields it wants.
+          </p>
+          <h3>&quot;Invalid category ID&quot;</h3>
+          <p>
+            eBay occasionally renumbers categories. Re-run the batch so it
+            picks up current category mappings; if a single row keeps
+            failing, look up the current category in eBay&apos;s category
+            tree and correct that row before re-uploading.
+          </p>
+          <h3>&quot;Condition not valid for this category&quot;</h3>
+          <p>
+            Certain categories only accept specific conditions (for example,
+            some don&apos;t allow &quot;Used&quot;). Adjust the condition
+            filter in your generation run for those categories.
+          </p>
+          <h3>&quot;Image could not be processed&quot;</h3>
+          <p>
+            The source listing&apos;s photo URL expired between generation
+            and upload. Regenerate the affected items, or replace the photo
+            URL in that row before re-uploading.
+          </p>
+          <h3>&quot;Duplicate listing&quot;</h3>
+          <p>
+            eBay blocks identical fixed-price listings on one account.
+            ListJet skips items it has already generated for you, but items
+            you listed manually before using ListJet can still collide —
+            end the older listing or change the new title.
+          </p>
+          <h3>VeRO / policy flags</h3>
+          <p>
+            If a brand is enrolled in eBay&apos;s VeRO program, eBay may
+            block or remove the listing regardless of how it was created.
+            Don&apos;t relist items that were flagged — repeated VeRO strikes
+            put your account at risk.
           </p>
         </article>
       </div>

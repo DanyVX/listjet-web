@@ -68,12 +68,10 @@ export default function Nav() {
             <Link href="/pricing" className={isActive("/pricing") ? "active-link" : ""}>Pricing</Link>
             <Link href="/docs" className={isActive("/docs") ? "active-link" : ""}>Docs</Link>
             <ThemeToggle />
-            {/* On /auth these would link to the page the user is already on */}
-            {!isActive("/auth") && (
-              <>
-                <Link href="/auth">Log in</Link>
-                <Link href="/auth" className="btn btn-primary btn-sm">Get started</Link>
-              </>
+            {/* Don't link to the auth page the user is already on */}
+            {!isActive("/login") && <Link href="/login">Log in</Link>}
+            {!isActive("/signup") && (
+              <Link href="/signup" className="btn btn-primary btn-sm">Get started</Link>
             )}
           </>
         )}
