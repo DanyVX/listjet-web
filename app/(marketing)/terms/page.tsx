@@ -1,6 +1,11 @@
-export const metadata = {
+import { pageMetadata } from "@/lib/site";
+
+export const metadata = pageMetadata({
   title: "Terms of Service — ListJet",
-};
+  description: "The terms that govern your use of ListJet, including billing, acceptable use, and liability.",
+  path: "/terms",
+  noindex: true,
+});
 
 export default function Terms() {
   return (
@@ -60,7 +65,8 @@ export default function Terms() {
           Don&apos;t use ListJet to violate eBay&apos;s terms of service,
           scrape data outside of the official API we use, resell or share
           your account access, or attempt to disrupt or reverse-engineer the
-          service.
+          service. Violations of this section may result in immediate account
+          suspension or termination, as described in Section 8.
         </p>
 
         <h2>6. No warranty</h2>
@@ -94,7 +100,7 @@ export default function Terms() {
 
         <h2>10. Contact</h2>
         <p>
-          Questions about these terms: <a href="mailto:danybusiness948@gmail.com">danybusiness948@gmail.com</a>
+          Questions about these terms: <a href="mailto:danyworks948@gmail.com">danyworks948@gmail.com</a>
         </p>
       </div>
     </main>

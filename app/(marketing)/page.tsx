@@ -3,6 +3,8 @@ import Reveal from "@/components/Reveal";
 import Magnetic from "@/components/Magnetic";
 import TiltCard from "@/components/TiltCard";
 import ProductPreview from "@/components/ProductPreview";
+import Faq from "@/components/Faq";
+import { faqs } from "@/lib/faqs";
 import {
   IconStore,
   IconTag,
@@ -15,6 +17,8 @@ import {
   IconUpload,
 } from "@/components/Icons";
 
+import { SITE_URL } from "@/lib/site";
+
 const structuredData = {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
@@ -23,7 +27,7 @@ const structuredData = {
   operatingSystem: "Web",
   description:
     "Bulk eBay listing generation. Search any eBay seller, auto-price every item with your own formula, and export upload-ready eBay CSVs in minutes.",
-  url: "https://listjet-web.vercel.app",
+  url: SITE_URL,
   offers: [
     { "@type": "Offer", name: "Starter", price: "5", priceCurrency: "USD" },
     { "@type": "Offer", name: "Pro", price: "15", priceCurrency: "USD" },
@@ -42,12 +46,12 @@ export default function Home() {
       <section className="glow-bg" style={{ padding: "6.5rem 2rem 3rem", textAlign: "center" }}>
         <div className="container-narrow">
           <div className="eyebrow" style={{ justifyContent: "center", display: "flex" }}>
-            For eBay volume sellers
+            For eBay dropshippers &amp; resellers running 100+ listings/mo
           </div>
           <h1 className="h1" style={{ lineHeight: 1.02 }}>
-            <span className="hollow">List on eBay.</span>
+            <span className="hollow">Turn any seller&apos;s catalog</span>
             <br />
-            <span className="filled">At any scale.</span>
+            <span className="filled">into your listings.</span>
           </h1>
           <p className="sub" style={{ margin: "1.1rem 0 2rem" }}>
             Point ListJet at any supplier, price every item with your own
@@ -63,7 +67,7 @@ export default function Home() {
             }}
           >
             <Magnetic>
-              <Link href="/auth" className="btn btn-primary btn-lg btn-morph magnetic">
+              <Link href="/signup" className="btn btn-primary btn-lg btn-morph magnetic">
                 Get started<span className="arrow">→</span>
               </Link>
             </Magnetic>
@@ -71,6 +75,9 @@ export default function Home() {
               See how it works <span style={{ fontSize: "1.1rem" }}>↓</span>
             </a>
           </div>
+          <p style={{ color: "var(--text-secondary)", fontSize: "0.88rem", marginTop: "1.5rem" }}>
+            Built by an eBay seller running 8,000+ live listings.
+          </p>
         </div>
       </section>
 
@@ -89,6 +96,11 @@ export default function Home() {
             <span className="badge">Any eBay seller</span>
             <span className="badge">eBay Motors & general</span>
           </div>
+          <p style={{ textAlign: "center", marginTop: "1.25rem" }}>
+            <a href="/sample-listjet-export.csv" download className="link-accent">
+              Download a sample CSV export →
+            </a>
+          </p>
         </Reveal>
       </section>
 
@@ -199,7 +211,7 @@ export default function Home() {
 
           <div className="grid-features" style={{ textAlign: "left" }}>
             {[
-              { icon: <IconStore />, title: "Any supplier", desc: "Point it at any eBay seller's storefront and pull their catalog in." },
+              { icon: <IconStore />, title: "Any supplier", desc: "Works with any public eBay storefront — no whitelist, no API key, no setup." },
               { icon: <IconTag />, title: "Custom pricing formula", desc: "Set your own margin, ad rate, and marketplace fees. Every listing prices itself." },
               { icon: <IconLayers />, title: "eBay Motors & general", desc: "Auto parts fitment or general merchandise — ListJet formats categories correctly." },
               { icon: <IconShield />, title: "Duplicate protection", desc: "Already-listed items are automatically skipped so you never upload the same part twice." },
@@ -241,8 +253,8 @@ export default function Home() {
               </div>
               <div className="compare-row">
                 <div className="compare-cell">Time to list</div>
-                <div className="compare-cell no">Days of copy-paste</div>
-                <div className="compare-cell yes">Minutes</div>
+                <div className="compare-cell no">3 min/item × 500 items ≈ 25 hours</div>
+                <div className="compare-cell yes">One run — minutes</div>
               </div>
               <div className="compare-row">
                 <div className="compare-cell">Pricing consistency</div>
@@ -296,7 +308,7 @@ export default function Home() {
                   <li>Custom pricing formula</li>
                   <li>CSV export</li>
                 </ul>
-                <Link href="/auth" className="btn btn-secondary btn-lg" style={{ width: "100%", textAlign: "center" }}>
+                <Link href="/signup" className="btn btn-secondary btn-lg" style={{ width: "100%", textAlign: "center" }}>
                   Get started
                 </Link>
               </div>
@@ -310,9 +322,9 @@ export default function Home() {
                 <ul className="price-feat">
                   <li>Everything in Starter</li>
                   <li>eBay Motors + general</li>
-                  <li>Priority generation queue</li>
+                  <li>Faster generation during peak hours</li>
                 </ul>
-                <Link href="/auth" className="btn btn-primary btn-lg" style={{ width: "100%", textAlign: "center" }}>
+                <Link href="/signup" className="btn btn-primary btn-lg" style={{ width: "100%", textAlign: "center" }}>
                   Get started
                 </Link>
               </div>
@@ -327,12 +339,26 @@ export default function Home() {
                   <li>Highest monthly ceiling</li>
                   <li>Built for daily bulk runs</li>
                 </ul>
-                <Link href="/auth" className="btn btn-secondary btn-lg" style={{ width: "100%", textAlign: "center" }}>
+                <Link href="/signup" className="btn btn-secondary btn-lg" style={{ width: "100%", textAlign: "center" }}>
                   Get started
                 </Link>
               </div>
             </Reveal>
           </div>
+        </div>
+      </section>
+
+      {/* ── FAQ ───────────────────────────────────────── */}
+      <section className="section section-gray">
+        <div className="container-narrow">
+          <Reveal>
+            <h2 className="h2" style={{ textAlign: "center", marginBottom: "2rem" }}>
+              Questions, answered.
+            </h2>
+          </Reveal>
+          <Reveal delay={80}>
+            <Faq items={faqs} />
+          </Reveal>
         </div>
       </section>
 
@@ -342,16 +368,13 @@ export default function Home() {
           <Reveal>
             <div className="cta-band glow-bg">
               <h2 className="h2" style={{ marginBottom: "0.75rem" }}>
-                Ready to list at scale?
+                Your first CSV takes two minutes.
               </h2>
-              <p className="sub" style={{ marginBottom: "0.75rem" }}>
-                Generate your first CSV in under two minutes.
-              </p>
               <p style={{ color: "var(--text-secondary)", fontSize: "0.9rem", marginBottom: "1.75rem" }}>
                 Built by an eBay seller running 8,000+ live listings — for sellers who move volume.
               </p>
               <Magnetic>
-                <Link href="/auth" className="btn btn-primary btn-lg btn-morph magnetic">
+                <Link href="/signup" className="btn btn-primary btn-lg btn-morph magnetic">
                   Get started<span className="arrow">→</span>
                 </Link>
               </Magnetic>

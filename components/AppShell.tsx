@@ -107,7 +107,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     supabaseBrowser.auth.getSession().then(async ({ data }) => {
       if (!data.session) {
-        router.push("/auth");
+        router.push("/login");
         return;
       }
       setEmail(data.session.user.email ?? "");

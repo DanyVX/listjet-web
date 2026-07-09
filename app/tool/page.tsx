@@ -86,7 +86,7 @@ export default function Tool() {
     const token = sessionData.session?.access_token;
     if (!token) {
       setError("Your session expired — please log in again.");
-      router.push("/auth");
+      router.push("/login");
       return;
     }
 

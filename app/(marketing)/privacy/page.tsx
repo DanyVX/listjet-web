@@ -1,6 +1,11 @@
-export const metadata = {
+import { pageMetadata } from "@/lib/site";
+
+export const metadata = pageMetadata({
   title: "Privacy Policy — ListJet",
-};
+  description: "What data ListJet collects, who it's shared with, and how to request deletion of your account.",
+  path: "/privacy",
+  noindex: true,
+});
 
 export default function Privacy() {
   return (
@@ -42,21 +47,22 @@ export default function Privacy() {
         <h2>Cookies & local storage</h2>
         <p>
           We store your login session and your light/dark theme preference in
-          your browser. We don&apos;t use advertising or tracking cookies.
+          your browser. We don&apos;t use advertising or tracking cookies, and
+          we don&apos;t run third-party analytics or tracking pixels.
         </p>
 
         <h2>Data retention</h2>
         <p>
           We keep your account data for as long as your account is active.
           If you delete your account, your account and usage data are
-          removed from our systems.
+          removed from our systems within 30 days.
         </p>
 
         <h2>Your rights</h2>
         <p>
           You can request a copy of your data or ask us to delete your
           account at any time by emailing{" "}
-          <a href="mailto:danybusiness948@gmail.com">danybusiness948@gmail.com</a>.
+          <a href="mailto:danyworks948@gmail.com">danyworks948@gmail.com</a>.
         </p>
 
         <h2>Changes to this policy</h2>
@@ -67,7 +73,7 @@ export default function Privacy() {
 
         <h2>Contact</h2>
         <p>
-          Questions about your data: <a href="mailto:danybusiness948@gmail.com">danybusiness948@gmail.com</a>
+          Questions about your data: <a href="mailto:danyworks948@gmail.com">danyworks948@gmail.com</a>
         </p>
       </div>
     </main>

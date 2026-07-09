@@ -1,6 +1,11 @@
-export const metadata = {
+import { pageMetadata } from "@/lib/site";
+
+export const metadata = pageMetadata({
   title: "Refund Policy — ListJet",
-};
+  description: "How cancellations work and when ListJet subscription charges can be refunded.",
+  path: "/refund-policy",
+  noindex: true,
+});
 
 export default function RefundPolicy() {
   return (
@@ -25,7 +30,8 @@ export default function RefundPolicy() {
           don&apos;t offer refunds for partial months already in progress.
           If you believe you were charged in error, or ListJet genuinely
           didn&apos;t work as described, contact us within 14 days of the
-          charge and we&apos;ll look into it in good faith.
+          charge and we&apos;ll review your request and respond within 2
+          business days.
         </p>
 
         <h2>How refunds are processed</h2>
@@ -38,7 +44,7 @@ export default function RefundPolicy() {
 
         <h2>How to request one</h2>
         <p>
-          Email <a href="mailto:danybusiness948@gmail.com">danybusiness948@gmail.com</a> with
+          Email <a href="mailto:danyworks948@gmail.com">danyworks948@gmail.com</a> with
           your account email and a short description of the issue.
         </p>
       </div>

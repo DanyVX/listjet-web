@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import ScrollProgress from "@/components/ScrollProgress";
+import { SITE_URL } from "@/lib/site";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -18,21 +19,24 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://listjet-web.vercel.app"),
+  metadataBase: new URL(SITE_URL),
   title: "ListJet — Bulk eBay listings at any scale",
   description:
     "Point ListJet at any eBay seller, price every item automatically, and export upload-ready eBay CSVs in minutes.",
   icons: { icon: "/icon.png", shortcut: "/icon.png", apple: "/icon.png" },
+  alternates: { canonical: "/" },
   openGraph: {
     title: "ListJet — Bulk eBay listings at any scale",
     description:
       "Search any eBay seller, auto-price, export eBay-ready CSVs in minutes.",
     type: "website",
-    url: "https://listjet-web.vercel.app",
+    siteName: "ListJet",
+    url: "/",
     images: [{ url: "/og.png", width: 1200, height: 630, alt: "ListJet — bulk eBay listing generation" }],
   },
   twitter: {
     card: "summary_large_image",
+    site: "@listjet",
     title: "ListJet — Bulk eBay listings at any scale",
     description: "Search any eBay seller, auto-price, export eBay-ready CSVs in minutes.",
     images: ["/og.png"],
