@@ -19,7 +19,11 @@ app needs Supabase auth to work at all past the marketing pages.
    of that file before running it. Then run
    `supabase-migration-daily-usage.sql` to add the per-day usage
    columns for daily plan limits (new projects get them from the
-   schema file).
+   schema file). Finally run `supabase-migration-atomic-usage.sql` —
+   it adds the `reserve_listing_usage` / `release_listing_usage`
+   functions `/api/process-listings` uses to enforce plan limits
+   atomically. **Required**: without it, `/generate` fails closed with
+   a 503 rather than silently skipping quota enforcement.
 3. Verify afterward:
    ```sql
    select column_name from information_schema.columns where table_name = 'users';
@@ -76,6 +80,7 @@ delay would be a bad first impression for paying customers.
 
 ## Before accepting real payments — checklist
 - [ ] `supabase-migration-launch.sql` applied and verified (see queries above)
+- [ ] `supabase-migration-daily-usage.sql` and `supabase-migration-atomic-usage.sql` applied
 - [ ] Every env var in `.env.local.example` set in Vercel with real values
 - [ ] `NEXT_PUBLIC_PADDLE_ENV=production` and Paddle account approved for live mode
 - [ ] Live-mode webhook destination created in Paddle, pointing at your real domain

@@ -11,12 +11,24 @@ export const maxDuration = 300; // allow long generations (Vercel Pro; hobby cap
  * Requires a logged-in user with remaining monthly AND daily quota.
  * Accounts without a paid subscription get the Free tier allowance.
  *
+ * Quota is reserved ATOMICALLY via the reserve_listing_usage() Postgres
+ * function (see supabase-migration-atomic-usage.sql) *before* the backend
+ * is called, and whatever isn't actually used is released afterward. A
+ * plain read-then-write here would let two concurrent requests (double
+ * click, two tabs, a retried request) both read the same "used so far"
+ * value and both proceed — each generating up to the full remaining
+ * quota, letting a customer blow past their plan's limit. The reservation
+ * function locks the user's row for the duration of the check+increment,
+ * so a second concurrent request serializes behind the first instead of
+ * racing it.
+ *
  * Env vars:
  *   PYTHON_API_URL  e.g. https://listjet-api.onrender.com   (required in prod)
  *   PYTHON_API_KEY  must match LISTJET_API_KEY on the Python service
  */
 
-// modest per-instance rate limit (kept as a secondary safety net)
+// modest per-instance rate limit (kept as a secondary safety net — the
+// atomic reservation above is what actually enforces plan limits)
 const hits = new Map<string, { n: number; t: number }>();
 function limited(ip: string): boolean {
   const now = Date.now();
@@ -28,6 +40,14 @@ function limited(ip: string): boolean {
   rec.n += 1;
   return rec.n > 4; // 4 generations/min/IP
 }
+
+type ReserveResult = {
+  granted: number;
+  monthly_used: number;
+  monthly_remaining: number;
+  daily_used: number;
+  daily_remaining: number | null;
+};
 
 export async function POST(req: NextRequest) {
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0] ?? "unknown";
@@ -56,25 +76,13 @@ export async function POST(req: NextRequest) {
       { status: 401 }
     );
   }
+  const userId = authData.user.id;
 
-  // Daily-usage columns arrive via supabase-migration-daily-usage.sql.
-  // If that migration hasn't been applied yet, fall back to monthly-only
-  // enforcement instead of failing every generation.
-  let dailyTracking = true;
-  let { data: userRow, error: userError } = await admin
+  const { data: userRow, error: userError } = await admin
     .from("users")
-    .select("plan, listings_used_this_month, usage_reset_at, listings_used_today, daily_usage_reset_at")
-    .eq("id", authData.user.id)
+    .select("plan")
+    .eq("id", userId)
     .single();
-
-  if (userError?.code === "42703") {
-    dailyTracking = false;
-    ({ data: userRow, error: userError } = await admin
-      .from("users")
-      .select("plan, listings_used_this_month, usage_reset_at")
-      .eq("id", authData.user.id)
-      .single());
-  }
 
   if (userError || !userRow) {
     return NextResponse.json(
@@ -83,70 +91,9 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  // ── 2. Reset monthly usage if the reset date has passed ──
-  let used = userRow.listings_used_this_month as number;
-  const resetAt = new Date(userRow.usage_reset_at as string);
-  if (resetAt.getTime() <= Date.now()) {
-    used = 0;
-    const nextReset = new Date();
-    nextReset.setMonth(nextReset.getMonth() + 1);
-    await admin
-      .from("users")
-      .update({ listings_used_this_month: 0, usage_reset_at: nextReset.toISOString() })
-      .eq("id", authData.user.id);
-  }
-
-  // ── 2b. Reset daily usage if the daily reset time has passed ──
-  let usedToday = 0;
-  if (dailyTracking) {
-    usedToday = (userRow.listings_used_today as number) ?? 0;
-    const dailyResetAt = new Date((userRow.daily_usage_reset_at as string) ?? 0);
-    if (dailyResetAt.getTime() <= Date.now()) {
-      usedToday = 0;
-      const nextDailyReset = new Date();
-      nextDailyReset.setUTCHours(24, 0, 0, 0); // next UTC midnight
-      await admin
-        .from("users")
-        .update({ listings_used_today: 0, daily_usage_reset_at: nextDailyReset.toISOString() })
-        .eq("id", authData.user.id);
-    }
-  }
-
-  // ── 3. Check remaining quota (every account has at least the Free tier) ──
   const plan = (userRow.plan as PlanId) in PLAN_LIMITS ? (userRow.plan as PlanId) : "none";
   const limit = PLAN_LIMITS[plan];
   const dailyLimit = PLAN_DAILY_LIMITS[plan];
-
-  const remaining = limit - used;
-  if (remaining <= 0) {
-    return NextResponse.json(
-      {
-        error:
-          plan === "none"
-            ? `You've used all ${limit.toLocaleString()} free listings this month. Upgrade to keep generating.`
-            : `You've used all ${limit.toLocaleString()} listings included in your plan this month. Upgrade for more.`,
-      },
-      { status: 403 }
-    );
-  }
-
-  const remainingToday = dailyTracking ? dailyLimit - usedToday : Number.POSITIVE_INFINITY;
-  if (remainingToday <= 0) {
-    return NextResponse.json(
-      {
-        error: `You've hit your plan's daily limit of ${dailyLimit.toLocaleString()} listings. It resets at midnight UTC — or upgrade for a higher daily cap.`,
-      },
-      { status: 403 }
-    );
-  }
-
-  const apiUrl = process.env.PYTHON_API_URL;
-  if (!apiUrl) {
-    return NextResponse.json(
-      { error: "Backend not configured. Set PYTHON_API_URL to your ListJet API service (see DEPLOY.md)." },
-      { status: 503 }
-    );
-  }
 
   let body: Record<string, unknown>;
   try {
@@ -155,9 +102,77 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
   }
 
-  // Cap the request to whatever the user has left this month AND today
-  const requestedMax = typeof body.max_items === "number" ? body.max_items : 25;
-  body.max_items = Math.min(requestedMax, remaining, remainingToday);
+  const requestedMax = typeof body.max_items === "number" && body.max_items > 0 ? Math.floor(body.max_items) : 25;
+
+  // ── 2. Reserve quota atomically — this is the actual enforcement point ──
+  // Daily-usage columns arrive via supabase-migration-daily-usage.sql; the
+  // reservation function tolerates missing/null values, but if the
+  // function itself doesn't exist yet (migration not applied), fail
+  // closed with a clear message rather than silently skipping quota
+  // enforcement.
+  const { data: reserveRows, error: reserveError } = await admin.rpc("reserve_listing_usage", {
+    p_user_id: userId,
+    p_requested: requestedMax,
+    p_monthly_limit: limit,
+    p_daily_limit: dailyLimit,
+    p_daily_tracking: true,
+  });
+
+  if (reserveError) {
+    console.error("reserve_listing_usage failed", reserveError);
+    return NextResponse.json(
+      { error: "Could not check your usage quota. Please try again in a moment." },
+      { status: 503 }
+    );
+  }
+
+  const reserved = (Array.isArray(reserveRows) ? reserveRows[0] : reserveRows) as ReserveResult | undefined;
+  if (!reserved) {
+    return NextResponse.json(
+      { error: "Could not check your usage quota. Please try again in a moment." },
+      { status: 503 }
+    );
+  }
+
+  if (reserved.granted <= 0) {
+    const dailyBound = reserved.daily_remaining !== null && reserved.daily_remaining <= 0;
+    const msg = dailyBound
+      ? `You've hit your plan's daily limit of ${dailyLimit.toLocaleString()} listings. It resets at midnight UTC — or upgrade for a higher daily cap.`
+      : plan === "none"
+      ? `You've used all ${limit.toLocaleString()} free listings this month. Upgrade to keep generating.`
+      : `You've used all ${limit.toLocaleString()} listings included in your plan this month. Upgrade for more.`;
+    return NextResponse.json({ error: msg }, { status: 403 });
+  }
+
+  const granted = reserved.granted;
+
+  // Releases whatever of the reservation wasn't actually used. Always
+  // awaited before we return so usage numbers are correct by the time the
+  // response reaches the client (dashboard reads happen right after).
+  async function release(amount: number) {
+    if (amount <= 0) return;
+    const { error } = await admin.rpc("release_listing_usage", {
+      p_user_id: userId,
+      p_release: amount,
+      p_daily_tracking: true,
+    });
+    if (error) console.error("release_listing_usage failed", error);
+  }
+
+  const apiUrl = process.env.PYTHON_API_URL;
+  if (!apiUrl) {
+    await release(granted);
+    return NextResponse.json(
+      { error: "Backend not configured. Set PYTHON_API_URL to your ListJet API service (see DEPLOY.md)." },
+      { status: 503 }
+    );
+  }
+
+  body.max_items = granted;
+  // The Python API scopes its "already seen" dedupe registry by this id so
+  // one customer's search doesn't mark items unavailable for another
+  // customer sourcing the same supplier/keyword.
+  body.account_id = userId;
 
   try {
     const upstream = await fetch(`${apiUrl.replace(/\/$/, "")}/generate`, {
@@ -173,24 +188,18 @@ export async function POST(req: NextRequest) {
     const data = await upstream.json().catch(() => ({}));
 
     if (!upstream.ok) {
+      await release(granted); // nothing was generated — give the whole reservation back
       const msg = (data as { detail?: string }).detail || `Backend error (${upstream.status})`;
       return NextResponse.json({ error: msg }, { status: upstream.status });
     }
 
-    // ── 4. Record usage based on what was actually generated ──
+    // ── 3. Reconcile: give back whatever was reserved but not produced ──
     const rows = typeof data.rows === "number" ? data.rows : 0;
-    if (rows > 0) {
-      await admin
-        .from("users")
-        .update({
-          listings_used_this_month: used + rows,
-          ...(dailyTracking ? { listings_used_today: usedToday + rows } : {}),
-        })
-        .eq("id", authData.user.id);
-    }
+    await release(Math.max(0, granted - rows));
 
     return NextResponse.json(data);
   } catch (e) {
+    await release(granted); // request never completed — nothing was generated
     const timeout = e instanceof Error && e.name === "TimeoutError";
     return NextResponse.json(
       {
