@@ -7,7 +7,7 @@ import { pageMetadata } from "@/lib/site";
 export const metadata = pageMetadata({
   title: "Pricing — ListJet",
   description:
-    "Start free with 100 listings a month, no card required. Paid plans from $19/mo for bulk eBay listing generation, up to 200,000 listings a month.",
+    "Start free with 100 listings a month, no card required. Paid plans from $19/mo for bulk eBay listing generation, up to 50,000 listings a month.",
   path: "/pricing",
 });
 
@@ -68,8 +68,8 @@ export default function Pricing() {
                 <div className="price-num">$19<span style={{ fontSize: "1rem", color: "var(--text-secondary)", fontWeight: 400 }}>/mo</span></div>
                 <p className="price-desc">Getting started with dropshipping</p>
                 <ul className="price-feat">
-                  <li>10,000 listings / month</li>
-                  <li>500 listings / day</li>
+                  <li>5,000 listings / month</li>
+                  <li>200 listings / day</li>
                   <li>Everything in Free</li>
                   <li>Duplicate protection</li>
                   <li>eBay Motors + general</li>
@@ -88,8 +88,8 @@ export default function Pricing() {
                 <div className="price-num">$49<span style={{ fontSize: "1rem", color: "var(--text-secondary)", fontWeight: 400 }}>/mo</span></div>
                 <p className="price-desc">Running a steady eBay store</p>
                 <ul className="price-feat">
-                  <li>50,000 listings / month</li>
-                  <li>2,000 listings / day</li>
+                  <li>25,000 listings / month</li>
+                  <li>1,000 listings / day</li>
                   <li>Everything in Starter</li>
                   <li>Faster generation during peak hours</li>
                 </ul>
@@ -106,8 +106,8 @@ export default function Pricing() {
                 <div className="price-num">$99<span style={{ fontSize: "1rem", color: "var(--text-secondary)", fontWeight: 400 }}>/mo</span></div>
                 <p className="price-desc">Your full-time operation</p>
                 <ul className="price-feat">
-                  <li>200,000 listings / month</li>
-                  <li>5,000 listings / day</li>
+                  <li>50,000 listings / month</li>
+                  <li>2,000 listings / day</li>
                   <li>Everything in Professional</li>
                   <li>Built for daily bulk runs</li>
                 </ul>

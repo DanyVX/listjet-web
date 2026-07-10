@@ -177,7 +177,7 @@ export default function DashboardPage() {
             Resets on {user ? new Date(user.usage_reset_at).toLocaleDateString(undefined, { month: "long", day: "numeric" }) : "—"}.
             {plan === "none" && (
               <>
-                {" "}On the Free plan — <Link href="/billing" className="link-accent" style={{ fontSize: "inherit" }}>upgrade</Link> for up to 200,000/month.
+                {" "}On the Free plan — <Link href="/billing" className="link-accent" style={{ fontSize: "inherit" }}>upgrade</Link> for up to 50,000/month.
               </>
             )}
           </p>

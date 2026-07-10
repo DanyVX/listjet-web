@@ -14,7 +14,7 @@ const releases: { date: string; title: string; items: string[] }[] = [
     title: "New pricing with a free plan",
     items: [
       "Free plan: 100 listings/month (10/day), no card required — every account starts here",
-      "New paid tiers: Starter $19 (10,000/mo), Professional $49 (50,000/mo), Business $99 (200,000/mo)",
+      "New paid tiers: Starter $19 (5,000/mo), Professional $49 (25,000/mo), Business $99 (50,000/mo)",
       "Enterprise plans from $249/mo with custom limits — contact us",
       "Daily generation caps per plan, resetting at midnight UTC",
     ],

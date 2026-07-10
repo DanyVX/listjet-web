@@ -320,10 +320,10 @@ export default function Home() {
               <div className="price-card">
                 <h3 style={{ fontSize: "1rem", fontWeight: 600, marginBottom: "0.75rem" }}>Starter</h3>
                 <div className="price-num">$19<span style={{ fontSize: "1rem", color: "var(--text-secondary)", fontWeight: 400 }}>/mo</span></div>
-                <p className="price-desc">10,000 listings / month</p>
+                <p className="price-desc">5,000 listings / month</p>
                 <ul className="price-feat">
                   <li>Everything in Free</li>
-                  <li>500 listings / day</li>
+                  <li>200 listings / day</li>
                   <li>Duplicate protection</li>
                 </ul>
                 <Link href="/signup" className="btn btn-secondary btn-lg" style={{ width: "100%", textAlign: "center" }}>
@@ -336,10 +336,10 @@ export default function Home() {
                 <div className="price-badge">Most popular</div>
                 <h3 style={{ fontSize: "1rem", fontWeight: 600, margin: "0.5rem 0 0.75rem" }}>Professional</h3>
                 <div className="price-num">$49<span style={{ fontSize: "1rem", color: "var(--text-secondary)", fontWeight: 400 }}>/mo</span></div>
-                <p className="price-desc">50,000 listings / month</p>
+                <p className="price-desc">25,000 listings / month</p>
                 <ul className="price-feat">
                   <li>Everything in Starter</li>
-                  <li>2,000 listings / day</li>
+                  <li>1,000 listings / day</li>
                   <li>Faster generation during peak hours</li>
                 </ul>
                 <Link href="/signup" className="btn btn-primary btn-lg" style={{ width: "100%", textAlign: "center" }}>
