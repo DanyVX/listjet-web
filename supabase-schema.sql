@@ -22,6 +22,8 @@ create table if not exists users (
   stripe_subscription_status text,
   listings_used_this_month  int default 0,
   usage_reset_at            timestamptz default (now() + interval '1 month'),
+  listings_used_today       int default 0,
+  daily_usage_reset_at      timestamptz default now(),
   created_at                timestamptz default now()
 );
 

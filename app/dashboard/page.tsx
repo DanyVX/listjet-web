@@ -56,12 +56,12 @@ export default function DashboardPage() {
   }
 
   const name = displayName || (user?.email ? user.email.split("@")[0] : "");
-  const plan = user?.plan ?? "none";
-  const limit = plan === "none" ? 0 : PLAN_LIMITS[plan];
+  const plan: PlanId = user?.plan && user.plan in PLAN_LIMITS ? user.plan : "none";
+  const limit = PLAN_LIMITS[plan];
   const used = user?.listings_used_this_month ?? 0;
   const remaining = Math.max(0, limit - used);
   const pct = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0;
-  const planName = plan === "none" ? "No plan" : PLAN_INFO[plan].name;
+  const planName = PLAN_INFO[plan].name;
   const daysElapsed = user
     ? (() => {
         const cycleStart = new Date(user.usage_reset_at);
@@ -138,7 +138,7 @@ export default function DashboardPage() {
             <div className="sw-label">Current plan</div>
             <div className="sw-value" style={{ fontSize: "1.4rem" }}>{planName}</div>
             <div className="sw-trend" style={{ color: "var(--text-secondary)" }}>
-              {plan === "none" ? "Choose a plan" : `$${PLAN_INFO[plan].price}/mo`}
+              {plan === "none" ? "Free — upgrade any time" : `$${PLAN_INFO[plan].price}/mo`}
             </div>
             <div className="sw-link">Manage billing →</div>
           </Link>
@@ -159,7 +159,7 @@ export default function DashboardPage() {
           <div className="stat-widget">
             <div className="sw-label">Remaining this cycle</div>
             <div className="sw-value"><CountUp end={remaining} /></div>
-            <div className="sw-trend" style={{ color: "var(--text-secondary)" }}>{plan === "none" ? "no active plan" : "listings left"}</div>
+            <div className="sw-trend" style={{ color: "var(--text-secondary)" }}>listings left</div>
           </div>
         </div>
       )}
@@ -168,25 +168,19 @@ export default function DashboardPage() {
       <div className="grid-2-1 boot-in" style={{ animationDelay: "360ms" }}>
         <div className="widget">
           <div className="widget-title">Monthly usage</div>
-          {plan === "none" ? (
-            <div style={{ padding: "0.5rem 0 0.25rem" }}>
-              <p style={{ color: "var(--text-secondary)", fontSize: "0.9rem", marginBottom: "1rem" }}>
-                You don&apos;t have an active plan yet. Choose one to start generating listings.
-              </p>
-              <Link href="/billing" className="btn btn-primary">View plans</Link>
-            </div>
-          ) : (
-            <>
-              <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.85rem", marginBottom: "0.5rem" }}>
-                <span style={{ color: "var(--text-secondary)" }}>{used.toLocaleString()} of {limit.toLocaleString()} listings · {remaining.toLocaleString()} remaining</span>
-                <span style={{ fontWeight: 600 }}>{pct}%</span>
-              </div>
-              <UsageBar pct={pct} />
-              <p style={{ color: "var(--text-secondary)", fontSize: "0.82rem", marginTop: "0.75rem" }}>
-                Resets on {new Date(user!.usage_reset_at).toLocaleDateString(undefined, { month: "long", day: "numeric" })}.
-              </p>
-            </>
-          )}
+          <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.85rem", marginBottom: "0.5rem" }}>
+            <span style={{ color: "var(--text-secondary)" }}>{used.toLocaleString()} of {limit.toLocaleString()} listings · {remaining.toLocaleString()} remaining</span>
+            <span style={{ fontWeight: 600 }}>{pct}%</span>
+          </div>
+          <UsageBar pct={pct} />
+          <p style={{ color: "var(--text-secondary)", fontSize: "0.82rem", marginTop: "0.75rem" }}>
+            Resets on {user ? new Date(user.usage_reset_at).toLocaleDateString(undefined, { month: "long", day: "numeric" }) : "—"}.
+            {plan === "none" && (
+              <>
+                {" "}On the Free plan — <Link href="/billing" className="link-accent" style={{ fontSize: "inherit" }}>upgrade</Link> for up to 200,000/month.
+              </>
+            )}
+          </p>
         </div>
 
         <div className="widget">

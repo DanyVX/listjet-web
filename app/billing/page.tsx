@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabaseBrowser } from "@/lib/supabase-browser";
-import { PLAN_INFO, PLAN_LIMITS, type PlanId } from "@/lib/plans";
+import { PLAN_INFO, PLAN_LIMITS, ENTERPRISE, type PlanId } from "@/lib/plans";
 import AppShell from "@/components/AppShell";
 import UsageBar from "@/components/UsageBar";
 import { usePaddle } from "@/lib/usePaddle";
@@ -19,9 +19,9 @@ type Row = {
 };
 
 const PLANS: { id: Exclude<PlanId, "none">; tagline: string }[] = [
-  { id: "starter", tagline: "For testing the waters" },
-  { id: "pro", tagline: "For sellers who move volume" },
-  { id: "max", tagline: "For high-volume resellers" },
+  { id: "starter", tagline: "Getting started with dropshipping" },
+  { id: "professional", tagline: "Running a steady eBay store" },
+  { id: "business", tagline: "Your full-time operation" },
 ];
 
 export default function BillingPage() {
@@ -88,11 +88,12 @@ export default function BillingPage() {
     }
   }
 
-  const plan = row?.plan ?? "none";
-  const limit = plan === "none" ? 0 : PLAN_LIMITS[plan];
+  const plan: PlanId = row?.plan && row.plan in PLAN_LIMITS ? row.plan : "none";
+  const limit = PLAN_LIMITS[plan];
   const used = row?.listings_used_this_month ?? 0;
   const pct = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0;
   const pendingCancel = row?.stripe_subscription_status === "canceled" && plan !== "none";
+  const onFree = plan === "none";
 
   return (
     <AppShell>
@@ -108,12 +109,7 @@ export default function BillingPage() {
           <div className="grid-2-1" style={{ marginBottom: "1.25rem" }}>
             <div className="widget">
               <div className="widget-title">Current plan</div>
-              {plan === "none" ? (
-                <>
-                  <div style={{ fontSize: "1.4rem", fontWeight: 800, marginBottom: "0.35rem" }}>No active plan</div>
-                  <p style={{ color: "var(--text-secondary)", fontSize: "0.9rem", marginBottom: "1.1rem" }}>Pick a plan below to start generating listings.</p>
-                </>
-              ) : (
+              {(
                 <>
                   <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", marginBottom: "0.9rem" }}>
                     <span style={{ fontSize: "1.4rem", fontWeight: 800 }}>{PLAN_INFO[plan].name}</span>
@@ -121,6 +117,12 @@ export default function BillingPage() {
                       {pendingCancel ? "Ending soon" : "✓ Active"}
                     </span>
                   </div>
+                  {onFree && (
+                    <p style={{ color: "var(--text-secondary)", fontSize: "0.9rem", marginBottom: "0.9rem" }}>
+                      You&apos;re on the Free plan — {PLAN_INFO.none.listings} listings/month,{" "}
+                      {PLAN_INFO.none.daily}/day. Upgrade below for more volume.
+                    </p>
+                  )}
                   {pendingCancel && (
                     <div className="alert info" style={{ marginBottom: "0.9rem" }}>
                       Your plan is set to cancel at the end of this billing period. You&apos;ll keep access until then.
@@ -134,12 +136,12 @@ export default function BillingPage() {
                   <div className="detail-rows">
                     <div className="detail-line"><span className="dl-label">Listings</span><span className="dl-value">{used.toLocaleString()} / {limit.toLocaleString()}</span></div>
                     <div className="detail-line"><span className="dl-label">Price</span><span className="dl-value">${PLAN_INFO[plan].price}/mo</span></div>
-                    <div className="detail-line"><span className="dl-label">{pendingCancel ? "Ends" : "Renews"}</span><span className="dl-value">{new Date(row!.usage_reset_at).toLocaleDateString(undefined, { month: "long", day: "numeric" })}</span></div>
+                    <div className="detail-line"><span className="dl-label">{pendingCancel ? "Ends" : onFree ? "Usage resets" : "Renews"}</span><span className="dl-value">{new Date(row!.usage_reset_at).toLocaleDateString(undefined, { month: "long", day: "numeric" })}</span></div>
                     <div className="detail-line"><span className="dl-label">Member since</span><span className="dl-value">{new Date(row!.created_at).toLocaleDateString(undefined, { month: "long", year: "numeric" })}</span></div>
                     <div className="detail-line"><span className="dl-label">Status</span><span className="dl-value" style={{ color: pendingCancel ? "var(--warning)" : "var(--success)" }}>{pendingCancel ? "Canceling" : "Active"}</span></div>
                   </div>
 
-                  {!pendingCancel && (
+                  {!pendingCancel && !onFree && (
                     <div style={{ marginTop: "1.1rem" }}>
                       {!confirmCancel ? (
                         <button className="btn btn-danger btn-sm" onClick={() => setConfirmCancel(true)}>
@@ -183,24 +185,25 @@ export default function BillingPage() {
           <div className="grid-3">
             {PLANS.map((p) => {
               const active = plan === p.id && !pendingCancel;
+              const featured = p.id === "professional";
               return (
-                <div key={p.id} className={`price-card ${p.id === "pro" ? "featured" : ""}`}>
-                  {p.id === "pro" && !active && <div className="price-badge">Most popular</div>}
+                <div key={p.id} className={`price-card ${featured ? "featured" : ""}`}>
+                  {featured && !active && <div className="price-badge">Most popular</div>}
                   {active && <div className="active-tag">✓ Active plan</div>}
-                  <h3 style={{ fontSize: "1rem", fontWeight: 700, margin: p.id === "pro" ? "0.5rem 0 0.75rem" : "0 0 0.75rem" }}>{PLAN_INFO[p.id].name}</h3>
+                  <h3 style={{ fontSize: "1rem", fontWeight: 700, margin: featured ? "0.5rem 0 0.75rem" : "0 0 0.75rem" }}>{PLAN_INFO[p.id].name}</h3>
                   <div className="price-num">${PLAN_INFO[p.id].price}<span style={{ fontSize: "1rem", color: "var(--text-secondary)", fontWeight: 400 }}>/mo</span></div>
                   <p className="price-desc">{p.tagline}</p>
                   <ul className="price-feat">
                     <li>{PLAN_INFO[p.id].listings.toLocaleString()} listings / month</li>
+                    <li>{PLAN_INFO[p.id].daily.toLocaleString()} listings / day</li>
                     <li>Any supplier</li>
                     <li>CSV export</li>
                   </ul>
-                  <p className="price-example">≈ {Math.round(PLAN_INFO[p.id].listings / 30)} listings/day at full volume</p>
                   {active ? (
                     <button className="btn btn-secondary btn-lg" style={{ width: "100%" }} disabled>Current plan</button>
                   ) : (
                     <button
-                      className={`btn ${p.id === "pro" ? "btn-primary" : "btn-secondary"} btn-lg`}
+                      className={`btn ${featured ? "btn-primary" : "btn-secondary"} btn-lg`}
                       style={{ width: "100%" }}
                       disabled={!paddleReady}
                       onClick={() => openCheckout(p.id, userId, email)}
@@ -211,6 +214,18 @@ export default function BillingPage() {
                 </div>
               );
             })}
+          </div>
+          <div
+            className="widget"
+            style={{ marginTop: "1rem", display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "0.75rem" }}
+          >
+            <div>
+              <div style={{ fontWeight: 700, marginBottom: "0.15rem" }}>{ENTERPRISE.name} — from {ENTERPRISE.priceLabel}/mo</div>
+              <p style={{ color: "var(--text-secondary)", fontSize: "0.85rem" }}>
+                Custom monthly and daily limits for large operations.
+              </p>
+            </div>
+            <a href={ENTERPRISE.contact} className="btn btn-secondary">Contact us</a>
           </div>
           <p style={{ color: "var(--text-secondary)", fontSize: "0.82rem", marginTop: "1.25rem", textAlign: "center" }}>
             {paddleError ? (

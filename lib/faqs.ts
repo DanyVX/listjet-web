@@ -20,12 +20,16 @@ export const faqs: FaqEntry[] = [
     a: "Any seller on eBay. ListJet searches their public listings via eBay's official Browse API — no scraping, no gray areas.",
   },
   {
-    q: "How is a plan measured?",
-    a: "By listings generated per month — every row in a CSV you export counts once.",
+    q: "Is there a free plan?",
+    a: "Yes — every account starts on the Free plan with 100 listings a month (10 a day), no card required. Upgrade whenever you need more volume.",
   },
   {
-    q: "What happens if I go over my limit?",
-    a: "Generation stops once you hit your plan's monthly limit. Upgrade any time and the new limit applies immediately.",
+    q: "How is a plan measured?",
+    a: "By listings generated — every row in a CSV you export counts once. Each plan has a monthly allowance and a daily cap.",
+  },
+  {
+    q: "What happens if I hit my limit?",
+    a: "Generation pauses at your daily cap and resumes the next day (midnight UTC), and stops for the month once you use your monthly allowance. Upgrade any time and the new limits apply immediately.",
   },
   {
     q: "Can I change plans later?",

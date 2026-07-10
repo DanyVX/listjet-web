@@ -14,7 +14,7 @@ const howToSchema = {
     "Create an account, choose a plan, generate listings from any eBay seller, and upload the CSV through eBay Seller Hub.",
   step: [
     { "@type": "HowToStep", name: "Create an account", text: "Sign up with your email — nothing else to set up." },
-    { "@type": "HowToStep", name: "Choose a plan", text: "Pick Starter, Pro, or Max from Billing & Usage based on how many listings you generate per month." },
+    { "@type": "HowToStep", name: "Choose a plan", text: "Every account starts on the Free plan (100 listings/month). Upgrade to Starter, Professional, or Business from Billing & Usage when you need more volume." },
     { "@type": "HowToStep", name: "Generate listings", text: "Enter the supplier's eBay username, keyword, filters, and your pricing formula, then click generate." },
     { "@type": "HowToStep", name: "Review pricing", text: "Every listing is priced automatically by your margin formula, accounting for fees, ads, and target profit." },
     { "@type": "HowToStep", name: "Export your CSV", text: "Download the CSV — it's already formatted for eBay's bulk upload tool." },
@@ -75,10 +75,13 @@ export default function Docs() {
 
           <h2 id="plan">2. Choose a plan</h2>
           <p>
-            From your dashboard, open <a href="/billing">Billing & Usage</a>{" "}
-            and pick Starter, Pro, or Max based on how many listings you
-            expect to generate per month. Your plan determines your monthly
-            listing limit — nothing else changes between plans.
+            Every account starts on the <strong>Free plan</strong> — 100
+            listings a month, 10 a day, no card required — so you can
+            generate right away. When you need more volume, open{" "}
+            <a href="/billing">Billing & Usage</a> in your dashboard and
+            upgrade to Starter, Professional, or Business. Your plan
+            determines your monthly allowance and daily cap — nothing else
+            changes between plans.
           </p>
 
           <h2 id="generate">3. Generate listings</h2>
@@ -169,10 +172,11 @@ export default function Docs() {
           </p>
 
           <h2 id="troubleshooting">Troubleshooting</h2>
-          <h3>&quot;You don&apos;t have an active plan yet&quot;</h3>
+          <h3>Daily limit reached</h3>
           <p>
-            Choose a plan from <a href="/billing">Billing & Usage</a> —
-            generating listings needs an active plan.
+            Each plan has a daily cap (10/day on Free, up to 5,000/day on
+            Business). Generation resumes at midnight UTC, or upgrade from{" "}
+            <a href="/billing">Billing & Usage</a> for a higher cap.
           </p>
           <h3>Monthly limit reached</h3>
           <p>

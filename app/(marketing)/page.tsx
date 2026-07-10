@@ -29,9 +29,10 @@ const structuredData = {
     "Bulk eBay listing generation. Search any eBay seller, auto-price every item with your own formula, and export upload-ready eBay CSVs in minutes.",
   url: SITE_URL,
   offers: [
-    { "@type": "Offer", name: "Starter", price: "5", priceCurrency: "USD" },
-    { "@type": "Offer", name: "Pro", price: "15", priceCurrency: "USD" },
-    { "@type": "Offer", name: "Max", price: "50", priceCurrency: "USD" },
+    { "@type": "Offer", name: "Free", price: "0", priceCurrency: "USD" },
+    { "@type": "Offer", name: "Starter", price: "19", priceCurrency: "USD" },
+    { "@type": "Offer", name: "Professional", price: "49", priceCurrency: "USD" },
+    { "@type": "Offer", name: "Business", price: "99", priceCurrency: "USD" },
   ],
 };
 
@@ -76,6 +77,8 @@ export default function Home() {
             </a>
           </div>
           <p style={{ color: "var(--text-secondary)", fontSize: "0.88rem", marginTop: "1.5rem" }}>
+            Start free — 100 listings/month, no card required.
+            <br />
             Built by an eBay seller running 8,000+ live listings.
           </p>
         </div>
@@ -294,34 +297,49 @@ export default function Home() {
               Simple pricing.
             </h2>
             <p className="sub" style={{ fontSize: "1.1rem", marginBottom: "3rem" }}>
-              Pick a plan based on how many listings you generate each month.
+              Start free — no card required. Upgrade when you need more volume.
             </p>
           </Reveal>
           <div className="grid-3" style={{ maxWidth: 900, margin: "0 auto" }}>
             <Reveal>
               <div className="price-card">
-                <h3 style={{ fontSize: "1rem", fontWeight: 600, marginBottom: "0.75rem" }}>Starter</h3>
-                <div className="price-num">$5<span style={{ fontSize: "1rem", color: "var(--text-secondary)", fontWeight: 400 }}>/mo</span></div>
-                <p className="price-desc">500 listings / month</p>
+                <h3 style={{ fontSize: "1rem", fontWeight: 600, marginBottom: "0.75rem" }}>Free</h3>
+                <div className="price-num">$0<span style={{ fontSize: "1rem", color: "var(--text-secondary)", fontWeight: 400 }}>/mo</span></div>
+                <p className="price-desc">100 listings / month</p>
                 <ul className="price-feat">
                   <li>Any eBay seller as source</li>
                   <li>Custom pricing formula</li>
                   <li>CSV export</li>
                 </ul>
                 <Link href="/signup" className="btn btn-secondary btn-lg" style={{ width: "100%", textAlign: "center" }}>
-                  Get started
+                  Start free
                 </Link>
               </div>
             </Reveal>
             <Reveal delay={100}>
+              <div className="price-card">
+                <h3 style={{ fontSize: "1rem", fontWeight: 600, marginBottom: "0.75rem" }}>Starter</h3>
+                <div className="price-num">$19<span style={{ fontSize: "1rem", color: "var(--text-secondary)", fontWeight: 400 }}>/mo</span></div>
+                <p className="price-desc">10,000 listings / month</p>
+                <ul className="price-feat">
+                  <li>Everything in Free</li>
+                  <li>500 listings / day</li>
+                  <li>Duplicate protection</li>
+                </ul>
+                <Link href="/signup" className="btn btn-secondary btn-lg" style={{ width: "100%", textAlign: "center" }}>
+                  Get started
+                </Link>
+              </div>
+            </Reveal>
+            <Reveal delay={200}>
               <div className="price-card featured">
                 <div className="price-badge">Most popular</div>
-                <h3 style={{ fontSize: "1rem", fontWeight: 600, margin: "0.5rem 0 0.75rem" }}>Pro</h3>
-                <div className="price-num">$15<span style={{ fontSize: "1rem", color: "var(--text-secondary)", fontWeight: 400 }}>/mo</span></div>
-                <p className="price-desc">2,000 listings / month</p>
+                <h3 style={{ fontSize: "1rem", fontWeight: 600, margin: "0.5rem 0 0.75rem" }}>Professional</h3>
+                <div className="price-num">$49<span style={{ fontSize: "1rem", color: "var(--text-secondary)", fontWeight: 400 }}>/mo</span></div>
+                <p className="price-desc">50,000 listings / month</p>
                 <ul className="price-feat">
                   <li>Everything in Starter</li>
-                  <li>eBay Motors + general</li>
+                  <li>2,000 listings / day</li>
                   <li>Faster generation during peak hours</li>
                 </ul>
                 <Link href="/signup" className="btn btn-primary btn-lg" style={{ width: "100%", textAlign: "center" }}>
@@ -329,22 +347,12 @@ export default function Home() {
                 </Link>
               </div>
             </Reveal>
-            <Reveal delay={200}>
-              <div className="price-card">
-                <h3 style={{ fontSize: "1rem", fontWeight: 600, marginBottom: "0.75rem" }}>Max</h3>
-                <div className="price-num">$50<span style={{ fontSize: "1rem", color: "var(--text-secondary)", fontWeight: 400 }}>/mo</span></div>
-                <p className="price-desc">10,000 listings / month</p>
-                <ul className="price-feat">
-                  <li>Everything in Pro</li>
-                  <li>Highest monthly ceiling</li>
-                  <li>Built for daily bulk runs</li>
-                </ul>
-                <Link href="/signup" className="btn btn-secondary btn-lg" style={{ width: "100%", textAlign: "center" }}>
-                  Get started
-                </Link>
-              </div>
-            </Reveal>
           </div>
+          <p style={{ marginTop: "1.5rem" }}>
+            <Link href="/pricing" className="link-accent">
+              See all plans, including Business and Enterprise →
+            </Link>
+          </p>
         </div>
       </section>
 
@@ -375,7 +383,7 @@ export default function Home() {
               </p>
               <Magnetic>
                 <Link href="/signup" className="btn btn-primary btn-lg btn-morph magnetic">
-                  Get started<span className="arrow">→</span>
+                  Start free<span className="arrow">→</span>
                 </Link>
               </Magnetic>
             </div>

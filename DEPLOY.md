@@ -16,7 +16,10 @@ app needs Supabase auth to work at all past the marketing pages.
    **Existing project with a live `users` table:** run
    `supabase-migration-launch.sql` instead — it safely migrates an
    existing table without dropping data. Read the comments at the top
-   of that file before running it.
+   of that file before running it. Then run
+   `supabase-migration-daily-usage.sql` to add the per-day usage
+   columns for daily plan limits (new projects get them from the
+   schema file).
 3. Verify afterward:
    ```sql
    select column_name from information_schema.columns where table_name = 'users';
@@ -33,9 +36,10 @@ app needs Supabase auth to work at all past the marketing pages.
    one you choose before launch.
 
 ## Payments setup (Paddle)
-1. paddle.com → create Starter / Pro / Max products with monthly prices
-   matching `lib/plans.ts` ($5 / $15 / $50). Copy each price id
-   (`pri_...`) into `.env.local`.
+1. paddle.com → create Starter / Professional / Business products with
+   monthly prices matching `lib/plans.ts` ($19 / $49 / $99). The Free
+   tier needs no Paddle product; Enterprise is contact-only. Copy each
+   price id (`pri_...`) into `.env.local`.
 2. Developer tools → Authentication → create an API key with
    **Subscription (Write)** permission → `PADDLE_API_KEY`.
 3. Developer tools → Notifications → create a destination:
@@ -48,7 +52,7 @@ app needs Supabase auth to work at all past the marketing pages.
 5. **Test the whole loop in sandbox first**: `NEXT_PUBLIC_PADDLE_ENV=sandbox`,
    checkout with a Paddle test card, confirm the webhook fires and the
    user's `plan` updates in Supabase, then cancel and confirm it reverts
-   to `none` at period end.
+   to `none` (the Free tier) at period end.
 6. **Going live**: flip `NEXT_PUBLIC_PADDLE_ENV=production`, and create a
    *separate* live-mode webhook destination in Paddle pointing at the
    same URL (sandbox and production have independent webhook configs).

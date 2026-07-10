@@ -327,7 +327,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             <div className="menu">
               <div className="menu-head">
                 <div className="mh-name">{name}</div>
-                <div className="mh-plan">{plan === "none" ? email : `${PLAN_INFO[plan].name} plan`}</div>
+                <div className="mh-plan">{plan in PLAN_INFO ? `${PLAN_INFO[plan as PlanId].name} plan` : email}</div>
               </div>
               <Link href="/settings" className="menu-item" onClick={() => setMenuOpen(false)}><IconUser /> Profile</Link>
               <Link href="/billing" className="menu-item" onClick={() => setMenuOpen(false)}><IconCard /> Billing &amp; Usage</Link>
