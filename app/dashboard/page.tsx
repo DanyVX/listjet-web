@@ -17,6 +17,25 @@ type UserRow = {
   created_at: string;
 };
 
+type Run = {
+  id: string;
+  keyword: string | null;
+  supplier: string | null;
+  rows: number;
+  warning_count: number;
+  critical_count: number;
+  created_at: string;
+};
+
+function timeAgo(iso: string): string {
+  const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.round(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  return `${Math.round(hrs / 24)}d ago`;
+}
+
 function greeting() {
   const h = new Date().getHours();
   if (h < 12) return "Good morning";
@@ -30,6 +49,7 @@ export default function DashboardPage() {
   const [displayName, setDisplayName] = useState("");
   const [loading, setLoading] = useState(true);
   const [showWelcome, setShowWelcome] = useState(false);
+  const [runs, setRuns] = useState<Run[] | null>(null);
 
   useEffect(() => {
     async function load() {
@@ -46,9 +66,17 @@ export default function DashboardPage() {
       try {
         if (!localStorage.getItem("lj_welcomed")) setShowWelcome(true);
       } catch {}
+      const { data: runData } = await supabaseBrowser
+        .from("generation_runs")
+        .select("id, keyword, supplier, rows, warning_count, critical_count, created_at")
+        .order("created_at", { ascending: false })
+        .limit(5);
+      setRuns((runData as Run[]) ?? []);
     }
     load();
   }, []);
+
+  const needsAttention = runs?.find((r) => r.critical_count > 0);
 
   function dismissWelcome() {
     setShowWelcome(false);
@@ -101,6 +129,32 @@ export default function DashboardPage() {
           )}
         </p>
       </div>
+
+      {needsAttention && (
+        <div
+          className="widget boot-in"
+          style={{
+            marginBottom: "1.25rem",
+            animationDelay: "80ms",
+            borderLeft: "3px solid var(--warning)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "1rem",
+            flexWrap: "wrap",
+          }}
+        >
+          <div>
+            <div style={{ fontWeight: 700, fontSize: "0.94rem" }}>
+              {needsAttention.keyword || "A recent batch"} needs a quick look
+            </div>
+            <div style={{ color: "var(--text-secondary)", fontSize: "0.85rem", marginTop: "0.2rem" }}>
+              {needsAttention.critical_count} blocking issue{needsAttention.critical_count === 1 ? "" : "s"} would likely cause eBay to reject some rows.
+            </div>
+          </div>
+          <Link href="/listings" className="btn btn-secondary">Review →</Link>
+        </div>
+      )}
 
       {/* Quick actions */}
       <div className="widget boot-in" style={{ marginBottom: "1.25rem", animationDelay: "120ms" }}>
@@ -185,13 +239,15 @@ export default function DashboardPage() {
 
         <div className="widget">
           <div className="widget-title">Recent activity</div>
-          {used > 0 ? (
+          {runs && runs.length > 0 ? (
             <div>
-              <div className="activity-item">
-                <span className="activity-ico"><IconList /></span>
-                Generated {used.toLocaleString()} listing{used === 1 ? "" : "s"}
-                <span className="activity-time">this cycle</span>
-              </div>
+              {runs.slice(0, 4).map((r) => (
+                <div className="activity-item" key={r.id}>
+                  <span className="activity-ico"><IconList /></span>
+                  {r.keyword || "Untitled batch"} — {r.rows} listing{r.rows === 1 ? "" : "s"}
+                  <span className="activity-time">{timeAgo(r.created_at)}</span>
+                </div>
+              ))}
             </div>
           ) : (
             <p style={{ color: "var(--text-secondary)", fontSize: "0.88rem", lineHeight: 1.5 }}>
