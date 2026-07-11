@@ -102,7 +102,27 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
   }
 
-  const requestedMax = typeof body.max_items === "number" && body.max_items > 0 ? Math.floor(body.max_items) : 25;
+  // Direct-listing mode: the user supplies exact eBay item numbers instead
+  // of a supplier+keyword search. Quota is reserved per item number.
+  const itemIds = Array.isArray(body.item_ids)
+    ? [...new Set(body.item_ids.map((v) => String(v).trim()).filter((v) => /^\d{9,19}$/.test(v)))]
+    : [];
+  if (Array.isArray(body.item_ids) && body.item_ids.length > 0 && itemIds.length === 0) {
+    return NextResponse.json(
+      { error: "None of those look like eBay item numbers — they're the 9-19 digit numbers in a listing's URL." },
+      { status: 400 }
+    );
+  }
+  if (itemIds.length > 200) {
+    return NextResponse.json(
+      { error: "Up to 200 item numbers per run — split larger batches into multiple runs." },
+      { status: 400 }
+    );
+  }
+
+  const requestedMax = itemIds.length > 0
+    ? itemIds.length
+    : typeof body.max_items === "number" && body.max_items > 0 ? Math.floor(body.max_items) : 25;
 
   // ── 2. Reserve quota atomically — this is the actual enforcement point ──
   // Daily-usage columns arrive via supabase-migration-daily-usage.sql; the
@@ -169,6 +189,12 @@ export async function POST(req: NextRequest) {
   }
 
   body.max_items = granted;
+  if (itemIds.length > 0) {
+    // Cap the batch to what was actually granted (partial quota near a
+    // limit) — the trailing item numbers simply aren't attempted rather
+    // than the whole request failing.
+    body.item_ids = itemIds.slice(0, granted);
+  }
   // The Python API scopes its "already seen" dedupe registry by this id so
   // one customer's search doesn't mark items unavailable for another
   // customer sourcing the same supplier/keyword.

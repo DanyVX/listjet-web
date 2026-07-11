@@ -31,8 +31,10 @@ export default function Tool() {
   const router = useRouter();
 
   // form state
+  const [mode, setMode] = useState<"search" | "items">("search");
   const [seller, setSeller] = useState("");
   const [keyword, setKeyword] = useState("");
+  const [itemIdsText, setItemIdsText] = useState("");
   const [minPrice, setMinPrice] = useState("");
   const [maxPrice, setMaxPrice] = useState("");
   const [condition, setCondition] = useState("ANY");
@@ -66,13 +68,27 @@ export default function Tool() {
     return ((src * b + o) / div).toFixed(2);
   }
 
+  // Pull the 9-19 digit item numbers out of whatever the user pasted —
+  // bare numbers, one per line, comma separated, or full listing URLs.
+  function parseItemIds(text: string): string[] {
+    return [...new Set(text.match(/\d{9,19}/g) ?? [])];
+  }
+
   async function generate() {
     setError("");
     setResult(null);
 
+    const itemIds = mode === "items" ? parseItemIds(itemIdsText) : [];
     const problems: string[] = [];
-    if (!seller.trim()) problems.push("Supplier eBay username is required.");
-    if (!keyword.trim()) problems.push("Keyword is required.");
+    if (mode === "search") {
+      if (!seller.trim()) problems.push("Supplier eBay username is required.");
+      if (!keyword.trim()) problems.push("Keyword is required.");
+    } else {
+      if (itemIds.length === 0)
+        problems.push("Paste at least one eBay item number (or listing URL).");
+      if (itemIds.length > 200)
+        problems.push("Up to 200 item numbers per run.");
+    }
     if (!/^[^,]+,\s*[A-Za-z]{2}$/.test(location.trim()))
       problems.push('Location must be "City,ST" — e.g. Miami,FL');
     if (!/^\d{5}$/.test(postal.trim()))
@@ -99,13 +115,17 @@ export default function Tool() {
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
-          seller: seller.trim(),
-          keyword: keyword.trim(),
-          min_price: minPrice ? parseFloat(minPrice) : null,
-          max_price: maxPrice ? parseFloat(maxPrice) : null,
-          condition,
+          ...(mode === "items"
+            ? { item_ids: itemIds }
+            : {
+                seller: seller.trim(),
+                keyword: keyword.trim(),
+                min_price: minPrice ? parseFloat(minPrice) : null,
+                max_price: maxPrice ? parseFloat(maxPrice) : null,
+                condition,
+                max_items: parseInt(maxItems) || 25,
+              }),
           quantity: parseInt(quantity) || 1,
-          max_items: parseInt(maxItems) || 25,
           location: location.trim(),
           postal: postal.trim(),
           site_id: siteId,
@@ -146,14 +166,28 @@ export default function Tool() {
       <div className="tool-layout">
         {/* ── Sidebar: configuration ── */}
         <aside className="tool-sidebar card card-bordered" style={{ padding: "1.5rem" }}>
-          <p className="side-h">Supplier</p>
-          <div className="field">
-            <label>eBay seller username</label>
-            <input
-              value={seller}
-              onChange={(e) => setSeller(e.target.value)}
-              placeholder="e.g. some-wholesale-seller"
-            />
+          <p className="side-h">Source</p>
+          <div className="field-row" role="tablist" aria-label="Item source">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "search"}
+              className={`btn btn-sm ${mode === "search" ? "btn-primary" : "btn-secondary"}`}
+              style={{ flex: 1 }}
+              onClick={() => setMode("search")}
+            >
+              Search a seller
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "items"}
+              className={`btn btn-sm ${mode === "items" ? "btn-primary" : "btn-secondary"}`}
+              style={{ flex: 1 }}
+              onClick={() => setMode("items")}
+            >
+              Item numbers
+            </button>
           </div>
           <div className="field">
             <label>Marketplace site</label>
@@ -163,39 +197,69 @@ export default function Tool() {
             </select>
           </div>
 
-          <p className="side-h">Search</p>
-          <div className="field">
-            <label>Keyword</label>
-            <input
-              value={keyword}
-              onChange={(e) => setKeyword(e.target.value)}
-              placeholder="e.g. wireless charger"
-            />
-          </div>
-          <div className="field-row">
-            <div className="field">
-              <label>Min $</label>
-              <input value={minPrice} onChange={(e) => setMinPrice(e.target.value)} placeholder="Any" inputMode="decimal" />
-            </div>
-            <div className="field">
-              <label>Max $</label>
-              <input value={maxPrice} onChange={(e) => setMaxPrice(e.target.value)} placeholder="Any" inputMode="decimal" />
-            </div>
-          </div>
-          <div className="field-row">
-            <div className="field">
-              <label>Condition</label>
-              <select value={condition} onChange={(e) => setCondition(e.target.value)}>
-                <option value="ANY">Any</option>
-                <option value="NEW">New</option>
-                <option value="USED">Used</option>
-              </select>
-            </div>
-            <div className="field">
-              <label>Max items</label>
-              <input value={maxItems} onChange={(e) => setMaxItems(e.target.value)} inputMode="numeric" />
-            </div>
-          </div>
+          {mode === "search" ? (
+            <>
+              <p className="side-h">Supplier &amp; search</p>
+              <div className="field">
+                <label>eBay seller username</label>
+                <input
+                  value={seller}
+                  onChange={(e) => setSeller(e.target.value)}
+                  placeholder="e.g. some-wholesale-seller"
+                />
+              </div>
+              <div className="field">
+                <label>Keyword</label>
+                <input
+                  value={keyword}
+                  onChange={(e) => setKeyword(e.target.value)}
+                  placeholder="e.g. wireless charger"
+                />
+              </div>
+              <div className="field-row">
+                <div className="field">
+                  <label>Min $</label>
+                  <input value={minPrice} onChange={(e) => setMinPrice(e.target.value)} placeholder="Any" inputMode="decimal" />
+                </div>
+                <div className="field">
+                  <label>Max $</label>
+                  <input value={maxPrice} onChange={(e) => setMaxPrice(e.target.value)} placeholder="Any" inputMode="decimal" />
+                </div>
+              </div>
+              <div className="field-row">
+                <div className="field">
+                  <label>Condition</label>
+                  <select value={condition} onChange={(e) => setCondition(e.target.value)}>
+                    <option value="ANY">Any</option>
+                    <option value="NEW">New</option>
+                    <option value="USED">Used</option>
+                  </select>
+                </div>
+                <div className="field">
+                  <label>Max items</label>
+                  <input value={maxItems} onChange={(e) => setMaxItems(e.target.value)} inputMode="numeric" />
+                </div>
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="side-h">Item numbers</p>
+              <div className="field">
+                <label>eBay item numbers or listing URLs</label>
+                <textarea
+                  value={itemIdsText}
+                  onChange={(e) => setItemIdsText(e.target.value)}
+                  placeholder={"One per line — numbers or full listing links:\n234567890123\nhttps://www.ebay.com/itm/234567890124"}
+                  rows={7}
+                  style={{ resize: "vertical", fontFamily: "var(--font-jetbrains-mono, monospace)", fontSize: "0.82rem" }}
+                />
+              </div>
+              <p style={{ fontSize: "0.78rem", color: "var(--text-secondary)", marginTop: "-0.4rem", marginBottom: "0.75rem" }}>
+                {parseItemIds(itemIdsText).length} item number{parseItemIds(itemIdsText).length === 1 ? "" : "s"} detected · max 200 per run.
+                Lists exactly these items — any seller, no search.
+              </p>
+            </>
+          )}
 
           <p className="side-h">Listing details</p>
           <div className="field-row">
@@ -299,8 +363,9 @@ export default function Tool() {
 
           {running && (
             <div className="alert info">
-              Searching {seller || "supplier"} for “{keyword}”… fetching item
-              details, applying your pricing, building CSVs. Hang tight.
+              {mode === "items"
+                ? `Fetching ${parseItemIds(itemIdsText).length} item number${parseItemIds(itemIdsText).length === 1 ? "" : "s"}… applying your pricing, building CSVs. Hang tight.`
+                : `Searching ${seller || "supplier"} for “${keyword}”… fetching item details, applying your pricing, building CSVs. Hang tight.`}
             </div>
           )}
 
