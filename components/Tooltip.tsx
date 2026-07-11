@@ -1,0 +1,56 @@
+"use client";
+
+import { useId, useState } from "react";
+
+// Small "?" glossary hint for eBay jargon (MPN, Item Specifics, Category
+// ID, Business Policies, Compatibility, ...). Never assume the user
+// already knows what these terms mean — one hover/tap away from a plain
+// explanation.
+export default function Tooltip({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+
+  return (
+    <span
+      className="lj-tip-wrap"
+      onMouseEnter={() => setOpen(true)}
+      onMouseLeave={() => setOpen(false)}
+      onFocus={() => setOpen(true)}
+      onBlur={() => setOpen(false)}
+    >
+      <button
+        type="button"
+        className="lj-tip-trigger"
+        aria-describedby={id}
+        aria-label={`What is this? ${label}`}
+        onClick={(e) => {
+          e.preventDefault();
+          setOpen((o) => !o);
+        }}
+      >
+        ?
+      </button>
+      {open && (
+        <span role="tooltip" id={id} className="lj-tip-bubble">
+          {children}
+        </span>
+      )}
+    </span>
+  );
+}
+
+// Inline label + tooltip helper — the common case of "Field Name [?]".
+export function TipLabel({ text, children }: { text: string; children: React.ReactNode }) {
+  return (
+    <span style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem" }}>
+      {text}
+      <Tooltip label={text}>{children}</Tooltip>
+    </span>
+  );
+}

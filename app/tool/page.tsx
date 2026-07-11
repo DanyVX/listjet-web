@@ -1,22 +1,21 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import AppShell from "@/components/AppShell";
 import { showToast } from "@/components/ToastHost";
-
-type CsvFile = { filename: string | null; content: string | null };
-type ApiResult = {
-  status: string;
-  message?: string;
-  rows?: number;
-  total_value?: number;
-  keyword?: string;
-  supplier?: string;
-  ebay_csv?: CsvFile;
-  tracking_csv?: CsvFile;
-};
+import { pushNotification } from "@/lib/notifications";
+import { useAutosave } from "@/lib/useAutosave";
+import { useGenerationStream, type CsvFile } from "@/lib/useGenerationStream";
+import ProcessingPipeline from "@/components/pipeline/ProcessingPipeline";
+import ValidationPanel from "@/components/pipeline/ValidationPanel";
+import SmartError from "@/components/pipeline/SmartError";
+import SuccessScreen from "@/components/pipeline/SuccessScreen";
+import ListingsTable from "@/components/pipeline/ListingsTable";
+import PricingControls, { DEFAULT_BULK, applyBulkPreview, type BulkPricingSettings } from "@/components/pipeline/PricingControls";
+import EmptyState from "@/components/EmptyState";
+import Tooltip from "@/components/Tooltip";
 
 // One entry in the single-item session queue. "checking" while the preview
 // lookup is in flight; "ok" items are what gets generated on Stop.
@@ -41,6 +40,21 @@ const DEFAULT_PRICING = {
 
 const MAX_SESSION_ITEMS = 200;
 
+type FormSnapshot = {
+  mode: "search" | "items";
+  seller: string;
+  keyword: string;
+  minPrice: string;
+  maxPrice: string;
+  condition: string;
+  quantity: string;
+  maxItems: string;
+  location: string;
+  postal: string;
+  siteId: string;
+  pricing: typeof DEFAULT_PRICING;
+};
+
 export default function Tool() {
   const router = useRouter();
 
@@ -63,11 +77,48 @@ export default function Tool() {
   const [sessionActive, setSessionActive] = useState(false);
   const [queue, setQueue] = useState<QueueItem[]>([]);
   const [itemInput, setItemInput] = useState("");
+  const [manualPrices, setManualPrices] = useState<Record<string, string>>({});
+  const [lockedItems, setLockedItems] = useState<Set<string>>(new Set());
 
-  // run state
-  const [running, setRunning] = useState(false);
+  // pricing controls
+  const [pricingMode, setPricingMode] = useState<"automatic" | "manual">("automatic");
+  const [bulk, setBulk] = useState<BulkPricingSettings>(DEFAULT_BULK);
+
   const [error, setError] = useState("");
-  const [result, setResult] = useState<ApiResult | null>(null);
+  const [focusedRow, setFocusedRow] = useState<number | null>(null);
+  const { state, start, cancel } = useGenerationStream();
+
+  // ── Autosave: form drafts survive a crashed tab / accidental refresh ──
+  const snapshot: FormSnapshot = {
+    mode, seller, keyword, minPrice, maxPrice, condition, quantity, maxItems, location, postal, siteId, pricing,
+  };
+  const { restored, restoredAt, clear: clearAutosave, dismissRestored } = useAutosave<FormSnapshot>("lj_tool_draft_v1", snapshot);
+  const [restoreBannerDismissed, setRestoreBannerDismissed] = useState(false);
+
+  function applyRestored() {
+    if (!restored) return;
+    setMode(restored.mode);
+    setSeller(restored.seller);
+    setKeyword(restored.keyword);
+    setMinPrice(restored.minPrice);
+    setMaxPrice(restored.maxPrice);
+    setCondition(restored.condition);
+    setQuantity(restored.quantity);
+    setMaxItems(restored.maxItems);
+    setLocation(restored.location);
+    setPostal(restored.postal);
+    setSiteId(restored.siteId);
+    setPricing(restored.pricing);
+    dismissRestored();
+    setRestoreBannerDismissed(true);
+    showToast("Restored your previous session.", "info");
+  }
+
+  useEffect(() => {
+    if (pricingMode === "manual" && mode !== "items") {
+      setPricingMode("automatic");
+    }
+  }, [mode, pricingMode]);
 
   const readyItems = queue.filter((q) => q.status === "ok" && !q.alreadyListed);
   const checkingCount = queue.filter((q) => q.status === "checking").length;
@@ -102,7 +153,6 @@ export default function Tool() {
 
   function startSession() {
     setError("");
-    setResult(null);
     setQueue([]);
     setItemInput("");
     setSessionActive(true);
@@ -178,9 +228,18 @@ export default function Tool() {
     setQueue((q) => q.filter((entry) => entry.id !== id));
   }
 
+  function toggleLock(id: string) {
+    setLockedItems((s) => {
+      const next = new Set(s);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
   async function generate() {
     setError("");
-    setResult(null);
+    setFocusedRow(null);
 
     const itemIds = readyItems.map((q) => q.id);
     const problems: string[] = [];
@@ -202,54 +261,82 @@ export default function Tool() {
     const token = await getToken();
     if (!token) return;
 
-    setRunning(true);
-    try {
-      const res = await fetch("/api/process-listings", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          ...(mode === "items"
-            ? { item_ids: itemIds }
-            : {
-                seller: seller.trim(),
-                keyword: keyword.trim(),
-                min_price: minPrice ? parseFloat(minPrice) : null,
-                max_price: maxPrice ? parseFloat(maxPrice) : null,
-                condition,
-                max_items: parseInt(maxItems) || 25,
-              }),
-          quantity: parseInt(quantity) || 1,
-          location: location.trim(),
-          postal: postal.trim(),
-          site_id: siteId,
-          pricing: Object.fromEntries(
-            Object.entries(pricing).map(([k, v]) => [k, parseFloat(v) || 0])
-          ),
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error || "Generation failed. Please try again.");
-      } else {
-        setResult(data);
-        if (data.status === "success") {
-          showToast(`${data.rows} listing${data.rows === 1 ? "" : "s"} generated`);
-          if (mode === "items") {
-            // Session complete — the CSV is the deliverable.
-            setSessionActive(false);
-            setQueue([]);
-          }
-        }
-      }
-    } catch {
-      setError("Network error — is the API reachable?");
-    } finally {
-      setRunning(false);
+    const bulkAdjustPct = parseFloat(bulk.bulkAdjustPct);
+    const priceFloor = parseFloat(bulk.priceFloor);
+    const priceCeiling = parseFloat(bulk.priceCeiling);
+
+    const payload: Record<string, unknown> = {
+      ...(mode === "items"
+        ? { item_ids: itemIds }
+        : {
+            seller: seller.trim(),
+            keyword: keyword.trim(),
+            min_price: minPrice ? parseFloat(minPrice) : null,
+            max_price: maxPrice ? parseFloat(maxPrice) : null,
+            condition,
+            max_items: parseInt(maxItems) || 25,
+          }),
+      quantity: parseInt(quantity) || 1,
+      location: location.trim(),
+      postal: postal.trim(),
+      site_id: siteId,
+      pricing: Object.fromEntries(Object.entries(pricing).map(([k, v]) => [k, parseFloat(v) || 0])),
+      pricing_mode: pricingMode,
+      round_99: bulk.round99,
+    };
+    if (mode === "items" && pricingMode === "manual") {
+      payload.manual_prices = Object.fromEntries(
+        readyItems.map((q) => [
+          q.id,
+          parseFloat(manualPrices[q.id] ?? previewPrice(parseFloat(q.price || "0"))) || 0,
+        ])
+      );
     }
+    if (!Number.isNaN(bulkAdjustPct)) payload.bulk_adjust_pct = bulkAdjustPct;
+    if (!Number.isNaN(priceFloor)) payload.price_floor = priceFloor;
+    if (!Number.isNaN(priceCeiling)) payload.price_ceiling = priceCeiling;
+    if (lockedItems.size > 0) payload.locked_items = [...lockedItems];
+
+    await start(payload, token);
   }
+
+  // React to terminal states from the stream (success/empty/error) to fire
+  // toasts + notification history, and clear the session on success.
+  useEffect(() => {
+    if (state.result?.status === "success") {
+      const v = state.result.validation;
+      showToast(`${state.result.rows} listing${state.result.rows === 1 ? "" : "s"} generated`);
+      pushNotification(
+        "export",
+        `Exported ${state.result.rows} listing${state.result.rows === 1 ? "" : "s"}`,
+        `${state.result.keyword} · ${state.result.supplier}`
+      );
+      if (v && v.critical_count + v.warning_count > 0) {
+        pushNotification(
+          "validation",
+          `${v.critical_count} critical, ${v.warning_count} warning issue(s) found`,
+          `Upload readiness score: ${v.score}/100`
+        );
+      }
+      if (mode === "items") {
+        setSessionActive(false);
+        setQueue([]);
+        setManualPrices({});
+        setLockedItems(new Set());
+      }
+      clearAutosave();
+    } else if (state.result?.status === "empty") {
+      showToast(state.result.message || "No new items.", "info");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.result]);
+
+  useEffect(() => {
+    if (state.error) {
+      pushNotification("error", "Generation failed", state.error.message);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.error]);
 
   function download(file?: CsvFile) {
     if (!file?.content || !file.filename) return;
@@ -263,6 +350,16 @@ export default function Tool() {
   }
 
   const itemSession = mode === "items" && sessionActive;
+  const showRestoreBanner = !!restored && !restoreBannerDismissed && !state.running && !state.result;
+
+  const priceSummary = mode === "items" && readyItems.length > 0
+    ? readyItems.reduce((sum, q) => {
+        const base = pricingMode === "manual"
+          ? parseFloat(manualPrices[q.id] ?? previewPrice(parseFloat(q.price || "0"))) || 0
+          : parseFloat(previewPrice(parseFloat(q.price || "0"))) || 0;
+        return sum + applyBulkPreview(base, bulk, lockedItems.has(q.id));
+      }, 0)
+    : null;
 
   return (
     <AppShell>
@@ -278,6 +375,7 @@ export default function Tool() {
               className={`btn btn-sm ${mode === "search" ? "btn-primary" : "btn-secondary"}`}
               style={{ flex: 1 }}
               onClick={() => setMode("search")}
+              disabled={state.running}
             >
               Search a seller
             </button>
@@ -288,13 +386,21 @@ export default function Tool() {
               className={`btn btn-sm ${mode === "items" ? "btn-primary" : "btn-secondary"}`}
               style={{ flex: 1 }}
               onClick={() => setMode("items")}
+              disabled={state.running}
             >
               Single items
             </button>
           </div>
           <div className="field">
-            <label>Marketplace site</label>
-            <select value={siteId} onChange={(e) => setSiteId(e.target.value)}>
+            <label>
+              Marketplace site{" "}
+              <Tooltip label="Marketplace site">
+                Which eBay category set to build listings for. eBay Motors uses
+                auto-parts-specific fields like ConditionID and fitment; general
+                eBay covers everything else.
+              </Tooltip>
+            </label>
+            <select value={siteId} onChange={(e) => setSiteId(e.target.value)} disabled={state.running}>
               <option value="US">eBay US (general)</option>
               <option value="eBayMotors">eBay Motors (auto parts)</option>
             </select>
@@ -309,6 +415,7 @@ export default function Tool() {
                   value={seller}
                   onChange={(e) => setSeller(e.target.value)}
                   placeholder="e.g. some-wholesale-seller"
+                  disabled={state.running}
                 />
               </div>
               <div className="field">
@@ -317,22 +424,23 @@ export default function Tool() {
                   value={keyword}
                   onChange={(e) => setKeyword(e.target.value)}
                   placeholder="e.g. wireless charger"
+                  disabled={state.running}
                 />
               </div>
               <div className="field-row">
                 <div className="field">
                   <label>Min $</label>
-                  <input value={minPrice} onChange={(e) => setMinPrice(e.target.value)} placeholder="Any" inputMode="decimal" />
+                  <input value={minPrice} onChange={(e) => setMinPrice(e.target.value)} placeholder="Any" inputMode="decimal" disabled={state.running} />
                 </div>
                 <div className="field">
                   <label>Max $</label>
-                  <input value={maxPrice} onChange={(e) => setMaxPrice(e.target.value)} placeholder="Any" inputMode="decimal" />
+                  <input value={maxPrice} onChange={(e) => setMaxPrice(e.target.value)} placeholder="Any" inputMode="decimal" disabled={state.running} />
                 </div>
               </div>
               <div className="field-row">
                 <div className="field">
                   <label>Condition</label>
-                  <select value={condition} onChange={(e) => setCondition(e.target.value)}>
+                  <select value={condition} onChange={(e) => setCondition(e.target.value)} disabled={state.running}>
                     <option value="ANY">Any</option>
                     <option value="NEW">New</option>
                     <option value="USED">Used</option>
@@ -340,7 +448,7 @@ export default function Tool() {
                 </div>
                 <div className="field">
                   <label>Max items</label>
-                  <input value={maxItems} onChange={(e) => setMaxItems(e.target.value)} inputMode="numeric" />
+                  <input value={maxItems} onChange={(e) => setMaxItems(e.target.value)} inputMode="numeric" disabled={state.running} />
                 </div>
               </div>
             </>
@@ -365,16 +473,16 @@ export default function Tool() {
           <div className="field-row">
             <div className="field">
               <label>Location (City,ST)</label>
-              <input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Miami,FL" />
+              <input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Miami,FL" disabled={state.running} />
             </div>
             <div className="field">
               <label>ZIP</label>
-              <input value={postal} onChange={(e) => setPostal(e.target.value)} placeholder="33101" inputMode="numeric" />
+              <input value={postal} onChange={(e) => setPostal(e.target.value)} placeholder="33101" inputMode="numeric" disabled={state.running} />
             </div>
           </div>
           <div className="field">
             <label>Quantity per listing</label>
-            <input value={quantity} onChange={(e) => setQuantity(e.target.value)} inputMode="numeric" />
+            <input value={quantity} onChange={(e) => setQuantity(e.target.value)} inputMode="numeric" disabled={state.running} />
           </div>
 
           <button
@@ -391,31 +499,31 @@ export default function Tool() {
               <div className="field-row">
                 <div className="field">
                   <label>Source buffer ×</label>
-                  <input value={pricing.source_buffer} onChange={(e) => setP("source_buffer", e.target.value)} inputMode="decimal" />
+                  <input value={pricing.source_buffer} onChange={(e) => setP("source_buffer", e.target.value)} inputMode="decimal" disabled={state.running} />
                 </div>
                 <div className="field">
                   <label>Offset $</label>
-                  <input value={pricing.price_offset} onChange={(e) => setP("price_offset", e.target.value)} inputMode="decimal" />
+                  <input value={pricing.price_offset} onChange={(e) => setP("price_offset", e.target.value)} inputMode="decimal" disabled={state.running} />
                 </div>
               </div>
               <div className="field-row">
                 <div className="field">
                   <label>Marketplace fee</label>
-                  <input value={pricing.marketplace_fee} onChange={(e) => setP("marketplace_fee", e.target.value)} inputMode="decimal" />
+                  <input value={pricing.marketplace_fee} onChange={(e) => setP("marketplace_fee", e.target.value)} inputMode="decimal" disabled={state.running} />
                 </div>
                 <div className="field">
                   <label>Ad rate</label>
-                  <input value={pricing.ad_rate} onChange={(e) => setP("ad_rate", e.target.value)} inputMode="decimal" />
+                  <input value={pricing.ad_rate} onChange={(e) => setP("ad_rate", e.target.value)} inputMode="decimal" disabled={state.running} />
                 </div>
               </div>
               <div className="field-row">
                 <div className="field">
                   <label>Other deduction</label>
-                  <input value={pricing.other_deduction} onChange={(e) => setP("other_deduction", e.target.value)} inputMode="decimal" />
+                  <input value={pricing.other_deduction} onChange={(e) => setP("other_deduction", e.target.value)} inputMode="decimal" disabled={state.running} />
                 </div>
                 <div className="field">
                   <label>Target profit</label>
-                  <input value={pricing.target_profit} onChange={(e) => setP("target_profit", e.target.value)} inputMode="decimal" />
+                  <input value={pricing.target_profit} onChange={(e) => setP("target_profit", e.target.value)} inputMode="decimal" disabled={state.running} />
                 </div>
               </div>
               <p style={{ fontSize: "0.78rem", color: "var(--text-secondary)", marginBottom: "0.5rem" }}>
@@ -424,21 +532,36 @@ export default function Tool() {
             </>
           )}
 
+          <PricingControls
+            pricingMode={pricingMode}
+            onPricingModeChange={setPricingMode}
+            manualAllowed={mode === "items"}
+            bulk={bulk}
+            onBulkChange={setBulk}
+          />
+
+          {priceSummary !== null && (
+            <div className="alert info" style={{ padding: "0.6rem 0.8rem", fontSize: "0.82rem", marginTop: "0.75rem" }}>
+              Price summary: {readyItems.length} item{readyItems.length === 1 ? "" : "s"}, est. total{" "}
+              <strong>${priceSummary.toFixed(2)}</strong>
+            </div>
+          )}
+
           {mode === "search" ? (
             <button
               className="btn btn-primary btn-lg"
               style={{ width: "100%", marginTop: "1rem" }}
               onClick={generate}
-              disabled={running}
+              disabled={state.running}
             >
-              {running ? (<><span className="spinner" />Generating…</>) : "Generate listings"}
+              {state.running ? (<><span className="spinner" />Generating…</>) : "Generate listings"}
             </button>
           ) : !sessionActive ? (
             <button
               className="btn btn-primary btn-lg"
               style={{ width: "100%", marginTop: "1rem" }}
               onClick={startSession}
-              disabled={running}
+              disabled={state.running}
             >
               Start adding items
             </button>
@@ -448,9 +571,9 @@ export default function Tool() {
                 className="btn btn-primary btn-lg"
                 style={{ width: "100%", marginTop: "1rem" }}
                 onClick={generate}
-                disabled={running || readyItems.length === 0 || checkingCount > 0}
+                disabled={state.running || readyItems.length === 0 || checkingCount > 0}
               >
-                {running
+                {state.running
                   ? (<><span className="spinner" />Generating…</>)
                   : checkingCount > 0
                   ? `Checking ${checkingCount} item${checkingCount === 1 ? "" : "s"}…`
@@ -460,11 +583,20 @@ export default function Tool() {
                 className="btn btn-secondary btn-sm"
                 style={{ width: "100%", marginTop: "0.5rem" }}
                 onClick={cancelSession}
-                disabled={running}
+                disabled={state.running}
               >
                 Cancel session
               </button>
             </>
+          )}
+          {state.running && (
+            <button
+              className="btn btn-secondary btn-sm"
+              style={{ width: "100%", marginTop: "0.5rem" }}
+              onClick={cancel}
+            >
+              Cancel generation
+            </button>
           )}
         </aside>
 
@@ -472,33 +604,34 @@ export default function Tool() {
         <section>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1.5rem", flexWrap: "wrap", gap: "0.75rem" }}>
             <h1 className="h2" style={{ fontSize: "1.6rem" }}>Listing generator</h1>
-            <span className={`status-pill ${error ? "err" : "ok"}`}>
-              ● {running ? "Working…" : error ? "Error" : itemSession ? "Adding items" : "Ready"}
+            <span className={`status-pill ${error || state.error ? "err" : "ok"}`}>
+              ● {state.running ? "Working…" : error || state.error ? "Error" : itemSession ? "Adding items" : "Ready"}
             </span>
           </div>
 
+          {showRestoreBanner && (
+            <div className="alert info" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
+              <span>
+                We found a saved draft from {restoredAt ? new Date(restoredAt).toLocaleString() : "earlier"} — restore it?
+              </span>
+              <span style={{ display: "flex", gap: "0.5rem" }}>
+                <button className="btn btn-sm btn-primary" onClick={applyRestored}>Restore</button>
+                <button className="btn btn-sm btn-secondary" onClick={() => { dismissRestored(); setRestoreBannerDismissed(true); }}>Dismiss</button>
+              </span>
+            </div>
+          )}
+
           {error && <div className="alert err">{error}</div>}
 
-          {!result && !error && !running && !itemSession && (
-            <div className="alert info">
-              Two ways to build listings: <strong>Search a seller</strong> to
-              pull items from a supplier&apos;s inventory by keyword, or{" "}
-              <strong>Single items</strong> to add specific eBay item numbers
-              one at a time and generate a CSV when you stop. Pick a source on
-              the left to begin.
-            </div>
+          {!state.result && !state.error && !error && !state.running && !itemSession && (
+            <EmptyState
+              title="Build your first batch of listings"
+              description="Search a supplier's eBay inventory by keyword, or add specific item numbers one at a time. ListJet prices, dedupes, and writes eBay-upload-ready CSVs — with a live validation report before you export."
+              actionLabel={mode === "search" ? "Fill in the supplier & keyword on the left" : "Start adding items on the left"}
+            />
           )}
 
-          {running && (
-            <div className="alert info">
-              {mode === "items"
-                ? `Generating CSV from ${readyItems.length} item${readyItems.length === 1 ? "" : "s"}… applying your pricing, building listings. Hang tight.`
-                : `Searching ${seller || "supplier"} for “${keyword}”… fetching item details, applying your pricing, building CSVs. Hang tight.`}
-            </div>
-          )}
-
-          {/* ── Single-item session panel ── */}
-          {itemSession && !running && (
+          {itemSession && !state.running && !state.result && (
             <div className="card card-bordered" style={{ padding: "1.25rem", marginBottom: "1.5rem" }}>
               <div style={{ display: "flex", gap: "0.6rem", marginBottom: queue.length ? "1rem" : 0 }}>
                 <input
@@ -541,8 +674,29 @@ export default function Tool() {
                         )}
                         {q.status === "error" && <em style={{ color: "var(--error)" }}>{q.error}</em>}
                       </span>
-                      {q.status === "ok" && q.price && (
-                        <span style={{ flex: "0 0 auto", fontWeight: 600 }}>${q.price}</span>
+                      {q.status === "ok" && !q.alreadyListed && pricingMode === "manual" ? (
+                        <input
+                          value={manualPrices[q.id] ?? previewPrice(parseFloat(q.price || "0"))}
+                          onChange={(e) => setManualPrices((m) => ({ ...m, [q.id]: e.target.value }))}
+                          inputMode="decimal"
+                          style={{ flex: "0 0 auto", width: "5.5rem", padding: "0.3rem 0.5rem", fontSize: "0.82rem" }}
+                        />
+                      ) : (
+                        q.status === "ok" && q.price && (
+                          <span style={{ flex: "0 0 auto", fontWeight: 600 }}>${previewPrice(parseFloat(q.price))}</span>
+                        )
+                      )}
+                      {q.status === "ok" && !q.alreadyListed && (
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          aria-label={lockedItems.has(q.id) ? `Unlock price for ${q.id}` : `Lock price for ${q.id}`}
+                          title="Exclude from bulk price adjustments"
+                          onClick={() => toggleLock(q.id)}
+                          style={{ flex: "0 0 auto", fontSize: "0.8rem", opacity: lockedItems.has(q.id) ? 1 : 0.4 }}
+                        >
+                          {lockedItems.has(q.id) ? "🔒" : "🔓"}
+                        </button>
                       )}
                       <button
                         className="icon-btn"
@@ -570,51 +724,30 @@ export default function Tool() {
             </div>
           )}
 
-          {result?.status === "empty" && (
-            <div className="alert info">{result.message}</div>
+          {(state.running || (state.startedAt && !state.result && !state.error)) && (
+            <ProcessingPipeline state={state} />
           )}
 
-          {result?.status === "success" && (
+          {state.error && <SmartError info={state.error} onRetry={generate} />}
+
+          {state.result?.status === "empty" && (
+            <div className="alert info">{state.result.message}</div>
+          )}
+
+          {state.result?.status === "success" && (
             <>
-              <div className="stat-grid">
-                <div className="stat">
-                  <div className="stat-num">{result.rows}</div>
-                  <p className="stat-label">Listings built</p>
-                </div>
-                <div className="stat">
-                  <div className="stat-num">
-                    ${(result.total_value ?? 0).toLocaleString()}
-                  </div>
-                  <p className="stat-label">Total list value</p>
-                </div>
-                <div className="stat">
-                  <div className="stat-num" style={{ fontSize: "1.15rem", paddingTop: "0.4rem" }}>
-                    {result.keyword}
-                  </div>
-                  <p className="stat-label">Keyword</p>
-                </div>
-                <div className="stat">
-                  <div className="stat-num" style={{ fontSize: "1.15rem", paddingTop: "0.4rem" }}>
-                    {result.supplier}
-                  </div>
-                  <p className="stat-label">Supplier</p>
-                </div>
-              </div>
-
-              <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginBottom: "1.5rem" }}>
-                <button className="btn btn-primary btn-lg" onClick={() => download(result.ebay_csv)}>
-                  Download eBay CSV
-                </button>
-                <button className="btn btn-secondary btn-lg" onClick={() => download(result.tracking_csv)}>
-                  Download tracking CSV
-                </button>
-              </div>
-
-              <div className="alert info">
-                <strong>Next:</strong> go to ebay.com/sh/reports/uploads and
-                upload the eBay CSV. Then keep the tracking CSV for your
-                records — sync it later with eBay&apos;s result file.
-              </div>
+              <SuccessScreen
+                result={state.result}
+                state={state}
+                onDownloadEbay={() => download(state.result?.ebay_csv)}
+                onDownloadTracking={() => download(state.result?.tracking_csv)}
+              />
+              {state.result.validation && (
+                <ValidationPanel validation={state.result.validation} onNavigateToRow={setFocusedRow} />
+              )}
+              {state.result.listings && (
+                <ListingsTable listings={state.result.listings} focusedRow={focusedRow} />
+              )}
             </>
           )}
         </section>
