@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import AppShell from "@/components/AppShell";
@@ -18,6 +18,18 @@ type ApiResult = {
   tracking_csv?: CsvFile;
 };
 
+// One entry in the single-item session queue. "checking" while the preview
+// lookup is in flight; "ok" items are what gets generated on Stop.
+type QueueItem = {
+  id: string;
+  status: "checking" | "ok" | "error";
+  title?: string;
+  price?: string;
+  seller?: string;
+  alreadyListed?: boolean;
+  error?: string;
+};
+
 const DEFAULT_PRICING = {
   source_buffer: "1.00",
   price_offset: "0.30",
@@ -27,10 +39,13 @@ const DEFAULT_PRICING = {
   target_profit: "0.15",
 };
 
+const MAX_SESSION_ITEMS = 200;
+
 export default function Tool() {
   const router = useRouter();
 
   // form state
+  const [mode, setMode] = useState<"search" | "items">("search");
   const [seller, setSeller] = useState("");
   const [keyword, setKeyword] = useState("");
   const [minPrice, setMinPrice] = useState("");
@@ -44,10 +59,18 @@ export default function Tool() {
   const [pricing, setPricing] = useState(DEFAULT_PRICING);
   const [showPricing, setShowPricing] = useState(false);
 
+  // single-item session state
+  const [sessionActive, setSessionActive] = useState(false);
+  const [queue, setQueue] = useState<QueueItem[]>([]);
+  const [itemInput, setItemInput] = useState("");
+
   // run state
   const [running, setRunning] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<ApiResult | null>(null);
+
+  const readyItems = queue.filter((q) => q.status === "ok" && !q.alreadyListed);
+  const checkingCount = queue.filter((q) => q.status === "checking").length;
 
   function setP(k: keyof typeof DEFAULT_PRICING, v: string) {
     setPricing((p) => ({ ...p, [k]: v }));
@@ -66,13 +89,107 @@ export default function Tool() {
     return ((src * b + o) / div).toFixed(2);
   }
 
+  async function getToken(): Promise<string | null> {
+    const { data: sessionData } = await supabaseBrowser.auth.getSession();
+    const token = sessionData.session?.access_token;
+    if (!token) {
+      setError("Your session expired — please log in again.");
+      router.push("/login");
+      return null;
+    }
+    return token;
+  }
+
+  function startSession() {
+    setError("");
+    setResult(null);
+    setQueue([]);
+    setItemInput("");
+    setSessionActive(true);
+  }
+
+  function cancelSession() {
+    setSessionActive(false);
+    setQueue([]);
+    setItemInput("");
+  }
+
+  // Look up one item and update its queue entry with what we found.
+  async function previewOne(id: string, token: string) {
+    try {
+      const res = await fetch("/api/preview-item", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ item_id: id }),
+      });
+      const data = await res.json().catch(() => ({}));
+      setQueue((q) =>
+        q.map((entry) => {
+          if (entry.id !== id) return entry;
+          if (!res.ok) return { ...entry, status: "error", error: data.error || "Lookup failed — try again." };
+          if (!data.ok) return { ...entry, status: "error", error: data.error || "Item not found." };
+          return {
+            ...entry,
+            status: "ok",
+            title: data.title,
+            price: data.price,
+            seller: data.seller,
+            alreadyListed: !!data.already_listed,
+          };
+        })
+      );
+    } catch {
+      setQueue((q) =>
+        q.map((entry) =>
+          entry.id === id ? { ...entry, status: "error" as const, error: "Network error — try again." } : entry
+        )
+      );
+    }
+  }
+
+  // Add whatever the user typed/pasted: bare numbers, listing URLs, or a
+  // whole list of either — every 9-19 digit run is treated as an item number.
+  async function addItems() {
+    const ids = [...new Set(itemInput.match(/\d{9,19}/g) ?? [])];
+    if (ids.length === 0) {
+      showToast("No item number found — paste the 9-19 digit number or the listing URL.", "error");
+      return;
+    }
+    const existing = new Set(queue.map((q) => q.id));
+    const fresh = ids.filter((id) => !existing.has(id));
+    if (fresh.length === 0) {
+      showToast("Already in your list.", "info");
+      setItemInput("");
+      return;
+    }
+    if (queue.length + fresh.length > MAX_SESSION_ITEMS) {
+      showToast(`Max ${MAX_SESSION_ITEMS} items per run — generate this batch first.`, "error");
+      return;
+    }
+    const token = await getToken();
+    if (!token) return;
+
+    setItemInput("");
+    setQueue((q) => [...q, ...fresh.map((id) => ({ id, status: "checking" as const }))]);
+    fresh.forEach((id) => previewOne(id, token));
+  }
+
+  function removeItem(id: string) {
+    setQueue((q) => q.filter((entry) => entry.id !== id));
+  }
+
   async function generate() {
     setError("");
     setResult(null);
 
+    const itemIds = readyItems.map((q) => q.id);
     const problems: string[] = [];
-    if (!seller.trim()) problems.push("Supplier eBay username is required.");
-    if (!keyword.trim()) problems.push("Keyword is required.");
+    if (mode === "search") {
+      if (!seller.trim()) problems.push("Supplier eBay username is required.");
+      if (!keyword.trim()) problems.push("Keyword is required.");
+    } else {
+      if (itemIds.length === 0) problems.push("Add at least one valid item number first.");
+    }
     if (!/^[^,]+,\s*[A-Za-z]{2}$/.test(location.trim()))
       problems.push('Location must be "City,ST" — e.g. Miami,FL');
     if (!/^\d{5}$/.test(postal.trim()))
@@ -82,13 +199,8 @@ export default function Tool() {
       return;
     }
 
-    const { data: sessionData } = await supabaseBrowser.auth.getSession();
-    const token = sessionData.session?.access_token;
-    if (!token) {
-      setError("Your session expired — please log in again.");
-      router.push("/login");
-      return;
-    }
+    const token = await getToken();
+    if (!token) return;
 
     setRunning(true);
     try {
@@ -99,13 +211,17 @@ export default function Tool() {
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
-          seller: seller.trim(),
-          keyword: keyword.trim(),
-          min_price: minPrice ? parseFloat(minPrice) : null,
-          max_price: maxPrice ? parseFloat(maxPrice) : null,
-          condition,
+          ...(mode === "items"
+            ? { item_ids: itemIds }
+            : {
+                seller: seller.trim(),
+                keyword: keyword.trim(),
+                min_price: minPrice ? parseFloat(minPrice) : null,
+                max_price: maxPrice ? parseFloat(maxPrice) : null,
+                condition,
+                max_items: parseInt(maxItems) || 25,
+              }),
           quantity: parseInt(quantity) || 1,
-          max_items: parseInt(maxItems) || 25,
           location: location.trim(),
           postal: postal.trim(),
           site_id: siteId,
@@ -121,6 +237,11 @@ export default function Tool() {
         setResult(data);
         if (data.status === "success") {
           showToast(`${data.rows} listing${data.rows === 1 ? "" : "s"} generated`);
+          if (mode === "items") {
+            // Session complete — the CSV is the deliverable.
+            setSessionActive(false);
+            setQueue([]);
+          }
         }
       }
     } catch {
@@ -141,19 +262,35 @@ export default function Tool() {
     URL.revokeObjectURL(url);
   }
 
+  const itemSession = mode === "items" && sessionActive;
+
   return (
     <AppShell>
       <div className="tool-layout">
         {/* ── Sidebar: configuration ── */}
         <aside className="tool-sidebar card card-bordered" style={{ padding: "1.5rem" }}>
-          <p className="side-h">Supplier</p>
-          <div className="field">
-            <label>eBay seller username</label>
-            <input
-              value={seller}
-              onChange={(e) => setSeller(e.target.value)}
-              placeholder="e.g. some-wholesale-seller"
-            />
+          <p className="side-h">Source</p>
+          <div className="field-row" role="tablist" aria-label="Item source">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "search"}
+              className={`btn btn-sm ${mode === "search" ? "btn-primary" : "btn-secondary"}`}
+              style={{ flex: 1 }}
+              onClick={() => setMode("search")}
+            >
+              Search a seller
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "items"}
+              className={`btn btn-sm ${mode === "items" ? "btn-primary" : "btn-secondary"}`}
+              style={{ flex: 1 }}
+              onClick={() => setMode("items")}
+            >
+              Single items
+            </button>
           </div>
           <div className="field">
             <label>Marketplace site</label>
@@ -163,39 +300,66 @@ export default function Tool() {
             </select>
           </div>
 
-          <p className="side-h">Search</p>
-          <div className="field">
-            <label>Keyword</label>
-            <input
-              value={keyword}
-              onChange={(e) => setKeyword(e.target.value)}
-              placeholder="e.g. wireless charger"
-            />
-          </div>
-          <div className="field-row">
-            <div className="field">
-              <label>Min $</label>
-              <input value={minPrice} onChange={(e) => setMinPrice(e.target.value)} placeholder="Any" inputMode="decimal" />
-            </div>
-            <div className="field">
-              <label>Max $</label>
-              <input value={maxPrice} onChange={(e) => setMaxPrice(e.target.value)} placeholder="Any" inputMode="decimal" />
-            </div>
-          </div>
-          <div className="field-row">
-            <div className="field">
-              <label>Condition</label>
-              <select value={condition} onChange={(e) => setCondition(e.target.value)}>
-                <option value="ANY">Any</option>
-                <option value="NEW">New</option>
-                <option value="USED">Used</option>
-              </select>
-            </div>
-            <div className="field">
-              <label>Max items</label>
-              <input value={maxItems} onChange={(e) => setMaxItems(e.target.value)} inputMode="numeric" />
-            </div>
-          </div>
+          {mode === "search" ? (
+            <>
+              <p className="side-h">Supplier &amp; search</p>
+              <div className="field">
+                <label>eBay seller username</label>
+                <input
+                  value={seller}
+                  onChange={(e) => setSeller(e.target.value)}
+                  placeholder="e.g. some-wholesale-seller"
+                />
+              </div>
+              <div className="field">
+                <label>Keyword</label>
+                <input
+                  value={keyword}
+                  onChange={(e) => setKeyword(e.target.value)}
+                  placeholder="e.g. wireless charger"
+                />
+              </div>
+              <div className="field-row">
+                <div className="field">
+                  <label>Min $</label>
+                  <input value={minPrice} onChange={(e) => setMinPrice(e.target.value)} placeholder="Any" inputMode="decimal" />
+                </div>
+                <div className="field">
+                  <label>Max $</label>
+                  <input value={maxPrice} onChange={(e) => setMaxPrice(e.target.value)} placeholder="Any" inputMode="decimal" />
+                </div>
+              </div>
+              <div className="field-row">
+                <div className="field">
+                  <label>Condition</label>
+                  <select value={condition} onChange={(e) => setCondition(e.target.value)}>
+                    <option value="ANY">Any</option>
+                    <option value="NEW">New</option>
+                    <option value="USED">Used</option>
+                  </select>
+                </div>
+                <div className="field">
+                  <label>Max items</label>
+                  <input value={maxItems} onChange={(e) => setMaxItems(e.target.value)} inputMode="numeric" />
+                </div>
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="side-h">Single items</p>
+              <p style={{ fontSize: "0.82rem", color: "var(--text-secondary)", lineHeight: 1.55, marginBottom: "0.9rem" }}>
+                Add eBay item numbers one at a time — from any seller, no
+                search. Each one is checked as you add it. When you&apos;re done,
+                stop the session to generate one CSV with everything.
+              </p>
+              {sessionActive && (
+                <div className="alert info" style={{ padding: "0.6rem 0.8rem", fontSize: "0.82rem", marginBottom: "0.9rem" }}>
+                  Session active — {readyItems.length} item{readyItems.length === 1 ? "" : "s"} ready
+                  {checkingCount > 0 ? `, ${checkingCount} checking…` : ""}
+                </div>
+              )}
+            </>
+          )}
 
           <p className="side-h">Listing details</p>
           <div className="field-row">
@@ -260,47 +424,149 @@ export default function Tool() {
             </>
           )}
 
-          <button
-            className="btn btn-primary btn-lg"
-            style={{ width: "100%", marginTop: "1rem" }}
-            onClick={generate}
-            disabled={running}
-          >
-            {running ? (
-              <>
-                <span className="spinner" />
-                Generating…
-              </>
-            ) : (
-              "Generate listings"
-            )}
-          </button>
+          {mode === "search" ? (
+            <button
+              className="btn btn-primary btn-lg"
+              style={{ width: "100%", marginTop: "1rem" }}
+              onClick={generate}
+              disabled={running}
+            >
+              {running ? (<><span className="spinner" />Generating…</>) : "Generate listings"}
+            </button>
+          ) : !sessionActive ? (
+            <button
+              className="btn btn-primary btn-lg"
+              style={{ width: "100%", marginTop: "1rem" }}
+              onClick={startSession}
+              disabled={running}
+            >
+              Start adding items
+            </button>
+          ) : (
+            <>
+              <button
+                className="btn btn-primary btn-lg"
+                style={{ width: "100%", marginTop: "1rem" }}
+                onClick={generate}
+                disabled={running || readyItems.length === 0 || checkingCount > 0}
+              >
+                {running
+                  ? (<><span className="spinner" />Generating…</>)
+                  : checkingCount > 0
+                  ? `Checking ${checkingCount} item${checkingCount === 1 ? "" : "s"}…`
+                  : `Stop & generate CSV (${readyItems.length})`}
+              </button>
+              <button
+                className="btn btn-secondary btn-sm"
+                style={{ width: "100%", marginTop: "0.5rem" }}
+                onClick={cancelSession}
+                disabled={running}
+              >
+                Cancel session
+              </button>
+            </>
+          )}
         </aside>
 
-        {/* ── Main: results ── */}
+        {/* ── Main: session / results ── */}
         <section>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1.5rem", flexWrap: "wrap", gap: "0.75rem" }}>
             <h1 className="h2" style={{ fontSize: "1.6rem" }}>Listing generator</h1>
             <span className={`status-pill ${error ? "err" : "ok"}`}>
-              ● {running ? "Working…" : error ? "Error" : "Ready"}
+              ● {running ? "Working…" : error ? "Error" : itemSession ? "Adding items" : "Ready"}
             </span>
           </div>
 
           {error && <div className="alert err">{error}</div>}
 
-          {!result && !error && !running && (
+          {!result && !error && !running && !itemSession && (
             <div className="alert info">
-              Set your supplier and search options on the left, then hit{" "}
-              <strong>Generate listings</strong>. Results and your download
-              links will appear here. Typical run: 1–4 minutes depending on
-              item count.
+              Two ways to build listings: <strong>Search a seller</strong> to
+              pull items from a supplier&apos;s inventory by keyword, or{" "}
+              <strong>Single items</strong> to add specific eBay item numbers
+              one at a time and generate a CSV when you stop. Pick a source on
+              the left to begin.
             </div>
           )}
 
           {running && (
             <div className="alert info">
-              Searching {seller || "supplier"} for “{keyword}”… fetching item
-              details, applying your pricing, building CSVs. Hang tight.
+              {mode === "items"
+                ? `Generating CSV from ${readyItems.length} item${readyItems.length === 1 ? "" : "s"}… applying your pricing, building listings. Hang tight.`
+                : `Searching ${seller || "supplier"} for “${keyword}”… fetching item details, applying your pricing, building CSVs. Hang tight.`}
+            </div>
+          )}
+
+          {/* ── Single-item session panel ── */}
+          {itemSession && !running && (
+            <div className="card card-bordered" style={{ padding: "1.25rem", marginBottom: "1.5rem" }}>
+              <div style={{ display: "flex", gap: "0.6rem", marginBottom: queue.length ? "1rem" : 0 }}>
+                <input
+                  value={itemInput}
+                  onChange={(e) => setItemInput(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addItems(); } }}
+                  placeholder="Item number or listing URL — press Enter to add"
+                  style={{ flex: 1 }}
+                  autoFocus
+                />
+                <button className="btn btn-primary" onClick={addItems}>Add</button>
+              </div>
+
+              {queue.length > 0 && (
+                <div>
+                  {queue.map((q, i) => (
+                    <div
+                      key={q.id}
+                      style={{
+                        display: "flex", alignItems: "center", gap: "0.7rem",
+                        padding: "0.55rem 0.2rem",
+                        borderTop: i === 0 ? "none" : "1px solid var(--border, rgba(128,128,128,0.15))",
+                        fontSize: "0.86rem",
+                        opacity: q.status === "error" || q.alreadyListed ? 0.65 : 1,
+                      }}
+                    >
+                      <span style={{ flex: "0 0 auto", width: "1.1rem", textAlign: "center" }}>
+                        {q.status === "checking" ? <span className="spinner" /> : q.status === "ok" ? (q.alreadyListed ? "⚠" : "✓") : "✕"}
+                      </span>
+                      <span style={{ flex: "0 0 auto", fontFamily: "var(--font-jetbrains-mono, monospace)", fontSize: "0.78rem", color: "var(--text-secondary)" }}>
+                        {q.id}
+                      </span>
+                      <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        {q.status === "checking" && "Checking…"}
+                        {q.status === "ok" && (
+                          <>
+                            {q.title}
+                            {q.alreadyListed && <em style={{ color: "var(--warning, #b45309)" }}> — already listed before, will be skipped</em>}
+                          </>
+                        )}
+                        {q.status === "error" && <em style={{ color: "var(--error)" }}>{q.error}</em>}
+                      </span>
+                      {q.status === "ok" && q.price && (
+                        <span style={{ flex: "0 0 auto", fontWeight: 600 }}>${q.price}</span>
+                      )}
+                      <button
+                        className="icon-btn"
+                        aria-label={`Remove ${q.id}`}
+                        onClick={() => removeItem(q.id)}
+                        style={{ flex: "0 0 auto", fontSize: "0.8rem" }}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ))}
+                  <p style={{ fontSize: "0.78rem", color: "var(--text-secondary)", marginTop: "0.75rem" }}>
+                    {readyItems.length} of {queue.length} ready · max {MAX_SESSION_ITEMS} per run.
+                    Hit <strong>Stop &amp; generate CSV</strong> on the left when you&apos;re done.
+                  </p>
+                </div>
+              )}
+
+              {queue.length === 0 && (
+                <p style={{ fontSize: "0.82rem", color: "var(--text-secondary)", marginTop: "0.75rem", marginBottom: 0 }}>
+                  Paste an eBay item number (the 9–19 digit number in a listing&apos;s
+                  URL) or the full listing link. You can also paste several at once.
+                </p>
+              )}
             </div>
           )}
 
