@@ -9,10 +9,6 @@
   --app-sidebar-w: 260px;
   --app-topbar-h: 72px;
   --t-fast: 180ms;
-  --grid-line: rgba(17, 24, 39, 0.035);
-}
-[data-theme="dark"] {
-  --grid-line: rgba(255, 255, 255, 0.03);
 }
 
 /* ── App layout frame ───────────────────────────────── */
@@ -24,14 +20,10 @@
 }
 .app-main { display: flex; flex-direction: column; min-width: 0; }
 
-/* subtle 2% grid background behind content */
+/* Flat canvas — no grid/graph-paper texture behind content. */
 .app-canvas {
   flex: 1;
   padding: 1.5rem clamp(1rem, 2vw, 2rem);
-  background-image:
-    linear-gradient(var(--grid-line) 1px, transparent 1px),
-    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
-  background-size: 32px 32px;
 }
 .app-inner { max-width: 1100px; margin: 0 auto; }
 
@@ -277,8 +269,8 @@
 .avatar {
   width: 36px; height: 36px;
   border-radius: 50%;
-  background: var(--accent);
-  color: #fff;
+  background: var(--gold);
+  color: var(--navy);
   display: grid; place-items: center;
   font-weight: 700;
   font-size: 0.85rem;
@@ -410,7 +402,7 @@
 /* ── Welcome banner ─────────────────────────────────── */
 .welcome {
   position: relative;
-  background: linear-gradient(120deg, var(--accent), var(--accent-hover));
+  background: linear-gradient(120deg, var(--navy), var(--navy-deep));
   color: #fff;
   border-radius: var(--radius-card);
   padding: 1.5rem 1.75rem;
@@ -419,8 +411,8 @@
 }
 .welcome h3 { font-size: 1.2rem; font-weight: 700; margin-bottom: 0.25rem; }
 .welcome p { font-size: 0.9rem; opacity: 0.92; margin-bottom: 1rem; }
-.welcome .btn { background: #fff; color: var(--accent); }
-.welcome .btn:hover { background: #fff; transform: translateY(-1px); }
+.welcome .btn { background: var(--gold); color: var(--navy); }
+.welcome .btn:hover { background: var(--gold-light); transform: translateY(-1px); }
 .welcome-x { position: absolute; top: 0.9rem; right: 1rem; background: rgba(255,255,255,0.15); border: none; color: #fff; width: 28px; height: 28px; border-radius: 8px; cursor: pointer; display: grid; place-items: center; }
 .welcome-x:hover { background: rgba(255,255,255,0.28); }
 
@@ -448,6 +440,31 @@
 .tab:hover { color: var(--text-primary); }
 .tab.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
 
+/* ── Workflow step rail (tool page) ─────────────────── */
+.step-rail { display: flex; align-items: center; margin-bottom: 1.4rem; }
+.step-rail .sr-chip { display: flex; align-items: center; gap: 0.4rem; flex: 0 0 auto; }
+.step-rail .sr-dot {
+  width: 20px; height: 20px; border-radius: 50%; flex: 0 0 auto;
+  border: 1.5px solid var(--border-strong); color: var(--text-secondary);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 0.66rem; font-weight: 700; background: var(--bg-card);
+}
+.step-rail .sr-chip.done .sr-dot { background: var(--success); border-color: var(--success); color: #fff; }
+.step-rail .sr-chip.now .sr-dot { border-color: var(--gold); color: var(--text-primary); background: var(--gold-soft); }
+.step-rail .sr-label { font-size: 0.72rem; color: var(--text-secondary); }
+.step-rail .sr-chip.now .sr-label { color: var(--text-primary); font-weight: 600; }
+.step-rail .sr-line { flex: 1 1 auto; height: 1.5px; background: var(--border-strong); margin: 0 6px; }
+.step-rail .sr-chip.done + .sr-line { background: var(--success); }
+@media (max-width: 640px) { .step-rail .sr-label { display: none; } }
+
+/* ── "Why we ask" inline helper caption ─────────────── */
+.why-caption {
+  font-size: 0.78rem; color: var(--text-secondary); line-height: 1.5;
+  background: var(--accent-soft); border-radius: var(--radius-input);
+  padding: 0.6rem 0.75rem; margin: -0.3rem 0 0.9rem;
+}
+.why-caption b { color: var(--accent); font-weight: 600; }
+
 /* ── Mobile sidebar ─────────────────────────────────── */
 .sidebar-toggle { display: none; }
 @media (max-width: 860px) {
@@ -464,10 +481,6 @@
 /* ============================================================
    Phase 3 — polish layer
    ============================================================ */
-
-/* Reduce grid opacity further (barely visible) */
-:root { --grid-line: rgba(17, 24, 39, 0.02); }
-[data-theme="dark"] { --grid-line: rgba(255, 255, 255, 0.018); }
 
 /* Richer sidebar hover: bg fades, icon nudges 2px, border appears */
 .nav-item { border: 1px solid transparent; }
@@ -507,7 +520,7 @@
 .bell-wrap { position: relative; }
 .bell-badge {
   position: absolute; top: -3px; right: -3px;
-  background: var(--accent); color: #fff;
+  background: var(--error); color: #fff;
   font-size: 0.6rem; font-weight: 700;
   min-width: 15px; height: 15px; border-radius: 999px;
   display: grid; place-items: center; padding: 0 3px;
@@ -673,3 +686,36 @@
   100% { opacity: 0; transform: scale(0.9) translateX(16px); }
 }
 @media (prefers-reduced-motion: reduce) { .toast, .toast.leaving { animation: none; } }
+
+/* ════════════════════════════════════════════════════════════════
+   Navy sidebar — the one place navy is a surface, not just text.
+   White stays the workspace; gold marks the active item only.
+   ════════════════════════════════════════════════════════════════ */
+.sidebar {
+  background: var(--navy);
+  border-right: none;
+}
+[data-theme="dark"] .sidebar { background: #030810; }
+.sidebar-brand,
+.sidebar .sidebar-version b { color: #fff; }
+.sidebar .sidebar-version { color: #8CA0BE; }
+.sidebar .sidebar-section-label { color: #7085A6; }
+.sidebar .sidebar-section-label.toggle:hover { color: #fff; }
+.sidebar .section-chevron { color: #7085A6; }
+.sidebar .nav-item { color: #B9C4D6; border-left-color: transparent; }
+.sidebar .nav-item .nav-ico { color: #8CA0BE; }
+.sidebar .nav-item:hover { background: rgba(255,255,255,0.06); color: #fff; border-color: transparent; }
+.sidebar .nav-item:hover .nav-ico { color: #fff; }
+.sidebar .nav-item.active { background: var(--gold-soft); color: #fff; border-left-color: var(--gold); font-weight: 700; }
+.sidebar .nav-item.active .nav-ico { color: var(--gold); }
+.sidebar .nav-item .soon { background: rgba(255,255,255,0.08); color: #8CA0BE; }
+.sidebar .tool-switcher { background: rgba(255,255,255,0.06); border-color: rgba(255,255,255,0.1); color: #fff; }
+.sidebar .tool-switcher:hover { border-color: var(--gold); }
+.sidebar .tool-switcher-ico { color: var(--gold); }
+.sidebar .kbd-hint { color: #7085A6; }
+.sidebar .kbd { color: #B9C4D6; border-color: rgba(255,255,255,0.14); background: rgba(255,255,255,0.06); }
+.sidebar .sidebar-foot { border-top-color: rgba(255,255,255,0.1); }
+.sidebar-indicator { background: var(--gold-soft); }
+.jet-mark { filter: drop-shadow(0 0 0 transparent); }
+.sidebar-brand:hover .jet-mark { box-shadow: 0 0 0 6px var(--gold-soft); }
+@media (max-width: 860px) { .sidebar.open { box-shadow: var(--shadow-lift), 0 0 0 1px rgba(255,255,255,0.06); } }

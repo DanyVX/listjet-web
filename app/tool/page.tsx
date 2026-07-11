@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import AppShell from "@/components/AppShell";
@@ -318,6 +318,7 @@ export default function Tool() {
           `Upload readiness score: ${v.score}/100`
         );
       }
+      recordRun(state.result);
       if (mode === "items") {
         setSessionActive(false);
         setQueue([]);
@@ -337,6 +338,28 @@ export default function Tool() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.error]);
+
+  async function recordRun(result: NonNullable<typeof state.result>) {
+    if (result.status !== "success") return;
+    try {
+      const { data: s } = await supabaseBrowser.auth.getSession();
+      const userId = s.session?.user.id;
+      if (!userId) return;
+      await supabaseBrowser.from("generation_runs").insert({
+        user_id: userId,
+        keyword: result.keyword ?? null,
+        supplier: result.supplier ?? null,
+        rows: result.rows ?? 0,
+        warning_count: result.validation?.warning_count ?? 0,
+        critical_count: result.validation?.critical_count ?? 0,
+        csv_size_bytes: result.ebay_csv?.size_bytes ?? null,
+        total_value: result.total_value ?? null,
+      });
+    } catch {
+      // Best-effort — history is a convenience, not load-bearing for the
+      // export itself, so a failed write here shouldn't interrupt the user.
+    }
+  }
 
   function download(file?: CsvFile) {
     if (!file?.content || !file.filename) return;
@@ -361,11 +384,32 @@ export default function Tool() {
       }, 0)
     : null;
 
+  const sourceReady = mode === "search" ? seller.trim().length > 0 : readyItems.length > 0;
+  const detailsReady = location.trim().length > 0 && postal.trim().length > 0;
+  const hasResult = !!state.result;
+  const stepNow: 1 | 2 | 3 | 4 = hasResult || state.running ? 4 : detailsReady ? 3 : sourceReady ? 2 : 1;
+
   return (
     <AppShell>
       <div className="tool-layout">
         {/* ── Sidebar: configuration ── */}
         <aside className="tool-sidebar card card-bordered" style={{ padding: "1.5rem" }}>
+          <nav className="step-rail" aria-label="Workflow progress">
+            {[
+              { n: 1, label: "Source" },
+              { n: 2, label: "Details" },
+              { n: 3, label: "Pricing" },
+              { n: 4, label: "Generate" },
+            ].map((s, i, arr) => (
+              <Fragment key={s.n}>
+                <div className={`sr-chip ${stepNow > s.n ? "done" : stepNow === s.n ? "now" : ""}`}>
+                  <span className="sr-dot">{stepNow > s.n ? "✓" : s.n}</span>
+                  <span className="sr-label">{s.label}</span>
+                </div>
+                {i < arr.length - 1 && <span className="sr-line" />}
+              </Fragment>
+            ))}
+          </nav>
           <p className="side-h">Source</p>
           <div className="field-row" role="tablist" aria-label="Item source">
             <button
@@ -470,6 +514,9 @@ export default function Tool() {
           )}
 
           <p className="side-h">Listing details</p>
+          <div className="why-caption">
+            <b>Why we ask:</b> eBay requires an item location on every listing. We&apos;ll use this exact city, state, and ZIP on all {mode === "search" ? "listings in this batch" : "listings you generate"}.
+          </div>
           <div className="field-row">
             <div className="field">
               <label>Location (City,ST)</label>
@@ -496,6 +543,9 @@ export default function Tool() {
           </button>
           {showPricing && (
             <>
+              <div className="why-caption">
+                <b>Why we ask:</b> your target profit and eBay&apos;s fees both affect the final list price — the preview below updates live so nothing is a surprise later.
+              </div>
               <div className="field-row">
                 <div className="field">
                   <label>Source buffer ×</label>
