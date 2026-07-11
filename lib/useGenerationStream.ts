@@ -1,0 +1,317 @@
+"use client";
+
+import { useCallback, useRef, useState } from "react";
+
+// ── Shapes mirrored from listjet-api's @@EVT@@ events + server.py's SSE
+//    wrapper (see core/main.py emit() and server.py _stream_generation) ──
+
+export type StageName =
+  | "preparing"
+  | "searching"
+  | "generating"
+  | "pricing"
+  | "validating"
+  | "finalizing";
+
+export const STAGE_ORDER: { key: StageName; label: string }[] = [
+  { key: "preparing", label: "Preparing your request" },
+  { key: "searching", label: "Finding your items" },
+  { key: "generating", label: "Generating listings" },
+  { key: "pricing", label: "Applying pricing" },
+  { key: "validating", label: "Running eBay validation" },
+  { key: "finalizing", label: "Finalizing export" },
+];
+
+export type StageStatus = "pending" | "active" | "done";
+
+export type ItemEvent = {
+  index: number;
+  total: number;
+  item_id: string;
+  title: string;
+  status: "fetching" | "skipped" | "built";
+  reason?: string;
+  price?: number;
+  sku?: string;
+};
+
+export type ValidationIssue = {
+  id: string;
+  severity: "critical" | "warning";
+  category: string;
+  row_index: number | null;
+  item_id: string | null;
+  title: string;
+  what: string;
+  why: string;
+  fix: string;
+};
+
+export type ValidationReport = {
+  score: number;
+  health: Record<string, "green" | "yellow" | "red">;
+  issues: ValidationIssue[];
+  critical_count: number;
+  warning_count: number;
+  can_export: boolean;
+};
+
+export type ListingSummary = {
+  row: number;
+  item_id: string;
+  sku: string;
+  title: string;
+  price: number;
+  price_source: "automatic" | "manual";
+  source_price: number;
+  category: string;
+  image: string;
+};
+
+export type CsvFile = { filename: string | null; content: string | null; size_bytes?: number | null };
+
+export type GenerationResult = {
+  status: "success" | "empty";
+  message?: string;
+  rows?: number;
+  total_value?: number;
+  keyword?: string;
+  supplier?: string;
+  validation?: ValidationReport;
+  pricing_summary?: { adjusted: number; locked: number };
+  listings?: ListingSummary[];
+  ebay_csv?: CsvFile;
+  tracking_csv?: CsvFile;
+};
+
+export type SmartErrorInfo = {
+  statusCode: number;
+  message: string;
+};
+
+type Stats = {
+  rowsProcessed: number;
+  titlesGenerated: number;
+  descriptionsGenerated: number;
+  imagesValidated: number;
+  warningsFound: number;
+  errorsFound: number;
+  csvRowsWritten: number;
+};
+
+export type GenerationState = {
+  running: boolean;
+  stages: Record<StageName, StageStatus>;
+  currentStage: StageName | null;
+  itemTotal: number;
+  itemIndex: number;
+  itemLog: ItemEvent[];
+  stats: Stats;
+  startedAt: number | null;
+  finishedAt: number | null;
+  stageTimestamps: Partial<Record<StageName, { start: number; done?: number }>>;
+  result: GenerationResult | null;
+  error: SmartErrorInfo | null;
+};
+
+const EMPTY_STATS: Stats = {
+  rowsProcessed: 0,
+  titlesGenerated: 0,
+  descriptionsGenerated: 0,
+  imagesValidated: 0,
+  warningsFound: 0,
+  errorsFound: 0,
+  csvRowsWritten: 0,
+};
+
+function initialStages(): Record<StageName, StageStatus> {
+  return {
+    preparing: "pending",
+    searching: "pending",
+    generating: "pending",
+    pricing: "pending",
+    validating: "pending",
+    finalizing: "pending",
+  };
+}
+
+function initialState(): GenerationState {
+  return {
+    running: false,
+    stages: initialStages(),
+    currentStage: null,
+    itemTotal: 0,
+    itemIndex: 0,
+    itemLog: [],
+    stats: { ...EMPTY_STATS },
+    startedAt: null,
+    finishedAt: null,
+    stageTimestamps: {},
+    result: null,
+    error: null,
+  };
+}
+
+const MAX_LOG = 400;
+
+export function useGenerationStream() {
+  const [state, setState] = useState<GenerationState>(initialState());
+  const abortRef = useRef<AbortController | null>(null);
+
+  const cancel = useCallback(() => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setState((s) => ({ ...s, running: false }));
+  }, []);
+
+  const start = useCallback(async (payload: Record<string, unknown>, token: string) => {
+    setState({ ...initialState(), running: true, startedAt: Date.now() });
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    let res: Response;
+    try {
+      res = await fetch("/api/process-listings/stream", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+    } catch {
+      setState((s) => ({
+        ...s,
+        running: false,
+        error: { statusCode: 0, message: "Network error — could not reach ListJet. Check your connection and try again." },
+      }));
+      return;
+    }
+
+    if (!res.ok || !res.body) {
+      let message = `Backend error (${res.status})`;
+      try {
+        const data = await res.json();
+        message = data.error || message;
+      } catch {
+        // no JSON body — keep generic message
+      }
+      setState((s) => ({ ...s, running: false, error: { statusCode: res.status, message } }));
+      return;
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+
+        let idx: number;
+        while ((idx = buffer.indexOf("\n\n")) !== -1) {
+          const chunk = buffer.slice(0, idx);
+          buffer = buffer.slice(idx + 2);
+          const line = chunk.split("\n").find((l) => l.startsWith("data: "));
+          if (!line) continue;
+          let evt: Record<string, unknown>;
+          try {
+            evt = JSON.parse(line.slice(6));
+          } catch {
+            continue;
+          }
+          applyEvent(evt, setState);
+        }
+      }
+    } catch {
+      if (!controller.signal.aborted) {
+        setState((s) => ({
+          ...s,
+          running: false,
+          error: { statusCode: 0, message: "Connection was interrupted while generating. Please retry." },
+        }));
+      }
+      return;
+    }
+
+    abortRef.current = null;
+  }, []);
+
+  return { state, start, cancel };
+}
+
+function applyEvent(evt: Record<string, unknown>, setState: (fn: (s: GenerationState) => GenerationState) => void) {
+  const type = evt.type as string;
+
+  if (type === "stage") {
+    const stage = evt.stage as StageName;
+    const status = evt.status as "start" | "done";
+    setState((s) => {
+      const stages = { ...s.stages };
+      if (status === "start") {
+        stages[stage] = "active";
+      } else {
+        stages[stage] = "done";
+      }
+      const stageTimestamps = { ...s.stageTimestamps };
+      const now = Date.now();
+      if (status === "start") {
+        stageTimestamps[stage] = { start: now };
+      } else {
+        stageTimestamps[stage] = { start: stageTimestamps[stage]?.start ?? now, done: now };
+      }
+      const stats = { ...s.stats };
+      if (stage === "generating" && status === "start") {
+        // nothing yet — item events drive counts
+      }
+      if (stage === "validating" && status === "done") {
+        stats.warningsFound = (evt.warnings as number) ?? stats.warningsFound;
+        stats.errorsFound = (evt.critical as number) ?? stats.errorsFound;
+      }
+      if (stage === "generating" && status === "done") {
+        stats.csvRowsWritten = (evt.built as number) ?? stats.csvRowsWritten;
+      }
+      return { ...s, stages, stageTimestamps, currentStage: status === "start" ? stage : s.currentStage, stats };
+    });
+    return;
+  }
+
+  if (type === "item") {
+    const item = evt as unknown as ItemEvent;
+    setState((s) => {
+      const itemLog = [...s.itemLog, item].slice(-MAX_LOG);
+      const stats = { ...s.stats };
+      if (item.status === "fetching") {
+        stats.rowsProcessed += 1;
+      } else if (item.status === "built") {
+        stats.titlesGenerated += 1;
+        stats.descriptionsGenerated += 1;
+        stats.imagesValidated += 1;
+      }
+      return { ...s, itemTotal: item.total, itemIndex: item.index, itemLog, stats };
+    });
+    return;
+  }
+
+  if (type === "complete") {
+    // Informational only — the terminal "result"/"error" event carries the
+    // payload the UI actually renders.
+    return;
+  }
+
+  if (type === "result") {
+    const data = evt.data as GenerationResult;
+    setState((s) => ({ ...s, running: false, finishedAt: Date.now(), result: data }));
+    return;
+  }
+
+  if (type === "error") {
+    setState((s) => ({
+      ...s,
+      running: false,
+      finishedAt: Date.now(),
+      error: { statusCode: (evt.status_code as number) ?? 500, message: (evt.message as string) ?? "Something went wrong." },
+    }));
+    return;
+  }
+}
