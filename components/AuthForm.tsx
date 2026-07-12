@@ -4,7 +4,11 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { supabaseBrowser } from "@/lib/supabase-browser";
+import { IconShield, IconCheck, IconBolt } from "@/components/Icons";
 
+// Focused, chromeless auth screen — split into a trust panel (why this is
+// safe) and a minimal form. No marketing nav/footer around it (see
+// app/(marketing)/layout.tsx), so this owns the whole viewport.
 export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
   const router = useRouter();
   const [name, setName] = useState("");
@@ -52,13 +56,37 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
   }
 
   return (
-    <main className="section" style={{ paddingTop: "3rem" }}>
-      <div className="container-narrow" style={{ maxWidth: 420 }}>
-        <div className="card card-bordered" style={{ padding: "2rem" }}>
-          <h1 className="h2" style={{ marginBottom: "0.25rem", textAlign: "center" }}>
+    <div className="auth-shell">
+      <aside className="auth-aside">
+        <Link href="/" className="auth-aside-brand">
+          <span className="jet-mark" style={{ width: 24, height: 24, display: "grid", placeItems: "center" }}>
+            <img src="/logo-mark.png" alt="" width={24} height={24} style={{ width: "100%", height: "100%", objectFit: "contain" }} />
+          </span>
+          ListJet
+        </Link>
+
+        <div className="auth-aside-copy">
+          <h2>Bulk eBay listing generation, without handing over your account.</h2>
+          <p>You stay in control of every upload — ListJet only ever reads public listings.</p>
+
+          <ul className="auth-trust-list">
+            <li><IconShield /> Official eBay Browse API — no scraping, no gray areas</li>
+            <li><IconCheck /> Nothing lists or edits your eBay account automatically</li>
+            <li><IconBolt /> Built by a seller running 8,000+ live listings</li>
+          </ul>
+        </div>
+
+        <div />
+      </aside>
+
+      <div className="auth-panel">
+        <div className="auth-panel-inner">
+          <Link href="/" className="auth-panel-back">← Back to listjet.com</Link>
+
+          <h1 className="text-h1">
             {mode === "login" ? "Log in" : "Create your account"}
           </h1>
-          <p className="sub" style={{ textAlign: "center", marginBottom: "1.75rem" }}>
+          <p className="text-body">
             {mode === "login"
               ? "Welcome back to ListJet."
               : "Start generating eBay listings in minutes."}
@@ -123,7 +151,7 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
               </p>
             )}
             {notice && (
-              <p style={{ color: "var(--text-secondary)", fontSize: "0.85rem", marginBottom: "1rem" }}>
+              <p role="status" style={{ color: "var(--text-secondary)", fontSize: "0.85rem", marginBottom: "1rem" }}>
                 {notice}
               </p>
             )}
@@ -153,6 +181,6 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
           </p>
         </div>
       </div>
-    </main>
+    </div>
   );
 }

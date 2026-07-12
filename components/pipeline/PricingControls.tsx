@@ -47,7 +47,7 @@ export default function PricingControls({
 
   return (
     <div className="pricing-controls">
-      <p className="side-h">
+      <p className="text-caption" style={{ marginBottom: "0.5rem" }}>
         Pricing mode{" "}
         <Tooltip label="Pricing mode">
           Automatic uses your pricing formula for every item. Manual lets you
@@ -82,19 +82,20 @@ export default function PricingControls({
 
       <button
         type="button"
-        className="side-h"
+        className="text-caption"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        style={{ cursor: "pointer", background: "none", border: "none", padding: 0, width: "100%", textAlign: "left", font: "inherit", color: "inherit", marginTop: "0.75rem" }}
+        style={{ cursor: "pointer", background: "none", border: "none", padding: 0, width: "100%", textAlign: "left", font: "inherit", color: "inherit", marginTop: "0.85rem", display: "flex", alignItems: "center", justifyContent: "space-between" }}
       >
-        Bulk price adjustments {open ? "▾" : "▸"}
+        Bulk price adjustments <span aria-hidden>{open ? "▾" : "▸"}</span>
       </button>
       {open && (
         <>
-          <div className="field-row">
+          <div className="field-row" style={{ marginTop: "0.6rem" }}>
             <div className="field">
               <label>Adjust all prices %</label>
               <input
+                className="mono"
                 value={bulk.bulkAdjustPct}
                 onChange={(e) => onBulkChange({ ...bulk, bulkAdjustPct: e.target.value })}
                 placeholder="e.g. 10 or -15"
@@ -116,11 +117,11 @@ export default function PricingControls({
           <div className="field-row">
             <div className="field">
               <label>Minimum price $</label>
-              <input value={bulk.priceFloor} onChange={(e) => onBulkChange({ ...bulk, priceFloor: e.target.value })} placeholder="No minimum" inputMode="decimal" />
+              <input className="mono" value={bulk.priceFloor} onChange={(e) => onBulkChange({ ...bulk, priceFloor: e.target.value })} placeholder="No minimum" inputMode="decimal" />
             </div>
             <div className="field">
               <label>Maximum price $</label>
-              <input value={bulk.priceCeiling} onChange={(e) => onBulkChange({ ...bulk, priceCeiling: e.target.value })} placeholder="No maximum" inputMode="decimal" />
+              <input className="mono" value={bulk.priceCeiling} onChange={(e) => onBulkChange({ ...bulk, priceCeiling: e.target.value })} placeholder="No maximum" inputMode="decimal" />
             </div>
           </div>
           <p style={{ fontSize: "0.78rem", color: "var(--text-secondary)", marginTop: "-0.4rem", marginBottom: "0.5rem" }}>

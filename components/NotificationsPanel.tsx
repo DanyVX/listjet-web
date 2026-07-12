@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   type AppNotification,
   getNotifications,
@@ -31,38 +31,65 @@ function timeAgo(at: number): string {
 
 export default function NotificationsPanel({ onClose }: { onClose: () => void }) {
   const [items, setItems] = useState<AppNotification[]>([]);
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setItems(getNotifications());
     const unsub = subscribeNotifications(() => setItems(getNotifications()));
     markAllRead();
+    closeBtnRef.current?.focus();
     return unsub;
+  }, []);
+
+  // Simple focus containment: Tab/Shift+Tab cycle within the panel while open.
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key !== "Tab" || !panelRef.current) return;
+      const focusables = panelRef.current.querySelectorAll<HTMLElement>(
+        'button, [href], [tabindex]:not([tabindex="-1"])'
+      );
+      if (focusables.length === 0) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, []);
 
   return (
     <>
       <div style={{ position: "fixed", inset: 0, zIndex: 35 }} onClick={onClose} />
-      <div className="notif-panel">
-        <div className="notif-head" style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-          Notifications
-          {items.length > 0 && (
-            <button
-              type="button"
-              className="icon-btn"
-              style={{ fontSize: "0.72rem", color: "var(--text-secondary)" }}
-              onClick={() => clearNotifications()}
-            >
-              Clear all
+      <div className="notif-panel" ref={panelRef} role="dialog" aria-modal="false" aria-label="Notifications">
+        <div className="notif-head">
+          <span>Notifications</span>
+          <div className="notif-head-actions">
+            {items.length > 0 && (
+              <button type="button" className="notif-clear" onClick={() => clearNotifications()}>
+                Clear all
+              </button>
+            )}
+            <button type="button" className="notif-close" onClick={onClose} aria-label="Close notifications" ref={closeBtnRef}>
+              ×
             </button>
-          )}
+          </div>
         </div>
         {items.length === 0 ? (
-          <p style={{ color: "var(--text-secondary)", fontSize: "0.85rem", padding: "0.75rem 0.7rem 0.5rem", lineHeight: 1.5 }}>
-            You&apos;re all caught up. We&apos;ll notify you here when a listing run finishes, or if
-            validation finds something worth a look.
-          </p>
+          <div className="mini-empty" style={{ padding: "1.5rem 0.75rem" }}>
+            <p>
+              You&apos;re all caught up. We&apos;ll notify you here when a listing run finishes,
+              or if validation finds something worth a look.
+            </p>
+          </div>
         ) : (
-          <ul className="notif-list">
+          <ul className="notif-list" aria-live="polite">
             {items.map((n) => (
               <li key={n.id} className={`notif-item notif-${n.kind}`}>
                 <span className="notif-icon">{KIND_ICON[n.kind]}</span>

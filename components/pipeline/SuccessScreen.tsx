@@ -32,6 +32,15 @@ export default function SuccessScreen({
   const genTime = state.startedAt && state.finishedAt ? state.finishedAt - state.startedAt : null;
   const readyToUpload = !validation || validation.can_export;
 
+  const stats: { value: string; label: string; tone?: "warn" | "err" }[] = [
+    { value: String(result.rows ?? 0), label: "Listings" },
+    { value: String(validation?.warning_count ?? 0), label: "Warnings", tone: (validation?.warning_count ?? 0) > 0 ? "warn" : undefined },
+    { value: String(validation?.critical_count ?? 0), label: "Critical", tone: (validation?.critical_count ?? 0) > 0 ? "err" : undefined },
+    { value: fmtBytes(result.ebay_csv?.size_bytes), label: "CSV size" },
+    { value: genTime !== null ? fmtDuration(genTime) : "—", label: "Gen. time" },
+    { value: `$${(result.total_value ?? 0).toLocaleString()}`, label: "Total value" },
+  ];
+
   return (
     <div className="success-screen">
       <div className="success-header">
@@ -47,62 +56,43 @@ export default function SuccessScreen({
         </div>
       </div>
 
-      <div className="stat-grid success-stats">
-        <div className="stat">
-          <div className="stat-num">{result.rows ?? 0}</div>
-          <p className="stat-label">Listings processed</p>
-        </div>
-        <div className="stat">
-          <div className="stat-num" style={{ color: (validation?.warning_count ?? 0) > 0 ? "var(--warning)" : undefined }}>
-            {validation?.warning_count ?? 0}
-          </div>
-          <p className="stat-label">Warnings</p>
-        </div>
-        <div className="stat">
-          <div className="stat-num" style={{ color: (validation?.critical_count ?? 0) > 0 ? "var(--error)" : undefined }}>
-            {validation?.critical_count ?? 0}
-          </div>
-          <p className="stat-label">Critical errors</p>
-        </div>
-        <div className="stat">
-          <div className="stat-num" style={{ fontSize: "1.3rem", paddingTop: "0.3rem" }}>
-            {fmtBytes(result.ebay_csv?.size_bytes)}
-          </div>
-          <p className="stat-label">CSV size</p>
-        </div>
-        <div className="stat">
-          <div className="stat-num" style={{ fontSize: "1.3rem", paddingTop: "0.3rem" }}>
-            {genTime !== null ? fmtDuration(genTime) : "—"}
-          </div>
-          <p className="stat-label">Generation time</p>
-        </div>
-        <div className="stat">
-          <div className="stat-num" style={{ fontSize: "1.3rem", paddingTop: "0.3rem" }}>
-            ${(result.total_value ?? 0).toLocaleString()}
-          </div>
-          <p className="stat-label">Total list value</p>
+      <div className="success-section" style={{ paddingTop: 0, paddingBottom: 0 }}>
+        <div className="stat-strip success-stat-strip">
+          {stats.map((s) => (
+            <div key={s.label} className="stat-strip-item">
+              <span
+                className="stat-strip-num mono"
+                style={{ color: s.tone === "warn" ? "var(--warning)" : s.tone === "err" ? "var(--error)" : undefined }}
+              >
+                {s.value}
+              </span>
+              <span className="stat-strip-label">{s.label}</span>
+            </div>
+          ))}
         </div>
       </div>
 
-      <div className={`upload-ready-banner ${readyToUpload ? "ready" : "blocked"}`}>
-        {readyToUpload ? (
-          <>
-            <strong>Ready for eBay upload.</strong> This CSV passed validation — go to{" "}
-            <a href="https://www.ebay.com/sh/reports/uploads" target="_blank" rel="noreferrer">
-              ebay.com/sh/reports/uploads
-            </a>{" "}
-            and upload the eBay CSV. Keep the tracking CSV for your records.
-          </>
-        ) : (
-          <>
-            <strong>Not upload-ready yet.</strong> {validation?.critical_count} critical issue
-            {validation?.critical_count === 1 ? "" : "s"} would likely cause eBay to reject some rows — review
-            the Project Health panel below before uploading.
-          </>
-        )}
+      <div className="success-section">
+        <div className={`upload-ready-banner ${readyToUpload ? "ready" : "blocked"}`}>
+          {readyToUpload ? (
+            <>
+              <strong>Ready for eBay upload.</strong> This CSV passed validation — go to{" "}
+              <a href="https://www.ebay.com/sh/reports/uploads" target="_blank" rel="noreferrer">
+                ebay.com/sh/reports/uploads
+              </a>{" "}
+              and upload the eBay CSV. Keep the tracking CSV for your records.
+            </>
+          ) : (
+            <>
+              <strong>Not upload-ready yet.</strong> {validation?.critical_count} critical issue
+              {validation?.critical_count === 1 ? "" : "s"} would likely cause eBay to reject some rows — review
+              the Project Health panel below before uploading.
+            </>
+          )}
+        </div>
       </div>
 
-      <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", margin: "1.25rem 0" }}>
+      <div className="success-actions">
         <button className="btn btn-primary btn-lg" onClick={onDownloadEbay}>
           Download eBay CSV
         </button>
@@ -111,7 +101,9 @@ export default function SuccessScreen({
         </button>
       </div>
 
-      <ActivityTimeline state={state} />
+      <div className="success-section">
+        <ActivityTimeline state={state} />
+      </div>
     </div>
   );
 }

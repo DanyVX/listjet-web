@@ -19,23 +19,51 @@ export default function GlobalError({
 
   return (
     <html lang="en">
-      <body style={{ margin: 0, fontFamily: "system-ui, sans-serif", background: "#0B0B0D", color: "#F2F2F3" }}>
+      <body style={{ margin: 0, fontFamily: "system-ui, sans-serif", background: "#081D3A", color: "#F2F5FA" }}>
         <div style={{ minHeight: "100vh", display: "grid", placeItems: "center", textAlign: "center", padding: "2rem" }}>
-          <div>
-            <h1 style={{ fontSize: "1.5rem", marginBottom: "0.75rem" }}>ListJet hit an unexpected error</h1>
-            <p style={{ color: "#9A9AA2", marginBottom: "1.5rem" }}>
-              Please try again. If this keeps happening, refresh the page or come back shortly.
-            </p>
-            <button
-              onClick={() => reset()}
+          <div style={{ maxWidth: 380 }}>
+            <div
               style={{
-                background: "#F2F2F3", color: "#0B0B0D", border: "none",
-                borderRadius: "8px", padding: "0.75rem 1.5rem", fontSize: "0.95rem",
-                fontWeight: 600, cursor: "pointer",
+                width: 48, height: 48, borderRadius: 14, margin: "0 auto 1.25rem",
+                background: "rgba(212,175,55,0.16)", display: "grid", placeItems: "center",
               }}
+              aria-hidden="true"
             >
-              Try again
-            </button>
+              <span style={{ fontSize: "1.3rem" }}>⚠</span>
+            </div>
+            <h1 style={{ fontSize: "1.4rem", marginBottom: "0.6rem", fontWeight: 700 }}>ListJet hit an unexpected error</h1>
+            <p style={{ color: "#B9C4D6", marginBottom: "1.75rem", fontSize: "0.92rem", lineHeight: 1.55 }}>
+              The app failed to load properly. This is on our end, not
+              something you did — try again, and if it keeps happening,
+              reload the page from scratch.
+            </p>
+            <div style={{ display: "flex", gap: "0.75rem", justifyContent: "center", flexWrap: "wrap" }}>
+              <button
+                onClick={() => reset()}
+                style={{
+                  background: "#D4AF37", color: "#081D3A", border: "none",
+                  borderRadius: "999px", padding: "0.75rem 1.5rem", fontSize: "0.92rem",
+                  fontWeight: 600, cursor: "pointer",
+                }}
+              >
+                Try again
+              </button>
+              <button
+                onClick={() => window.location.reload()}
+                style={{
+                  background: "transparent", color: "#F2F5FA", border: "1px solid rgba(255,255,255,0.25)",
+                  borderRadius: "999px", padding: "0.75rem 1.5rem", fontSize: "0.92rem",
+                  fontWeight: 600, cursor: "pointer",
+                }}
+              >
+                Reload page
+              </button>
+            </div>
+            {error.digest && (
+              <p style={{ color: "#7C8AA3", marginTop: "1.5rem", fontSize: "0.78rem" }}>
+                Error reference: {error.digest}
+              </p>
+            )}
           </div>
         </div>
       </body>

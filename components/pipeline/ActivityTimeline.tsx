@@ -20,13 +20,13 @@ export default function ActivityTimeline({ state }: { state: GenerationState }) 
 
   return (
     <div className="pipeline-activity">
-      <p className="side-h">Activity timeline</p>
+      <p className="text-caption" style={{ marginBottom: "0.4rem" }}>Activity timeline</p>
       <ul>
         {entries.map((e) => (
           <li key={e.key}>
             <span className="pipeline-activity-dot" />
             <span className="pipeline-activity-label">{e.label}</span>
-            <span className="pipeline-activity-time">
+            <span className="pipeline-activity-time mono">
               {fmtTime(e.ts!.done!)}
               {e.ts!.start != null && ` · ${fmtDuration(e.ts!.done! - e.ts!.start)}`}
             </span>
@@ -36,7 +36,7 @@ export default function ActivityTimeline({ state }: { state: GenerationState }) 
           <li>
             <span className="pipeline-activity-dot pipeline-activity-dot-final" />
             <span className="pipeline-activity-label">CSV exported</span>
-            <span className="pipeline-activity-time">{fmtTime(state.finishedAt)}</span>
+            <span className="pipeline-activity-time mono">{fmtTime(state.finishedAt)}</span>
           </li>
         )}
       </ul>

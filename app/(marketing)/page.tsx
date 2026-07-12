@@ -15,6 +15,7 @@ import {
   IconSearch,
   IconWand,
   IconUpload,
+  IconCheck,
 } from "@/components/Icons";
 
 import { SITE_URL } from "@/lib/site";
@@ -36,6 +37,35 @@ const structuredData = {
   ],
 };
 
+const proofPoints = [
+  {
+    icon: <IconShield />,
+    title: "Official eBay Browse API — never scraping",
+    desc: "ListJet only reads public listings through eBay's own API. It never logs into, lists on, or edits your eBay account.",
+  },
+  {
+    icon: <IconCheck />,
+    title: "You review every CSV before anything goes live",
+    desc: "Nothing uploads itself. You download the file, check it, and choose when to push it through eBay Seller Hub.",
+  },
+  {
+    icon: <IconLayers />,
+    title: "Duplicate protection, every run",
+    desc: "Items you've already listed are skipped automatically — no accidental double-listings eating into your fees.",
+  },
+  {
+    icon: <IconBolt />,
+    title: "Built by a seller running 8,000+ live listings",
+    desc: "Every workflow decision comes from actually running volume on eBay, not from guessing what sellers need.",
+  },
+];
+
+const features = [
+  { icon: <IconStore />, title: "Any supplier", desc: "Works with any public eBay storefront — no whitelist, no API key, no setup." },
+  { icon: <IconTag />, title: "Custom pricing formula", desc: "Set your own margin, ad rate, and marketplace fees. Every listing prices itself." },
+  { icon: <IconFile />, title: "Upload-ready CSV export", desc: "Formatted for eBay's bulk upload tool from the first row — no manual cleanup." },
+];
+
 export default function Home() {
   return (
     <main>
@@ -43,69 +73,58 @@ export default function Home() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
       />
-      {/* ── HERO ─────────────────────────────────────── */}
-      <section className="glow-bg" style={{ padding: "6.5rem 2rem 3rem", textAlign: "center" }}>
-        <div className="container-narrow">
-          <div className="eyebrow" style={{ justifyContent: "center", display: "flex" }}>
-            For eBay dropshippers &amp; resellers running 100+ listings/mo
+
+      {/* ── HERO — "what it is": copy + live product side by side ── */}
+      <section className="mkt-hero glow-bg">
+        <div className="mkt-hero-grid">
+          <div className="mkt-hero-copy">
+            <div className="eyebrow">For eBay dropshippers &amp; resellers running 100+ listings/mo</div>
+            <h1 className="h1" style={{ lineHeight: 1.02 }}>
+              <span className="hollow">Turn any seller&apos;s catalog</span>
+              <br />
+              <span className="filled">into your listings.</span>
+            </h1>
+            <p className="sub" style={{ margin: "1.1rem 0 0" }}>
+              Point ListJet at any supplier, price every item with your own
+              formula, and export an upload-ready eBay CSV in minutes.
+            </p>
+            <div className="mkt-hero-cta">
+              <Magnetic>
+                <Link href="/signup" className="btn btn-primary btn-lg btn-morph magnetic">
+                  Get started<span className="arrow">→</span>
+                </Link>
+              </Magnetic>
+              <a href="#how" className="link-accent">
+                See how it works <span style={{ fontSize: "1.1rem" }}>↓</span>
+              </a>
+            </div>
+            <p className="mkt-hero-trust">
+              Start free — 100 listings/month, no card required.
+              <br />
+              Built by an eBay seller running 8,000+ live listings.
+            </p>
           </div>
-          <h1 className="h1" style={{ lineHeight: 1.02 }}>
-            <span className="hollow">Turn any seller&apos;s catalog</span>
-            <br />
-            <span className="filled">into your listings.</span>
-          </h1>
-          <p className="sub" style={{ margin: "1.1rem 0 2rem" }}>
-            Point ListJet at any supplier, price every item with your own
-            formula, and export an upload-ready eBay CSV in minutes.
-          </p>
-          <div
-            style={{
-              display: "flex",
-              gap: "1.75rem",
-              justifyContent: "center",
-              alignItems: "center",
-              flexWrap: "wrap",
-            }}
-          >
-            <Magnetic>
-              <Link href="/signup" className="btn btn-primary btn-lg btn-morph magnetic">
-                Get started<span className="arrow">→</span>
-              </Link>
-            </Magnetic>
-            <a href="#how" className="link-accent">
-              See how it works <span style={{ fontSize: "1.1rem" }}>↓</span>
-            </a>
+
+          <div className="mkt-hero-visual">
+            <Reveal>
+              <ProductPreview />
+            </Reveal>
           </div>
-          <p style={{ color: "var(--text-secondary)", fontSize: "0.88rem", marginTop: "1.5rem" }}>
-            Start free — 100 listings/month, no card required.
-            <br />
-            Built by an eBay seller running 8,000+ live listings.
-          </p>
         </div>
       </section>
 
-      {/* ── INTERACTIVE PRODUCT PREVIEW (real screens) ── */}
-      <section style={{ padding: "0 2rem 4rem" }}>
-        <Reveal>
-          <div style={{ maxWidth: 900, margin: "0 auto" }}>
-            <ProductPreview />
-          </div>
-        </Reveal>
-
-        <Reveal delay={100}>
-          <div className="badge-row" style={{ marginTop: "1.75rem" }}>
-            <span className="badge">Official eBay Browse API</span>
-            <span className="badge">No scraping</span>
-            <span className="badge">Any eBay seller</span>
-            <span className="badge">eBay Motors & general</span>
-          </div>
-          <p style={{ textAlign: "center", marginTop: "1.25rem" }}>
-            <a href="/sample-listjet-export.csv" download className="link-accent">
-              Download a sample CSV export →
-            </a>
-          </p>
-        </Reveal>
-      </section>
+      {/* ── TRUST STRIP — hairline row, not a badge cluster ── */}
+      <div className="mkt-trust-strip">
+        <div className="mkt-trust-strip-inner">
+          <span><IconCheck /> Official eBay Browse API</span>
+          <span><IconCheck /> No scraping</span>
+          <span><IconCheck /> Any eBay seller</span>
+          <span><IconCheck /> eBay Motors &amp; general</span>
+          <a href="/sample-listjet-export.csv" download className="link-accent" style={{ fontSize: "0.8rem" }}>
+            Download a sample CSV →
+          </a>
+        </div>
+      </div>
 
       {/* ── HOW IT WORKS ─────────────────────────────── */}
       <section id="how" className="section section-gray">
@@ -132,7 +151,7 @@ export default function Home() {
               <div className="pipeline-line" />
               <div className="pipeline-node">
                 <div className="pipeline-icon"><IconWand /></div>
-                <p className="pipeline-label">Auto-price & format</p>
+                <p className="pipeline-label">Auto-price &amp; format</p>
               </div>
               <div className="pipeline-line" />
               <div className="pipeline-node">
@@ -147,88 +166,64 @@ export default function Home() {
             </div>
           </Reveal>
 
-          <div className="grid-steps" style={{ textAlign: "left", marginTop: "1rem" }}>
-            <Reveal>
-              <div className="card card-bordered">
+          <Reveal delay={150}>
+            <div className="mkt-steps" style={{ textAlign: "left", marginTop: "1rem" }}>
+              <div className="mkt-step">
                 <div className="chip">01</div>
-                <h3 style={{ fontSize: "1.15rem", fontWeight: 600, marginBottom: "0.5rem" }}>
-                  Configure
-                </h3>
-                <p style={{ color: "var(--text-secondary)", fontSize: "0.92rem", lineHeight: 1.5 }}>
-                  Point ListJet at any eBay seller. Set your keywords, price
-                  filters, and policies once.
-                </p>
+                <h3 className="text-h3" style={{ marginBottom: "0.5rem" }}>Configure</h3>
+                <p className="text-body">Point ListJet at any eBay seller. Set your keywords, price filters, and policies once.</p>
               </div>
-            </Reveal>
-            <Reveal delay={100}>
-              <div className="card card-bordered">
+              <div className="mkt-step">
                 <div className="chip">02</div>
-                <h3 style={{ fontSize: "1.15rem", fontWeight: 600, marginBottom: "0.5rem" }}>
-                  Price
-                </h3>
-                <p style={{ color: "var(--text-secondary)", fontSize: "0.92rem", lineHeight: 1.5 }}>
-                  Your margin formula prices every item automatically — fees,
-                  ads, and profit target included.
-                </p>
+                <h3 className="text-h3" style={{ marginBottom: "0.5rem" }}>Price</h3>
+                <p className="text-body">Your margin formula prices every item automatically — fees, ads, and profit target included.</p>
               </div>
-            </Reveal>
-            <Reveal delay={200}>
-              <div className="card card-bordered">
+              <div className="mkt-step">
                 <div className="chip">03</div>
-                <h3 style={{ fontSize: "1.15rem", fontWeight: 600, marginBottom: "0.5rem" }}>
-                  Export
-                </h3>
-                <p style={{ color: "var(--text-secondary)", fontSize: "0.92rem", lineHeight: 1.5 }}>
-                  Download a CSV formatted for eBay&apos;s bulk upload tool —
-                  titles, prices, images, and categories already in place.
-                </p>
+                <h3 className="text-h3" style={{ marginBottom: "0.5rem" }}>Export</h3>
+                <p className="text-body">Download a CSV formatted for eBay&apos;s bulk upload tool — titles, prices, images, and categories already in place.</p>
               </div>
-            </Reveal>
-            <Reveal delay={300}>
-              <div className="card card-bordered">
+              <div className="mkt-step">
                 <div className="chip">04</div>
-                <h3 style={{ fontSize: "1.15rem", fontWeight: 600, marginBottom: "0.5rem" }}>
-                  Upload
-                </h3>
-                <p style={{ color: "var(--text-secondary)", fontSize: "0.92rem", lineHeight: 1.5 }}>
-                  Drop the file into eBay Seller Hub&apos;s upload tool.
-                  You review everything — nothing goes live without you.
-                </p>
+                <h3 className="text-h3" style={{ marginBottom: "0.5rem" }}>Upload</h3>
+                <p className="text-body">Drop the file into eBay Seller Hub&apos;s upload tool. You review everything — nothing goes live without you.</p>
               </div>
-            </Reveal>
-          </div>
+            </div>
+          </Reveal>
         </div>
       </section>
 
-      {/* ── FEATURE GRID ──────────────────────────────── */}
+      {/* ── PROOF — "why trust it": a stat + divided reason list,
+          deliberately not a grid of identical cards ── */}
       <section className="section">
-        <div className="container" style={{ textAlign: "center" }}>
-          <Reveal>
-            <div className="eyebrow" style={{ justifyContent: "center", display: "flex" }}>
-              Built for volume sellers
-            </div>
-            <h2 className="h2" style={{ marginBottom: "2.5rem" }}>
-              Built for the listing grind.
-            </h2>
-          </Reveal>
+        <div className="container">
+          <div className="mkt-proof">
+            <Reveal>
+              <div className="mkt-proof-lede">
+                <div className="eyebrow">Why trust it</div>
+                <h2 className="h2">Nothing touches your eBay account without you.</h2>
+                <div className="mkt-proof-stat">8,000+</div>
+                <p className="text-body">
+                  Live listings run by the seller who built ListJet — every
+                  safeguard below exists because it mattered in production,
+                  not because it sounded good in a pitch.
+                </p>
+              </div>
+            </Reveal>
 
-          <div className="grid-features" style={{ textAlign: "left" }}>
-            {[
-              { icon: <IconStore />, title: "Any supplier", desc: "Works with any public eBay storefront — no whitelist, no API key, no setup." },
-              { icon: <IconTag />, title: "Custom pricing formula", desc: "Set your own margin, ad rate, and marketplace fees. Every listing prices itself." },
-              { icon: <IconLayers />, title: "eBay Motors & general", desc: "Auto parts fitment or general merchandise — ListJet formats categories correctly." },
-              { icon: <IconShield />, title: "Duplicate protection", desc: "Already-listed items are automatically skipped so you never upload the same part twice." },
-              { icon: <IconFile />, title: "Upload-ready CSV export", desc: "Formatted for eBay's bulk upload tool from the first row — no manual cleanup." },
-              { icon: <IconBolt />, title: "Built for bulk runs", desc: "Generate hundreds of listings in one pass instead of one tab at a time." },
-            ].map((f, i) => (
-              <Reveal key={f.title} delay={i * 60}>
-                <TiltCard className="feature-card">
-                  <div className="feature-icon">{f.icon}</div>
-                  <h3>{f.title}</h3>
-                  <p>{f.desc}</p>
-                </TiltCard>
-              </Reveal>
-            ))}
+            <ul className="mkt-proof-list">
+              {proofPoints.map((p, i) => (
+                <Reveal key={p.title} delay={i * 70}>
+                  <li className="mkt-proof-row">
+                    <div className="mkt-proof-icon">{p.icon}</div>
+                    <div>
+                      <h3 className="text-h3">{p.title}</h3>
+                      <p className="text-body">{p.desc}</p>
+                    </div>
+                  </li>
+                </Reveal>
+              ))}
+            </ul>
           </div>
         </div>
       </section>
@@ -239,7 +234,7 @@ export default function Home() {
           <Reveal>
             <div style={{ textAlign: "center" }}>
               <div className="eyebrow" style={{ justifyContent: "center", display: "flex" }}>
-                Why bother
+                The math
               </div>
               <h2 className="h2" style={{ marginBottom: "2.5rem" }}>
                 Manual listing vs. ListJet.
@@ -289,65 +284,78 @@ export default function Home() {
         </div>
       </section>
 
-      {/* ── PRICING PREVIEW ──────────────────────────── */}
+      {/* ── FEATURE HIGHLIGHTS (kept small — the proof section above
+          already carries the "trust" argument) ── */}
       <section className="section">
         <div className="container" style={{ textAlign: "center" }}>
           <Reveal>
+            <div className="eyebrow" style={{ justifyContent: "center", display: "flex" }}>
+              Built for volume sellers
+            </div>
+            <h2 className="h2" style={{ marginBottom: "2.5rem" }}>
+              Built for the listing grind.
+            </h2>
+          </Reveal>
+
+          <div className="grid-features" style={{ textAlign: "left" }}>
+            {features.map((f, i) => (
+              <Reveal key={f.title} delay={i * 60}>
+                <TiltCard className="feature-card">
+                  <div className="feature-icon">{f.icon}</div>
+                  <h3>{f.title}</h3>
+                  <p>{f.desc}</p>
+                </TiltCard>
+              </Reveal>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ── PRICING PREVIEW — "what it costs": one scannable strip,
+          deliberately distinct from the /pricing page's card grid ── */}
+      <section className="section section-gray">
+        <div className="container" style={{ textAlign: "center" }}>
+          <Reveal>
+            <div className="eyebrow" style={{ justifyContent: "center", display: "flex" }}>
+              What it costs
+            </div>
             <h2 className="h2" style={{ marginBottom: "0.5rem" }}>
               Simple pricing.
             </h2>
-            <p className="sub" style={{ fontSize: "1.1rem", marginBottom: "3rem" }}>
+            <p className="sub" style={{ fontSize: "1.1rem", marginBottom: "2.5rem" }}>
               Start free — no card required. Upgrade when you need more volume.
             </p>
           </Reveal>
-          <div className="grid-3" style={{ maxWidth: 900, margin: "0 auto" }}>
-            <Reveal>
-              <div className="price-card">
-                <h3 style={{ fontSize: "1rem", fontWeight: 600, marginBottom: "0.75rem" }}>Free</h3>
-                <div className="price-num">$0<span style={{ fontSize: "1rem", color: "var(--text-secondary)", fontWeight: 400 }}>/mo</span></div>
-                <p className="price-desc">100 listings / month</p>
-                <ul className="price-feat">
-                  <li>Any eBay seller as source</li>
-                  <li>Custom pricing formula</li>
-                  <li>CSV export</li>
-                </ul>
-                <Link href="/signup" className="btn btn-secondary btn-lg" style={{ width: "100%", textAlign: "center" }}>
-                  Start free
-                </Link>
+
+          <Reveal delay={100}>
+            <div className="mkt-pricing-strip">
+              <div className="mkt-pricing-row">
+                <div className="mkt-pricing-row-plan">
+                  <strong>Free</strong>
+                  <span>100 listings / month, no card required</span>
+                </div>
+                <div className="mkt-pricing-row-price">$0<small>/mo</small></div>
+                <Link href="/signup" className="btn btn-secondary btn-sm">Start free</Link>
               </div>
-            </Reveal>
-            <Reveal delay={100}>
-              <div className="price-card">
-                <h3 style={{ fontSize: "1rem", fontWeight: 600, marginBottom: "0.75rem" }}>Starter</h3>
-                <div className="price-num">$19<span style={{ fontSize: "1rem", color: "var(--text-secondary)", fontWeight: 400 }}>/mo</span></div>
-                <p className="price-desc">5,000 listings / month</p>
-                <ul className="price-feat">
-                  <li>Everything in Free</li>
-                  <li>200 listings / day</li>
-                  <li>Duplicate protection</li>
-                </ul>
-                <Link href="/signup" className="btn btn-secondary btn-lg" style={{ width: "100%", textAlign: "center" }}>
-                  Get started
-                </Link>
+              <div className="mkt-pricing-row">
+                <div className="mkt-pricing-row-plan">
+                  <strong>Starter</strong>
+                  <span>5,000 listings / month · duplicate protection</span>
+                </div>
+                <div className="mkt-pricing-row-price">$19<small>/mo</small></div>
+                <Link href="/signup" className="btn btn-secondary btn-sm">Get started</Link>
               </div>
-            </Reveal>
-            <Reveal delay={200}>
-              <div className="price-card featured">
-                <div className="price-badge">Most popular</div>
-                <h3 style={{ fontSize: "1rem", fontWeight: 600, margin: "0.5rem 0 0.75rem" }}>Professional</h3>
-                <div className="price-num">$49<span style={{ fontSize: "1rem", color: "var(--text-secondary)", fontWeight: 400 }}>/mo</span></div>
-                <p className="price-desc">25,000 listings / month</p>
-                <ul className="price-feat">
-                  <li>Everything in Starter</li>
-                  <li>1,000 listings / day</li>
-                  <li>Faster generation during peak hours</li>
-                </ul>
-                <Link href="/signup" className="btn btn-primary btn-lg" style={{ width: "100%", textAlign: "center" }}>
-                  Get started
-                </Link>
+              <div className="mkt-pricing-row featured">
+                <div className="mkt-pricing-row-plan">
+                  <strong>Professional</strong>
+                  <span className="text-caption" style={{ color: "var(--navy)" }}>Most popular</span>
+                  <span>25,000 listings / month · priority generation</span>
+                </div>
+                <div className="mkt-pricing-row-price">$49<small>/mo</small></div>
+                <Link href="/signup" className="btn btn-primary btn-sm">Get started</Link>
               </div>
-            </Reveal>
-          </div>
+            </div>
+          </Reveal>
           <p style={{ marginTop: "1.5rem" }}>
             <Link href="/pricing" className="link-accent">
               See all plans, including Business and Enterprise →
@@ -357,7 +365,7 @@ export default function Home() {
       </section>
 
       {/* ── FAQ ───────────────────────────────────────── */}
-      <section className="section section-gray">
+      <section className="section">
         <div className="container-narrow">
           <Reveal>
             <h2 className="h2" style={{ textAlign: "center", marginBottom: "2rem" }}>

@@ -94,9 +94,11 @@ export default function SmartError({ info, onRetry }: { info: SmartErrorInfo; on
         <dd>{fix}</dd>
       </dl>
       {onRetry && (
-        <button type="button" className="btn btn-primary" onClick={onRetry}>
-          Retry
-        </button>
+        <div className="smart-error-actions">
+          <button type="button" className="btn btn-primary" onClick={onRetry}>
+            Retry
+          </button>
+        </div>
       )}
     </div>
   );

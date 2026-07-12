@@ -66,6 +66,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const [indicator, setIndicator] = useState<{ top: number; height: number } | null>(null);
   const [statusOpen, setStatusOpen] = useState(false);
   const [status, setStatus] = useState<StatusResponse | null>(null);
+  const sidebarRef = useRef<HTMLElement>(null);
+  const sidebarToggleRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     try {
@@ -146,6 +148,41 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     router.refresh();
   }
 
+  // Mobile drawer: trap focus inside while open, hand focus back to the
+  // toggle button on close. Only engages when the drawer is actually
+  // acting as a modal (sidebarOpen is only ever set true by the mobile
+  // hamburger button).
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    const container = sidebarRef.current;
+    if (!container) return;
+    const focusables = container.querySelectorAll<HTMLElement>(
+      'a, button, [tabindex]:not([tabindex="-1"])'
+    );
+    focusables[0]?.focus();
+    function onKey(e: KeyboardEvent) {
+      if (e.key !== "Tab" || !container) return;
+      const items = container.querySelectorAll<HTMLElement>(
+        'a, button, [tabindex]:not([tabindex="-1"])'
+      );
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      sidebarToggleRef.current?.focus();
+    };
+  }, [sidebarOpen]);
+
   const name = displayName || (email ? email.split("@")[0] : "");
   const initial = (displayName[0] ?? email[0] ?? "U").toUpperCase();
   const currentLabel = ALL_NAV.find((i) => i.href === pathname)?.label;
@@ -178,7 +215,13 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       <CommandPalette open={cmdkOpen} onClose={() => setCmdkOpen(false)} />
 
       {sidebarOpen && <div className="scrim" onClick={() => setSidebarOpen(false)} />}
-      <aside className={`sidebar ${sidebarOpen ? "open" : ""}`}>
+      <aside
+        className={`sidebar ${sidebarOpen ? "open" : ""}`}
+        ref={sidebarRef}
+        role={sidebarOpen ? "dialog" : undefined}
+        aria-modal={sidebarOpen ? true : undefined}
+        aria-label={sidebarOpen ? "Navigation" : undefined}
+      >
         <div className="sidebar-brand">
           <span className="jet-mark"><img src="/logo-mark.png" alt="" width={26} height={26} /></span>
           ListJet
@@ -246,18 +289,31 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         <div className="sidebar-spacer" />
 
         <div className="sidebar-foot">
-          <div className="kbd-hint" role="button" tabIndex={0} onClick={() => setCmdkOpen(true)} style={{ cursor: "pointer" }}>
+          <button type="button" className="kbd-hint" onClick={() => setCmdkOpen(true)}>
             <IconSearch />
             <span>Search</span>
             <span className="kbd" style={{ marginLeft: "auto" }}>⌘K</span>
-          </div>
-          <div className="sidebar-version">ListJet <b>v1.0.0</b></div>
+          </button>
+          <Link href="/settings" className="sidebar-account" onClick={() => setSidebarOpen(false)}>
+            <span className="sidebar-account-avatar">{initial}</span>
+            <span className="sidebar-account-info">
+              <span className="sidebar-account-name">{name || "Account"}</span>
+              <span className="sidebar-account-plan">
+                {plan in PLAN_INFO ? PLAN_INFO[plan as PlanId].name : "Free"} plan
+              </span>
+            </span>
+          </Link>
         </div>
       </aside>
 
       <div className="app-main">
         <header className="topbar">
-          <button className="icon-btn sidebar-toggle" onClick={() => setSidebarOpen(true)} aria-label="Open menu">
+          <button
+            className="icon-btn sidebar-toggle"
+            onClick={() => setSidebarOpen(true)}
+            aria-label="Open menu"
+            ref={sidebarToggleRef}
+          >
             <IconMenu />
           </button>
 

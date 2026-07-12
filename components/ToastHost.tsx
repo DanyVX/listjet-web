@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { getToastsEnabled } from "@/lib/notifications";
 
 export type ToastType = "success" | "error" | "info";
 
@@ -42,6 +43,7 @@ export default function ToastHost() {
   useEffect(() => {
     let counter = 0;
     function onToast(e: Event) {
+      if (!getToastsEnabled()) return;
       const { message, type } = (e as CustomEvent).detail as { message: string; type: ToastType };
       const id = ++counter;
       setToasts((t) => [...t, { id, message, type }]);
@@ -60,7 +62,7 @@ export default function ToastHost() {
   if (toasts.length === 0) return null;
 
   return (
-    <div className="toast-stack">
+    <div className="toast-stack" role="status" aria-live="polite" aria-atomic="false">
       {toasts.map((t) => (
         <div key={t.id} className={`toast ${t.type} ${t.leaving ? "leaving" : ""}`}>
           <ToastIcon type={t.type} />
