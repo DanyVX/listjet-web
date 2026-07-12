@@ -243,6 +243,25 @@ export function useGenerationStream() {
     }
 
     abortRef.current = null;
+
+    // The stream can end without a terminal "result"/"error" event (backend
+    // process killed mid-run, proxy closed the stream). The server side
+    // already refunds the quota in that case — reflect it here too instead
+    // of leaving the pipeline spinner running forever.
+    setState((s) =>
+      s.running
+        ? {
+            ...s,
+            running: false,
+            finishedAt: Date.now(),
+            error: {
+              statusCode: 0,
+              message:
+                "The generation ended unexpectedly. Your quota was not charged — please retry.",
+            },
+          }
+        : s
+    );
   }, []);
 
   return { state, start, cancel, reset };
