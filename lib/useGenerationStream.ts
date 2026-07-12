@@ -164,6 +164,14 @@ export function useGenerationStream() {
     setState((s) => ({ ...s, running: false }));
   }, []);
 
+  // Return to a clean slate (e.g. "Start a new run" after a completed
+  // generation). Aborts any in-flight stream first.
+  const reset = useCallback(() => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setState(initialState());
+  }, []);
+
   const start = useCallback(async (payload: Record<string, unknown>, token: string) => {
     setState({ ...initialState(), running: true, startedAt: Date.now() });
     const controller = new AbortController();
@@ -237,7 +245,7 @@ export function useGenerationStream() {
     abortRef.current = null;
   }, []);
 
-  return { state, start, cancel };
+  return { state, start, cancel, reset };
 }
 
 function applyEvent(evt: Record<string, unknown>, setState: (fn: (s: GenerationState) => GenerationState) => void) {

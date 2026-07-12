@@ -8,7 +8,6 @@ import AppShell from "@/components/AppShell";
 import UsageBar from "@/components/UsageBar";
 import { usePaddle } from "@/lib/usePaddle";
 import { showToast } from "@/components/ToastHost";
-import { IconCard } from "@/components/Icons";
 
 type Row = {
   plan: PlanId;
@@ -96,151 +95,149 @@ export default function BillingPage() {
   const onFree = plan === "none";
 
   return (
-    <AppShell>
-      <div className="page-head">
-        <h1 className="page-title">Billing & Usage</h1>
-        <p className="page-sub">Manage your plan, usage, and payment history.</p>
-      </div>
-
+    <AppShell title="Billing & usage">
       {loading ? (
-        <div className="widget"><div className="skel skel-line" style={{ width: "40%" }} /><div className="skel" style={{ height: 30, width: "25%", margin: "0.6rem 0" }} /></div>
+        <div className="lj-card lj-card-pad">
+          <div className="lj-skel" style={{ height: 14, width: "35%" }} />
+          <div className="lj-skel" style={{ height: 26, width: "22%", margin: "var(--lj-s3) 0" }} />
+          <div className="lj-skel" style={{ height: 12, width: "50%" }} />
+        </div>
       ) : (
         <>
-          <div className="grid-2-1" style={{ marginBottom: "1.25rem" }}>
-            <div className="widget">
-              <div className="widget-title">Current plan</div>
-              {(
-                <>
-                  <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", marginBottom: "0.9rem" }}>
-                    <span style={{ fontSize: "1.4rem", fontWeight: 800 }}>{PLAN_INFO[plan].name}</span>
-                    <span className={`badge-pill ${pendingCancel ? "warn" : "ok"}`}>
-                      {pendingCancel ? "Ending soon" : "✓ Active"}
-                    </span>
-                  </div>
-                  {onFree && (
-                    <p style={{ color: "var(--text-secondary)", fontSize: "0.9rem", marginBottom: "0.9rem" }}>
-                      You&apos;re on the Free plan — {PLAN_INFO.none.listings} listings/month,{" "}
-                      {PLAN_INFO.none.daily}/day. Upgrade below for more volume.
-                    </p>
-                  )}
-                  {pendingCancel && (
-                    <div className="alert info" style={{ marginBottom: "0.9rem" }}>
-                      Your plan is set to cancel at the end of this billing period. You&apos;ll keep access until then.
+          <div className="lj-billing-grid">
+            <div className="lj-card">
+              <div className="lj-card-head">
+                <h2 className="lj-h2">Current plan</h2>
+                <span className={`lj-badge ${pendingCancel ? "lj-badge-warn" : "lj-badge-ok"}`}>
+                  {pendingCancel ? "Ending soon" : "Active"}
+                </span>
+              </div>
+              <div className="lj-card-section">
+                <div style={{ display: "flex", alignItems: "baseline", gap: "var(--lj-s2)", marginBottom: "var(--lj-s3)" }}>
+                  <span className="lj-h1">{PLAN_INFO[plan].name}</span>
+                  <span className="lj-caption">
+                    {onFree ? "Free forever" : `$${PLAN_INFO[plan].price}/mo`}
+                  </span>
+                </div>
+                {onFree && (
+                  <p className="lj-caption" style={{ marginBottom: "var(--lj-s3)" }}>
+                    {PLAN_INFO.none.listings} listings/month, {PLAN_INFO.none.daily}/day.
+                    Upgrade below for more volume.
+                  </p>
+                )}
+                {pendingCancel && (
+                  <div className="lj-banner lj-banner-warn" style={{ marginBottom: "var(--lj-s3)" }}>
+                    <span className="lj-banner-dot" />
+                    <div className="lj-banner-body">
+                      Your plan is set to cancel at the end of this billing period.
+                      You&apos;ll keep access until then.
                     </div>
-                  )}
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.85rem", marginBottom: "0.5rem" }}>
-                    <span style={{ color: "var(--text-secondary)" }}>Monthly usage</span>
-                    <span style={{ fontWeight: 600 }}>{pct}%</span>
                   </div>
-                  <UsageBar pct={pct} />
-                  <div className="detail-rows">
-                    <div className="detail-line"><span className="dl-label">Listings</span><span className="dl-value">{used.toLocaleString()} / {limit.toLocaleString()}</span></div>
-                    <div className="detail-line"><span className="dl-label">Price</span><span className="dl-value">${PLAN_INFO[plan].price}/mo</span></div>
-                    <div className="detail-line"><span className="dl-label">{pendingCancel ? "Ends" : onFree ? "Usage resets" : "Renews"}</span><span className="dl-value">{new Date(row!.usage_reset_at).toLocaleDateString(undefined, { month: "long", day: "numeric" })}</span></div>
-                    <div className="detail-line"><span className="dl-label">Member since</span><span className="dl-value">{new Date(row!.created_at).toLocaleDateString(undefined, { month: "long", year: "numeric" })}</span></div>
-                    <div className="detail-line"><span className="dl-label">Status</span><span className="dl-value" style={{ color: pendingCancel ? "var(--warning)" : "var(--success)" }}>{pendingCancel ? "Canceling" : "Active"}</span></div>
-                  </div>
+                )}
+                <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "var(--lj-s2)" }}>
+                  <span className="lj-caption">Monthly usage</span>
+                  <span className="lj-caption lj-mono" style={{ color: "var(--lj-ink)", fontWeight: 600 }}>{pct}%</span>
+                </div>
+                <UsageBar pct={pct} />
+                <div className="lj-detail-list" style={{ marginTop: "var(--lj-s4)" }}>
+                  <div className="lj-detail-line"><span className="k">Listings</span><span className="v lj-mono">{used.toLocaleString()} / {limit.toLocaleString()}</span></div>
+                  <div className="lj-detail-line"><span className="k">Daily limit</span><span className="v lj-mono">{PLAN_INFO[plan].daily.toLocaleString()}</span></div>
+                  <div className="lj-detail-line"><span className="k">{pendingCancel ? "Ends" : onFree ? "Usage resets" : "Renews"}</span><span className="v">{new Date(row!.usage_reset_at).toLocaleDateString(undefined, { month: "long", day: "numeric" })}</span></div>
+                  <div className="lj-detail-line"><span className="k">Member since</span><span className="v">{new Date(row!.created_at).toLocaleDateString(undefined, { month: "long", year: "numeric" })}</span></div>
+                </div>
 
-                  {!pendingCancel && !onFree && (
-                    <div style={{ marginTop: "1.1rem" }}>
-                      {!confirmCancel ? (
-                        <button className="btn btn-danger btn-sm" onClick={() => setConfirmCancel(true)}>
-                          Cancel plan
-                        </button>
-                      ) : (
-                        <div className="reveal visible" style={{ background: "var(--bg-card-inset)", borderRadius: "var(--radius-input)", padding: "0.9rem" }}>
-                          <p style={{ fontSize: "0.85rem", color: "var(--text-secondary)", marginBottom: "0.75rem", lineHeight: 1.5 }}>
-                            You&apos;ll keep {PLAN_INFO[plan].name} access until the end of this billing period, then it won&apos;t renew. Continue?
-                          </p>
-                          <div style={{ display: "flex", gap: "0.6rem" }}>
-                            <button
-                              className="btn btn-danger btn-sm"
-                              onClick={cancelSubscription}
-                              disabled={canceling}
-                            >
-                              {canceling ? (<><span className="spinner" style={{ borderTopColor: "var(--error)", borderColor: "rgba(220,38,38,0.25)" }} />Canceling…</>) : "Yes, cancel"}
-                            </button>
-                            <button className="btn btn-secondary btn-sm" onClick={() => setConfirmCancel(false)} disabled={canceling}>
-                              Never mind
-                            </button>
-                          </div>
+                {!pendingCancel && !onFree && (
+                  <div style={{ marginTop: "var(--lj-s4)" }}>
+                    {!confirmCancel ? (
+                      <button className="lj-btn lj-btn-danger lj-btn-sm" onClick={() => setConfirmCancel(true)}>
+                        Cancel plan
+                      </button>
+                    ) : (
+                      <div style={{ background: "var(--lj-inset)", borderRadius: "var(--lj-r-md)", padding: "var(--lj-s3)" }}>
+                        <p className="lj-caption" style={{ marginBottom: "var(--lj-s3)" }}>
+                          You&apos;ll keep {PLAN_INFO[plan].name} access until the end of this
+                          billing period, then it won&apos;t renew. Continue?
+                        </p>
+                        <div style={{ display: "flex", gap: "var(--lj-s2)" }}>
+                          <button className="lj-btn lj-btn-danger lj-btn-sm" onClick={cancelSubscription} disabled={canceling}>
+                            {canceling ? (<><span className="lj-spinner" />Canceling…</>) : "Yes, cancel"}
+                          </button>
+                          <button className="lj-btn lj-btn-outline lj-btn-sm" onClick={() => setConfirmCancel(false)} disabled={canceling}>
+                            Never mind
+                          </button>
                         </div>
-                      )}
-                    </div>
-                  )}
-                </>
-              )}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
 
-            <div className="widget">
-              <div className="widget-title">Invoices</div>
-              {onFree ? (
-                <div className="mini-empty">
-                  <div className="mini-ico"><IconCard /></div>
-                  <p>No invoices yet — you&apos;re on the Free plan. Upgrade to start a billing history here.</p>
-                </div>
-              ) : (
-                <div className="mini-empty">
-                  <div className="mini-ico"><IconCard /></div>
-                  <p>Your next invoice will appear here after it&apos;s issued. Paddle also emails a receipt to {email || "your account email"} for every payment.</p>
-                </div>
-              )}
+            <div className="lj-card">
+              <div className="lj-card-head">
+                <h2 className="lj-h2">Invoices</h2>
+              </div>
+              <div className="lj-card-section">
+                <p className="lj-caption">
+                  {onFree
+                    ? "No invoices yet — you're on the Free plan. Upgrade to start a billing history here."
+                    : `Your next invoice will appear here after it's issued. Paddle also emails a receipt to ${email || "your account email"} for every payment.`}
+                </p>
+              </div>
             </div>
           </div>
 
-          <div className="widget-title" style={{ marginBottom: "0.75rem" }}>Available plans</div>
-          <div className="grid-3">
+          <h2 className="lj-h2" style={{ marginBottom: "var(--lj-s3)" }}>Plans</h2>
+          <div className="lj-card">
             {PLANS.map((p) => {
               const active = plan === p.id && !pendingCancel;
               const featured = p.id === "professional";
               return (
-                <div key={p.id} className={`price-card ${featured ? "featured" : ""}`}>
-                  {featured && !active && <div className="price-badge">Most popular</div>}
-                  {active && <div className="active-tag">✓ Active plan</div>}
-                  <h3 style={{ fontSize: "1rem", fontWeight: 700, margin: featured ? "0.5rem 0 0.75rem" : "0 0 0.75rem" }}>{PLAN_INFO[p.id].name}</h3>
-                  <div className="price-num">${PLAN_INFO[p.id].price}<span style={{ fontSize: "1rem", color: "var(--text-secondary)", fontWeight: 400 }}>/mo</span></div>
-                  <p className="price-desc">{p.tagline}</p>
-                  <ul className="price-feat">
-                    <li>{PLAN_INFO[p.id].listings.toLocaleString()} listings / month</li>
-                    <li>{PLAN_INFO[p.id].daily.toLocaleString()} listings / day</li>
-                    <li>Any supplier</li>
-                    <li>CSV export</li>
-                  </ul>
+                <div key={p.id} className={`lj-plan-row ${active ? "current" : ""}`}>
+                  <div>
+                    <div className="lj-plan-name">
+                      {PLAN_INFO[p.id].name}
+                      {featured && !active && <span className="lj-badge lj-badge-gold plain">Most popular</span>}
+                      {active && <span className="lj-badge lj-badge-ok">Current</span>}
+                    </div>
+                    <div className="lj-plan-desc">{p.tagline}</div>
+                  </div>
+                  <div className="lj-plan-quota">
+                    {PLAN_INFO[p.id].listings.toLocaleString()}/mo · {PLAN_INFO[p.id].daily.toLocaleString()}/day
+                  </div>
+                  <div className="lj-plan-price">${PLAN_INFO[p.id].price}<small>/mo</small></div>
                   {active ? (
-                    <button className="btn btn-secondary btn-lg" style={{ width: "100%" }} disabled>Current plan</button>
+                    <button className="lj-btn lj-btn-outline lj-btn-sm" disabled>Current plan</button>
                   ) : (
                     <button
-                      className={`btn ${featured ? "btn-primary" : "btn-secondary"} btn-lg`}
-                      style={{ width: "100%" }}
+                      className={`lj-btn lj-btn-sm ${featured ? "lj-btn-primary" : "lj-btn-outline"}`}
                       disabled={!paddleReady}
                       onClick={() => openCheckout(p.id, userId, email)}
                     >
-                      {paddleReady ? `Choose ${PLAN_INFO[p.id].name}` : "Payments coming soon"}
+                      {paddleReady ? `Choose ${PLAN_INFO[p.id].name}` : "Coming soon"}
                     </button>
                   )}
                 </div>
               );
             })}
-          </div>
-          <div
-            className="widget"
-            style={{ marginTop: "1rem", display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "0.75rem" }}
-          >
-            <div>
-              <div style={{ fontWeight: 700, marginBottom: "0.15rem" }}>{ENTERPRISE.name} — from {ENTERPRISE.priceLabel}/mo</div>
-              <p style={{ color: "var(--text-secondary)", fontSize: "0.85rem" }}>
-                Custom monthly and daily limits for large operations.
-              </p>
+            <div className="lj-plan-row">
+              <div>
+                <div className="lj-plan-name">{ENTERPRISE.name}</div>
+                <div className="lj-plan-desc">Custom monthly and daily limits for large operations.</div>
+              </div>
+              <div className="lj-plan-quota">Custom limits</div>
+              <div className="lj-plan-price">{ENTERPRISE.priceLabel}<small>/mo</small></div>
+              <a href={ENTERPRISE.contact} className="lj-btn lj-btn-outline lj-btn-sm">Contact us</a>
             </div>
-            <a href={ENTERPRISE.contact} className="btn btn-secondary">Contact us</a>
           </div>
-          <p style={{ color: "var(--text-secondary)", fontSize: "0.82rem", marginTop: "1.25rem", textAlign: "center" }}>
+
+          <p className="lj-caption" style={{ marginTop: "var(--lj-s4)", textAlign: "center" }}>
             {paddleError ? (
               paddleError + " Plan buttons will activate once payments are connected."
             ) : (
               <>
                 Payments are processed securely by Paddle. Cancel any time — see our{" "}
-                <Link href="/refund-policy">refund policy</Link>.
+                <Link href="/refund-policy" className="lj-link-quiet">refund policy</Link>.
               </>
             )}
           </p>

@@ -11,32 +11,6 @@ export function showToast(message: string, type: ToastType = "success") {
 
 type ToastItem = { id: number; message: string; type: ToastType; leaving?: boolean };
 
-function ToastIcon({ type }: { type: ToastType }) {
-  if (type === "error") {
-    return (
-      <svg className="check-draw error" viewBox="0 0 24 24" fill="none">
-        <circle cx="12" cy="12" r="10" />
-        <path d="M9 9l6 6M15 9l-6 6" />
-      </svg>
-    );
-  }
-  if (type === "info") {
-    return (
-      <svg className="check-draw info" viewBox="0 0 24 24" fill="none">
-        <circle cx="12" cy="12" r="10" />
-        <path d="M12 11v5.5" />
-        <circle cx="12" cy="7.75" r="0.5" fill="currentColor" stroke="none" />
-      </svg>
-    );
-  }
-  return (
-    <svg className="check-draw" viewBox="0 0 24 24" fill="none">
-      <circle cx="12" cy="12" r="10" />
-      <path d="M7.5 12.5l3 3 6-6.5" />
-    </svg>
-  );
-}
-
 export default function ToastHost() {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
@@ -53,7 +27,7 @@ export default function ToastHost() {
       }, duration);
       setTimeout(() => {
         setToasts((t) => t.filter((x) => x.id !== id));
-      }, duration + 220);
+      }, duration + 180);
     }
     window.addEventListener("lj-toast", onToast);
     return () => window.removeEventListener("lj-toast", onToast);
@@ -62,10 +36,10 @@ export default function ToastHost() {
   if (toasts.length === 0) return null;
 
   return (
-    <div className="toast-stack" role="status" aria-live="polite" aria-atomic="false">
+    <div className="lj-toast-stack" role="status" aria-live="polite" aria-atomic="false">
       {toasts.map((t) => (
-        <div key={t.id} className={`toast ${t.type} ${t.leaving ? "leaving" : ""}`}>
-          <ToastIcon type={t.type} />
+        <div key={t.id} className={`lj-toast ${t.type} ${t.leaving ? "leaving" : ""}`}>
+          <span className="lj-toast-dot" />
           {t.message}
         </div>
       ))}

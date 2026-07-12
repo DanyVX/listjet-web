@@ -41,7 +41,7 @@ function explain(info: SmartErrorInfo): { reason: string; safe: string; fix: str
     return {
       reason: "Something about your search or item numbers couldn't be processed as entered.",
       safe: "No listings were generated and no quota was used.",
-      fix: "Check the details on the left — seller username, keyword, location format, or item numbers — and retry.",
+      fix: "Check the setup — seller username, keyword, location format, or item numbers — and retry.",
     };
   }
   if (statusCode === 429) {
@@ -74,28 +74,31 @@ function explain(info: SmartErrorInfo): { reason: string; safe: string; fix: str
 
 export default function SmartError({ info, onRetry }: { info: SmartErrorInfo; onRetry?: () => void }) {
   const { reason, safe, fix } = explain(info);
+  const rows: { k: string; v: string }[] = [
+    { k: "What happened", v: info.message },
+    { k: "Likely reason", v: reason },
+    { k: "Is your data safe?", v: safe },
+    { k: "How to fix it", v: fix },
+  ];
   return (
-    <div className="smart-error card card-bordered">
-      <div className="smart-error-head">
-        <svg className="check-draw error" viewBox="0 0 24 24" fill="none" aria-hidden>
-          <circle cx="12" cy="12" r="10" />
-          <path d="M9 9l6 6M15 9l-6 6" />
-        </svg>
-        <h3>Generation didn&apos;t complete</h3>
+    <div className="lj-card" style={{ marginBottom: "var(--lj-s4)" }}>
+      <div className="lj-card-head">
+        <span className="lj-status-dot down" aria-hidden />
+        <h2 className="lj-h2">Generation didn&apos;t complete</h2>
       </div>
-      <dl className="smart-error-body">
-        <dt>What happened</dt>
-        <dd>{info.message}</dd>
-        <dt>Likely reason</dt>
-        <dd>{reason}</dd>
-        <dt>Is your data safe?</dt>
-        <dd>{safe}</dd>
-        <dt>How to fix it</dt>
-        <dd>{fix}</dd>
-      </dl>
+      <div className="lj-card-section">
+        <dl style={{ display: "grid", gridTemplateColumns: "max-content 1fr", gap: "var(--lj-s2) var(--lj-s4)", margin: 0 }}>
+          {rows.map((r) => (
+            <div key={r.k} style={{ display: "contents" }}>
+              <dt className="lj-label" style={{ paddingTop: 2 }}>{r.k}</dt>
+              <dd className="lj-body" style={{ margin: 0, lineHeight: 1.55 }}>{r.v}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
       {onRetry && (
-        <div className="smart-error-actions">
-          <button type="button" className="btn btn-primary" onClick={onRetry}>
+        <div className="lj-card-foot">
+          <button type="button" className="lj-btn lj-btn-primary" onClick={onRetry}>
             Retry
           </button>
         </div>

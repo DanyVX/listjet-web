@@ -1,9 +1,10 @@
 "use client";
 
-import { Fragment, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import AppShell from "@/components/AppShell";
+import Tooltip from "@/components/Tooltip";
 import { showToast } from "@/components/ToastHost";
 import { pushNotification } from "@/lib/notifications";
 import { useAutosave } from "@/lib/useAutosave";
@@ -14,11 +15,10 @@ import SmartError from "@/components/pipeline/SmartError";
 import SuccessScreen from "@/components/pipeline/SuccessScreen";
 import ListingsTable from "@/components/pipeline/ListingsTable";
 import PricingControls, { DEFAULT_BULK, applyBulkPreview, type BulkPricingSettings } from "@/components/pipeline/PricingControls";
-import EmptyState from "@/components/EmptyState";
-import Tooltip from "@/components/Tooltip";
+import { IconCheck, IconChevronDown, IconLock, IconUnlock, IconX } from "@/components/Icons";
 
-// One entry in the single-item session queue. "checking" while the preview
-// lookup is in flight; "ok" items are what gets generated on Stop.
+// One entry in the single-item queue. "checking" while the preview
+// lookup is in flight; "ok" items are what gets generated.
 type QueueItem = {
   id: string;
   status: "checking" | "ok" | "error";
@@ -71,10 +71,9 @@ export default function Tool() {
   const [postal, setPostal] = useState("");
   const [siteId, setSiteId] = useState("US");
   const [pricing, setPricing] = useState(DEFAULT_PRICING);
-  const [showPricing, setShowPricing] = useState(false);
+  const [showFormula, setShowFormula] = useState(false);
 
-  // single-item session state
-  const [sessionActive, setSessionActive] = useState(false);
+  // single-item queue state
   const [queue, setQueue] = useState<QueueItem[]>([]);
   const [itemInput, setItemInput] = useState("");
   const [manualPrices, setManualPrices] = useState<Record<string, string>>({});
@@ -86,7 +85,7 @@ export default function Tool() {
 
   const [error, setError] = useState("");
   const [focusedRow, setFocusedRow] = useState<number | null>(null);
-  const { state, start, cancel } = useGenerationStream();
+  const { state, start, cancel, reset } = useGenerationStream();
 
   // ── Autosave: form drafts survive a crashed tab / accidental refresh ──
   const snapshot: FormSnapshot = {
@@ -111,7 +110,7 @@ export default function Tool() {
     setPricing(restored.pricing);
     dismissRestored();
     setRestoreBannerDismissed(true);
-    showToast("Restored your previous session.", "info");
+    showToast("Restored your previous draft.", "info");
   }
 
   useEffect(() => {
@@ -149,19 +148,6 @@ export default function Tool() {
       return null;
     }
     return token;
-  }
-
-  function startSession() {
-    setError("");
-    setQueue([]);
-    setItemInput("");
-    setSessionActive(true);
-  }
-
-  function cancelSession() {
-    setSessionActive(false);
-    setQueue([]);
-    setItemInput("");
   }
 
   // Look up one item and update its queue entry with what we found.
@@ -226,6 +212,13 @@ export default function Tool() {
 
   function removeItem(id: string) {
     setQueue((q) => q.filter((entry) => entry.id !== id));
+  }
+
+  function clearQueue() {
+    setQueue([]);
+    setItemInput("");
+    setManualPrices({});
+    setLockedItems(new Set());
   }
 
   function toggleLock(id: string) {
@@ -301,7 +294,7 @@ export default function Tool() {
   }
 
   // React to terminal states from the stream (success/empty/error) to fire
-  // toasts + notification history, and clear the session on success.
+  // toasts + notification history, and clear the queue on success.
   useEffect(() => {
     if (state.result?.status === "success") {
       const v = state.result.validation;
@@ -320,10 +313,7 @@ export default function Tool() {
       }
       recordRun(state.result);
       if (mode === "items") {
-        setSessionActive(false);
-        setQueue([]);
-        setManualPrices({});
-        setLockedItems(new Set());
+        clearQueue();
       }
       clearAutosave();
     } else if (state.result?.status === "empty") {
@@ -372,7 +362,6 @@ export default function Tool() {
     URL.revokeObjectURL(url);
   }
 
-  const itemSession = mode === "items" && sessionActive;
   const showRestoreBanner = !!restored && !restoreBannerDismissed && !state.running && !state.result;
 
   const priceSummary = mode === "items" && readyItems.length > 0
@@ -384,418 +373,84 @@ export default function Tool() {
       }, 0)
     : null;
 
-  const sourceReady = mode === "search" ? seller.trim().length > 0 : readyItems.length > 0;
+  const sourceReady = mode === "search"
+    ? seller.trim().length > 0 && keyword.trim().length > 0
+    : readyItems.length > 0 && checkingCount === 0;
   const detailsReady = location.trim().length > 0 && postal.trim().length > 0;
-  const hasResult = !!state.result;
-  const hasIssues = (state.result?.status === "success" && state.result.validation)
-    ? state.result.validation.critical_count + state.result.validation.warning_count > 0
-    : false;
+  const canGenerate = !state.running && sourceReady && detailsReady;
+  const generateDisabled =
+    state.running ||
+    (mode === "items" && (readyItems.length === 0 || checkingCount > 0));
 
-  // Five persistent stages, always visible — not just during a run — so the
-  // user always knows where they are: source → pricing → generate →
-  // validate → export. Validation runs automatically as part of a
-  // generation, so it completes alongside "Generate"; "Export" is the
-  // final state once a result is ready to download.
-  const stepNow: 1 | 2 | 3 | 4 | 5 = hasResult
-    ? 5
-    : state.running || (state.startedAt && !state.result && !state.error)
-    ? 3
-    : sourceReady && detailsReady
-    ? 2
-    : 1;
+  // The run phase owns the page once a generation starts; the composer
+  // returns when the user explicitly starts a new run.
+  const inRunPhase = state.running || !!state.result || !!state.error || !!state.startedAt;
 
-  const WORKFLOW_STEPS = [
-    { n: 1, label: "Source" },
-    { n: 2, label: "Pricing" },
-    { n: 3, label: "Generate" },
-    { n: 4, label: "Validate" },
-    { n: 5, label: "Export" },
-  ] as const;
+  // ⌘↵ / Ctrl+↵ generates from anywhere in the composer.
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !inRunPhase && !generateDisabled) {
+        e.preventDefault();
+        generate();
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inRunPhase, generateDisabled, mode, seller, keyword, minPrice, maxPrice, condition, quantity, maxItems, location, postal, siteId, pricing, pricingMode, bulk, queue, manualPrices, lockedItems]);
+
+  const runContextTitle = mode === "search"
+    ? (keyword.trim() ? `“${keyword.trim()}”` : "Seller search")
+    : "Hand-picked items";
+  const runContextSub = mode === "search"
+    ? (seller.trim() ? `from ${seller.trim()}` : "")
+    : `${state.result?.rows ?? readyItems.length} item${(state.result?.rows ?? readyItems.length) === 1 ? "" : "s"}`;
+
+  const footHint = error
+    ? error
+    : mode === "search"
+    ? !sourceReady
+      ? "Add a supplier username and a keyword to get started."
+      : !detailsReady
+      ? "Add your item location so the batch passes eBay's requirements."
+      : `Search ${seller.trim()} for “${keyword.trim()}” · up to ${parseInt(maxItems) || 25} items`
+    : checkingCount > 0
+    ? `Checking ${checkingCount} item${checkingCount === 1 ? "" : "s"}…`
+    : readyItems.length === 0
+    ? "Paste eBay item numbers or listing URLs — each one is verified as you add it."
+    : !detailsReady
+    ? "Add your item location so the batch passes eBay's requirements."
+    : `${readyItems.length} item${readyItems.length === 1 ? "" : "s"} ready${priceSummary !== null ? ` · est. total $${priceSummary.toFixed(2)}` : ""}`;
 
   return (
-    <AppShell>
-      {/* ── Persistent workflow rail — visible from page load through
-          export, not only while a run is active ── */}
-      <div className="card card-bordered workflow-rail">
-        <nav className="step-rail" aria-label="Workflow progress">
-          {WORKFLOW_STEPS.map((s, i, arr) => (
-            <Fragment key={s.n}>
-              <div className={`sr-chip ${stepNow > s.n ? "done" : stepNow === s.n ? "now" : ""}`}>
-                <span className="sr-dot">{stepNow > s.n ? "✓" : s.n}</span>
-                <span className="sr-label">{s.label}</span>
-              </div>
-              {i < arr.length - 1 && <span className="sr-line" />}
-            </Fragment>
-          ))}
-        </nav>
-        <span className="workflow-rail-meta">
-          {hasResult
-            ? hasIssues
-              ? "Review validation before uploading"
-              : "Ready to upload to eBay"
-            : state.running
-            ? "Generation in progress…"
-            : mode === "search"
-            ? "Seller search mode"
-            : "Single-item mode"}
-        </span>
-      </div>
-
-      <div className="tool-layout">
-        {/* ── Sidebar: configuration ── */}
-        <aside className="tool-sidebar card card-bordered" style={{ padding: "1.5rem" }}>
-          <p className="side-h">Source</p>
-          <div className="field-row" role="tablist" aria-label="Item source">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === "search"}
-              className={`btn btn-sm ${mode === "search" ? "btn-primary" : "btn-secondary"}`}
-              style={{ flex: 1 }}
-              onClick={() => setMode("search")}
-              disabled={state.running}
-            >
-              Search a seller
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === "items"}
-              className={`btn btn-sm ${mode === "items" ? "btn-primary" : "btn-secondary"}`}
-              style={{ flex: 1 }}
-              onClick={() => setMode("items")}
-              disabled={state.running}
-            >
-              Single items
-            </button>
-          </div>
-          <div className="field">
-            <label>
-              Marketplace site{" "}
-              <Tooltip label="Marketplace site">
-                Which eBay category set to build listings for. eBay Motors uses
-                auto-parts-specific fields like ConditionID and fitment; general
-                eBay covers everything else.
-              </Tooltip>
-            </label>
-            <select value={siteId} onChange={(e) => setSiteId(e.target.value)} disabled={state.running}>
-              <option value="US">eBay US (general)</option>
-              <option value="eBayMotors">eBay Motors (auto parts)</option>
-            </select>
-          </div>
-
-          {mode === "search" ? (
-            <>
-              <p className="side-h">Supplier &amp; search</p>
-              <div className="field">
-                <label>eBay seller username</label>
-                <input
-                  value={seller}
-                  onChange={(e) => setSeller(e.target.value)}
-                  placeholder="e.g. some-wholesale-seller"
-                  disabled={state.running}
-                />
-              </div>
-              <div className="field">
-                <label>Keyword</label>
-                <input
-                  value={keyword}
-                  onChange={(e) => setKeyword(e.target.value)}
-                  placeholder="e.g. wireless charger"
-                  disabled={state.running}
-                />
-              </div>
-              <div className="field-row">
-                <div className="field">
-                  <label>Min $</label>
-                  <input value={minPrice} onChange={(e) => setMinPrice(e.target.value)} placeholder="Any" inputMode="decimal" disabled={state.running} />
-                </div>
-                <div className="field">
-                  <label>Max $</label>
-                  <input value={maxPrice} onChange={(e) => setMaxPrice(e.target.value)} placeholder="Any" inputMode="decimal" disabled={state.running} />
-                </div>
-              </div>
-              <div className="field-row">
-                <div className="field">
-                  <label>Condition</label>
-                  <select value={condition} onChange={(e) => setCondition(e.target.value)} disabled={state.running}>
-                    <option value="ANY">Any</option>
-                    <option value="NEW">New</option>
-                    <option value="USED">Used</option>
-                  </select>
-                </div>
-                <div className="field">
-                  <label>Max items</label>
-                  <input value={maxItems} onChange={(e) => setMaxItems(e.target.value)} inputMode="numeric" disabled={state.running} />
-                </div>
-              </div>
-            </>
-          ) : (
-            <>
-              <p className="side-h">Single items</p>
-              <p style={{ fontSize: "0.82rem", color: "var(--text-secondary)", lineHeight: 1.55, marginBottom: "0.9rem" }}>
-                Add eBay item numbers one at a time — from any seller, no
-                search. Each one is checked as you add it. When you&apos;re done,
-                stop the session to generate one CSV with everything.
-              </p>
-              {sessionActive && (
-                <div className="alert info" style={{ padding: "0.6rem 0.8rem", fontSize: "0.82rem", marginBottom: "0.9rem" }}>
-                  Session active — {readyItems.length} item{readyItems.length === 1 ? "" : "s"} ready
-                  {checkingCount > 0 ? `, ${checkingCount} checking…` : ""}
-                </div>
-              )}
-            </>
-          )}
-
-          <p className="side-h">Listing details</p>
-          <div className="why-caption">
-            <b>Why we ask:</b> eBay requires an item location on every listing. We&apos;ll use this exact city, state, and ZIP on all {mode === "search" ? "listings in this batch" : "listings you generate"}.
-          </div>
-          <div className="field-row">
-            <div className="field">
-              <label>Location (City,ST)</label>
-              <input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Miami,FL" disabled={state.running} />
-            </div>
-            <div className="field">
-              <label>ZIP</label>
-              <input value={postal} onChange={(e) => setPostal(e.target.value)} placeholder="33101" inputMode="numeric" disabled={state.running} />
-            </div>
-          </div>
-          <div className="field">
-            <label>Quantity per listing</label>
-            <input value={quantity} onChange={(e) => setQuantity(e.target.value)} inputMode="numeric" disabled={state.running} />
-          </div>
-
-          <button
-            type="button"
-            className="side-h"
-            aria-expanded={showPricing}
-            onClick={() => setShowPricing(!showPricing)}
-            style={{ cursor: "pointer", background: "none", border: "none", padding: 0, width: "100%", textAlign: "left", font: "inherit", color: "inherit" }}
-          >
-            Pricing formula {showPricing ? "▾" : "▸"}
+    <AppShell
+      title="Generate"
+      actions={
+        inRunPhase && !state.running ? (
+          <button className="lj-btn lj-btn-outline lj-btn-sm" onClick={() => { setError(""); reset(); }}>
+            New run
           </button>
-          {showPricing && (
-            <>
-              <div className="why-caption">
-                <b>Why we ask:</b> your target profit and eBay&apos;s fees both affect the final list price — the preview below updates live so nothing is a surprise later.
-              </div>
-              <div className="field-row">
-                <div className="field">
-                  <label>Source buffer ×</label>
-                  <input value={pricing.source_buffer} onChange={(e) => setP("source_buffer", e.target.value)} inputMode="decimal" disabled={state.running} />
-                </div>
-                <div className="field">
-                  <label>Offset $</label>
-                  <input value={pricing.price_offset} onChange={(e) => setP("price_offset", e.target.value)} inputMode="decimal" disabled={state.running} />
-                </div>
-              </div>
-              <div className="field-row">
-                <div className="field">
-                  <label>Marketplace fee</label>
-                  <input value={pricing.marketplace_fee} onChange={(e) => setP("marketplace_fee", e.target.value)} inputMode="decimal" disabled={state.running} />
-                </div>
-                <div className="field">
-                  <label>Ad rate</label>
-                  <input value={pricing.ad_rate} onChange={(e) => setP("ad_rate", e.target.value)} inputMode="decimal" disabled={state.running} />
-                </div>
-              </div>
-              <div className="field-row">
-                <div className="field">
-                  <label>Other deduction</label>
-                  <input value={pricing.other_deduction} onChange={(e) => setP("other_deduction", e.target.value)} inputMode="decimal" disabled={state.running} />
-                </div>
-                <div className="field">
-                  <label>Target profit</label>
-                  <input value={pricing.target_profit} onChange={(e) => setP("target_profit", e.target.value)} inputMode="decimal" disabled={state.running} />
-                </div>
-              </div>
-              <p style={{ fontSize: "0.78rem", color: "var(--text-secondary)", marginBottom: "0.5rem" }}>
-                Preview: $10 source → <strong className="mono" style={{ color: "var(--accent)" }}>${previewPrice(10)}</strong> list
-              </p>
-            </>
-          )}
-
-          <PricingControls
-            pricingMode={pricingMode}
-            onPricingModeChange={setPricingMode}
-            manualAllowed={mode === "items"}
-            bulk={bulk}
-            onBulkChange={setBulk}
-          />
-
-          {priceSummary !== null && (
-            <div className="pricing-summary-row">
-              <span>{readyItems.length} item{readyItems.length === 1 ? "" : "s"}, est. total</span>
-              <strong className="mono">${priceSummary.toFixed(2)}</strong>
+        ) : undefined
+      }
+    >
+      {inRunPhase ? (
+        <div className="lj-composer">
+          {/* ── Run context: what this run is, always visible ── */}
+          <div className="lj-run-context">
+            {state.running && <span className="lj-pulse-dot sm" aria-hidden />}
+            <div style={{ minWidth: 0 }}>
+              <span className="lj-run-context-title">{runContextTitle}</span>{" "}
+              <span className="lj-run-context-sub">{runContextSub}</span>
             </div>
-          )}
-
-          {mode === "search" ? (
-            <button
-              className="btn btn-primary btn-lg"
-              style={{ width: "100%", marginTop: "1rem" }}
-              onClick={generate}
-              disabled={state.running}
-            >
-              {state.running ? (<><span className="spinner" />Generating…</>) : "Generate listings"}
-            </button>
-          ) : !sessionActive ? (
-            <button
-              className="btn btn-primary btn-lg"
-              style={{ width: "100%", marginTop: "1rem" }}
-              onClick={startSession}
-              disabled={state.running}
-            >
-              Start adding items
-            </button>
-          ) : (
-            <>
-              <button
-                className="btn btn-primary btn-lg"
-                style={{ width: "100%", marginTop: "1rem" }}
-                onClick={generate}
-                disabled={state.running || readyItems.length === 0 || checkingCount > 0}
-              >
-                {state.running
-                  ? (<><span className="spinner" />Generating…</>)
-                  : checkingCount > 0
-                  ? `Checking ${checkingCount} item${checkingCount === 1 ? "" : "s"}…`
-                  : `Stop & generate CSV (${readyItems.length})`}
+            <span className="lj-toolbar-spacer" />
+            {state.running ? (
+              <button className="lj-btn lj-btn-ghost lj-btn-sm" onClick={cancel}>Cancel run</button>
+            ) : (
+              <button className="lj-btn lj-btn-ghost lj-btn-sm" onClick={() => { setError(""); reset(); }}>
+                Edit &amp; run again
               </button>
-              <button
-                className="btn btn-secondary btn-sm"
-                style={{ width: "100%", marginTop: "0.5rem" }}
-                onClick={cancelSession}
-                disabled={state.running}
-              >
-                Cancel session
-              </button>
-            </>
-          )}
-          {state.running && (
-            <button
-              className="btn btn-secondary btn-sm"
-              style={{ width: "100%", marginTop: "0.5rem" }}
-              onClick={cancel}
-            >
-              Cancel generation
-            </button>
-          )}
-        </aside>
-
-        {/* ── Main: session / results ── */}
-        <section>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1.5rem", flexWrap: "wrap", gap: "0.75rem" }}>
-            <h1 className="text-h1">Listing generator</h1>
-            <span className={`status-pill ${error || state.error ? "err" : "ok"}`}>
-              ● {state.running ? "Working…" : error || state.error ? "Error" : itemSession ? "Adding items" : "Ready"}
-            </span>
+            )}
           </div>
-
-          {showRestoreBanner && (
-            <div className="alert info" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
-              <span>
-                We found a saved draft from {restoredAt ? new Date(restoredAt).toLocaleString() : "earlier"} — restore it?
-              </span>
-              <span style={{ display: "flex", gap: "0.5rem" }}>
-                <button className="btn btn-sm btn-primary" onClick={applyRestored}>Restore</button>
-                <button className="btn btn-sm btn-secondary" onClick={() => { dismissRestored(); setRestoreBannerDismissed(true); }}>Dismiss</button>
-              </span>
-            </div>
-          )}
-
-          {error && <div className="alert err">{error}</div>}
-
-          {!state.result && !state.error && !error && !state.running && !itemSession && (
-            <EmptyState
-              title="Build your first batch of listings"
-              description="Search a supplier's eBay inventory by keyword, or add specific item numbers one at a time. ListJet prices, dedupes, and writes eBay-upload-ready CSVs — with a live validation report before you export."
-              actionLabel={mode === "search" ? "Fill in the supplier & keyword on the left" : "Start adding items on the left"}
-            />
-          )}
-
-          {itemSession && !state.running && !state.result && (
-            <div className="queue-panel card card-bordered">
-              <div className="queue-add-row">
-                <input
-                  value={itemInput}
-                  onChange={(e) => setItemInput(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addItems(); } }}
-                  placeholder="Item number or listing URL — press Enter to add"
-                  style={{ flex: 1 }}
-                  autoFocus
-                />
-                <button className="btn btn-primary" onClick={addItems}>Add</button>
-              </div>
-
-              {queue.length > 0 && (
-                <div className="queue-list">
-                  {queue.map((q) => (
-                    <div key={q.id} className={`queue-row ${q.status === "error" || q.alreadyListed ? "is-muted" : ""}`}>
-                      <span className={`queue-status-cell ${q.status === "ok" ? (q.alreadyListed ? "warn" : "ok") : q.status === "error" ? "err" : ""}`}>
-                        {q.status === "checking" ? <span className="pipeline-active-ico" /> : q.status === "ok" ? (q.alreadyListed ? "⚠" : "✓") : "✕"}
-                      </span>
-                      <span className="queue-id mono">{q.id}</span>
-                      <span className="queue-title">
-                        {q.status === "checking" && "Checking…"}
-                        {q.status === "ok" && (
-                          <>
-                            {q.title}
-                            {q.alreadyListed && <em style={{ color: "var(--warning)" }}> — already listed before, will be skipped</em>}
-                          </>
-                        )}
-                        {q.status === "error" && <em style={{ color: "var(--error)" }}>{q.error}</em>}
-                      </span>
-                      {q.status === "ok" && !q.alreadyListed && pricingMode === "manual" ? (
-                        <input
-                          className="queue-price-input mono"
-                          value={manualPrices[q.id] ?? previewPrice(parseFloat(q.price || "0"))}
-                          onChange={(e) => setManualPrices((m) => ({ ...m, [q.id]: e.target.value }))}
-                          inputMode="decimal"
-                        />
-                      ) : (
-                        q.status === "ok" && q.price && (
-                          <span className="queue-price mono">${previewPrice(parseFloat(q.price))}</span>
-                        )
-                      )}
-                      {q.status === "ok" && !q.alreadyListed && (
-                        <button
-                          type="button"
-                          className="icon-btn"
-                          aria-label={lockedItems.has(q.id) ? `Unlock price for ${q.id}` : `Lock price for ${q.id}`}
-                          title="Exclude from bulk price adjustments"
-                          onClick={() => toggleLock(q.id)}
-                          style={{ flex: "0 0 auto", fontSize: "0.8rem", opacity: lockedItems.has(q.id) ? 1 : 0.4 }}
-                        >
-                          {lockedItems.has(q.id) ? "🔒" : "🔓"}
-                        </button>
-                      )}
-                      <button
-                        className="icon-btn"
-                        aria-label={`Remove ${q.id}`}
-                        onClick={() => removeItem(q.id)}
-                        style={{ flex: "0 0 auto", fontSize: "0.8rem" }}
-                      >
-                        ✕
-                      </button>
-                    </div>
-                  ))}
-                  <p className="queue-footer">
-                    {readyItems.length} of {queue.length} ready · max {MAX_SESSION_ITEMS} per run.
-                    Hit <strong>Stop &amp; generate CSV</strong> on the left when you&apos;re done.
-                  </p>
-                </div>
-              )}
-
-              {queue.length === 0 && (
-                <p className="queue-empty-hint">
-                  Paste an eBay item number (the 9–19 digit number in a listing&apos;s
-                  URL) or the full listing link. You can also paste several at once.
-                </p>
-              )}
-            </div>
-          )}
 
           {(state.running || (state.startedAt && !state.result && !state.error)) && (
             <ProcessingPipeline state={state} />
@@ -804,7 +459,15 @@ export default function Tool() {
           {state.error && <SmartError info={state.error} onRetry={generate} />}
 
           {state.result?.status === "empty" && (
-            <div className="alert info">{state.result.message}</div>
+            <div className="lj-banner lj-banner-info">
+              <span className="lj-banner-dot" />
+              <div className="lj-banner-body">{state.result.message}</div>
+              <div className="lj-banner-actions">
+                <button className="lj-btn lj-btn-outline lj-btn-sm" onClick={() => { setError(""); reset(); }}>
+                  Back to setup
+                </button>
+              </div>
+            </div>
           )}
 
           {state.result?.status === "success" && (
@@ -823,8 +486,333 @@ export default function Tool() {
               )}
             </>
           )}
-        </section>
-      </div>
+        </div>
+      ) : (
+        <div className="lj-composer">
+          {showRestoreBanner && (
+            <div className="lj-banner lj-banner-info">
+              <span className="lj-banner-dot" />
+              <div className="lj-banner-body">
+                We found a saved draft from {restoredAt ? new Date(restoredAt).toLocaleString() : "earlier"} — restore it?
+              </div>
+              <div className="lj-banner-actions">
+                <button className="lj-btn lj-btn-outline lj-btn-sm" onClick={applyRestored}>Restore</button>
+                <button className="lj-btn lj-btn-ghost lj-btn-sm" onClick={() => { dismissRestored(); setRestoreBannerDismissed(true); }}>
+                  Dismiss
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div className="lj-card lj-composer-card">
+            {/* ── 1 · Source ── */}
+            <section className="lj-composer-section">
+              <div className={`lj-composer-section-head ${sourceReady ? "done" : ""}`}>
+                <span className="lj-step-no">{sourceReady ? <IconCheck /> : "1"}</span>
+                <h2>Source</h2>
+                <div className="lj-seg" role="tablist" aria-label="Item source">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={mode === "search"}
+                    className={`lj-seg-btn ${mode === "search" ? "active" : ""}`}
+                    onClick={() => setMode("search")}
+                  >
+                    Seller search
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={mode === "items"}
+                    className={`lj-seg-btn ${mode === "items" ? "active" : ""}`}
+                    onClick={() => setMode("items")}
+                  >
+                    Item numbers
+                  </button>
+                </div>
+              </div>
+
+              <div className="lj-composer-fields">
+                {mode === "search" ? (
+                  <>
+                    <div className="lj-form-row">
+                      <div className="lj-field">
+                        <label className="lj-field-label" htmlFor="gen-seller">Supplier username</label>
+                        <input
+                          id="gen-seller"
+                          className="lj-input"
+                          value={seller}
+                          onChange={(e) => setSeller(e.target.value)}
+                          placeholder="e.g. some-wholesale-seller"
+                        />
+                      </div>
+                      <div className="lj-field">
+                        <label className="lj-field-label" htmlFor="gen-keyword">Keyword</label>
+                        <input
+                          id="gen-keyword"
+                          className="lj-input"
+                          value={keyword}
+                          onChange={(e) => setKeyword(e.target.value)}
+                          placeholder="e.g. wireless charger"
+                        />
+                      </div>
+                    </div>
+                    <div className="lj-form-row lj-form-row-4">
+                      <div className="lj-field">
+                        <label className="lj-field-label" htmlFor="gen-min">Min price</label>
+                        <input id="gen-min" className="lj-input lj-mono" value={minPrice} onChange={(e) => setMinPrice(e.target.value)} placeholder="Any" inputMode="decimal" />
+                      </div>
+                      <div className="lj-field">
+                        <label className="lj-field-label" htmlFor="gen-max">Max price</label>
+                        <input id="gen-max" className="lj-input lj-mono" value={maxPrice} onChange={(e) => setMaxPrice(e.target.value)} placeholder="Any" inputMode="decimal" />
+                      </div>
+                      <div className="lj-field">
+                        <label className="lj-field-label" htmlFor="gen-cond">Condition</label>
+                        <span className="lj-select-wrap">
+                          <select id="gen-cond" className="lj-select" value={condition} onChange={(e) => setCondition(e.target.value)}>
+                            <option value="ANY">Any</option>
+                            <option value="NEW">New</option>
+                            <option value="USED">Used</option>
+                          </select>
+                        </span>
+                      </div>
+                      <div className="lj-field">
+                        <label className="lj-field-label" htmlFor="gen-maxitems">Max items</label>
+                        <input id="gen-maxitems" className="lj-input lj-mono" value={maxItems} onChange={(e) => setMaxItems(e.target.value)} inputMode="numeric" />
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="lj-queue-add">
+                      <input
+                        className="lj-input"
+                        value={itemInput}
+                        onChange={(e) => setItemInput(e.target.value)}
+                        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addItems(); } }}
+                        placeholder="Paste item numbers or listing URLs — Enter to add"
+                        aria-label="Add eBay item numbers"
+                      />
+                      <button className="lj-btn lj-btn-outline" onClick={addItems}>Add</button>
+                    </div>
+
+                    {queue.length === 0 ? (
+                      <p className="lj-caption">
+                        Add items from any seller — no search needed. Each one is verified as
+                        you add it, and anything you&apos;ve listed before is skipped automatically.
+                        You can paste several at once.
+                      </p>
+                    ) : (
+                      <div className="lj-queue">
+                        {queue.map((q) => (
+                          <div key={q.id} className={`lj-queue-row ${q.status === "error" || q.alreadyListed ? "muted" : ""}`}>
+                            <span className={`lj-queue-state ${q.status === "ok" ? (q.alreadyListed ? "warn" : "ok") : q.status === "error" ? "err" : ""}`}>
+                              {q.status === "checking" ? <span className="lj-pulse-dot sm" /> : q.status === "ok" ? (q.alreadyListed ? "!" : <IconCheck />) : <IconX />}
+                            </span>
+                            <span className="lj-queue-id">{q.id}</span>
+                            <span className="lj-queue-title">
+                              {q.status === "checking" && "Checking…"}
+                              {q.status === "ok" && (
+                                <>
+                                  {q.title}
+                                  {q.alreadyListed && <em className="note-warn"> — already listed before, will be skipped</em>}
+                                </>
+                              )}
+                              {q.status === "error" && <em className="note-err">{q.error}</em>}
+                            </span>
+                            {q.status === "ok" && !q.alreadyListed && pricingMode === "manual" ? (
+                              <input
+                                className="lj-input lj-queue-price-input"
+                                value={manualPrices[q.id] ?? previewPrice(parseFloat(q.price || "0"))}
+                                onChange={(e) => setManualPrices((m) => ({ ...m, [q.id]: e.target.value }))}
+                                inputMode="decimal"
+                                aria-label={`Manual price for ${q.id}`}
+                              />
+                            ) : (
+                              q.status === "ok" && q.price && (
+                                <span className="lj-queue-price">${previewPrice(parseFloat(q.price))}</span>
+                              )
+                            )}
+                            {q.status === "ok" && !q.alreadyListed && (
+                              <button
+                                type="button"
+                                className={`lj-queue-act ${lockedItems.has(q.id) ? "locked" : ""}`}
+                                aria-label={lockedItems.has(q.id) ? `Unlock price for ${q.id}` : `Lock price for ${q.id}`}
+                                title="Exclude from bulk price adjustments"
+                                onClick={() => toggleLock(q.id)}
+                              >
+                                {lockedItems.has(q.id) ? <IconLock /> : <IconUnlock />}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="lj-queue-act"
+                              aria-label={`Remove ${q.id}`}
+                              onClick={() => removeItem(q.id)}
+                            >
+                              <IconX />
+                            </button>
+                          </div>
+                        ))}
+                        <div className="lj-queue-foot">
+                          <span>
+                            <strong>{readyItems.length}</strong> of {queue.length} ready · max {MAX_SESSION_ITEMS} per run
+                          </span>
+                          <button type="button" className="lj-btn lj-btn-ghost lj-btn-sm" onClick={clearQueue}>
+                            Clear all
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </>
+                )}
+
+                <div className="lj-form-row">
+                  <div className="lj-field">
+                    <label className="lj-field-label" htmlFor="gen-site">
+                      Marketplace
+                      <Tooltip label="Marketplace site">
+                        Which eBay category set to build listings for. eBay Motors uses
+                        auto-parts-specific fields like ConditionID and fitment; general
+                        eBay covers everything else.
+                      </Tooltip>
+                    </label>
+                    <span className="lj-select-wrap">
+                      <select id="gen-site" className="lj-select" value={siteId} onChange={(e) => setSiteId(e.target.value)}>
+                        <option value="US">eBay US (general)</option>
+                        <option value="eBayMotors">eBay Motors (auto parts)</option>
+                      </select>
+                    </span>
+                  </div>
+                  <div />
+                </div>
+              </div>
+            </section>
+
+            {/* ── 2 · Listing details ── */}
+            <section className="lj-composer-section">
+              <div className={`lj-composer-section-head ${detailsReady ? "done" : ""}`}>
+                <span className="lj-step-no">{detailsReady ? <IconCheck /> : "2"}</span>
+                <h2>Listing details</h2>
+                <span className="lj-section-meta">Applied to every listing in the batch</span>
+              </div>
+              <div className="lj-composer-fields">
+                <div className="lj-form-row lj-form-row-3">
+                  <div className="lj-field">
+                    <label className="lj-field-label" htmlFor="gen-loc">
+                      Item location
+                      <Tooltip label="Item location">
+                        eBay requires a location on every listing. This exact city and
+                        state appears on everything in the batch.
+                      </Tooltip>
+                    </label>
+                    <input id="gen-loc" className="lj-input" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Miami,FL" />
+                  </div>
+                  <div className="lj-field">
+                    <label className="lj-field-label" htmlFor="gen-zip">ZIP</label>
+                    <input id="gen-zip" className="lj-input lj-mono" value={postal} onChange={(e) => setPostal(e.target.value)} placeholder="33101" inputMode="numeric" />
+                  </div>
+                  <div className="lj-field">
+                    <label className="lj-field-label" htmlFor="gen-qty">Quantity per listing</label>
+                    <input id="gen-qty" className="lj-input lj-mono" value={quantity} onChange={(e) => setQuantity(e.target.value)} inputMode="numeric" />
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            {/* ── 3 · Pricing ── */}
+            <section className="lj-composer-section">
+              <div className="lj-composer-section-head">
+                <span className="lj-step-no">3</span>
+                <h2>Pricing</h2>
+                <PricingControls.ModeSwitch
+                  pricingMode={pricingMode}
+                  onPricingModeChange={setPricingMode}
+                  manualAllowed={mode === "items"}
+                />
+              </div>
+              <div className="lj-composer-fields">
+                <div className="lj-formula-preview">
+                  <span>
+                    A <strong>$10.00</strong> source item lists at
+                  </span>
+                  <span className="lj-formula-arrow">→</span>
+                  <strong>${previewPrice(10)}</strong>
+                  <span className="lj-toolbar-spacer" />
+                  <button
+                    type="button"
+                    className="lj-btn lj-btn-ghost lj-btn-sm"
+                    aria-expanded={showFormula}
+                    onClick={() => setShowFormula(!showFormula)}
+                  >
+                    {showFormula ? "Hide formula" : "Edit formula"}
+                  </button>
+                </div>
+
+                {showFormula && (
+                  <>
+                    <div className="lj-form-row lj-form-row-3">
+                      <div className="lj-field">
+                        <label className="lj-field-label">Source buffer ×</label>
+                        <input className="lj-input lj-mono" value={pricing.source_buffer} onChange={(e) => setP("source_buffer", e.target.value)} inputMode="decimal" />
+                      </div>
+                      <div className="lj-field">
+                        <label className="lj-field-label">Offset $</label>
+                        <input className="lj-input lj-mono" value={pricing.price_offset} onChange={(e) => setP("price_offset", e.target.value)} inputMode="decimal" />
+                      </div>
+                      <div className="lj-field">
+                        <label className="lj-field-label">Target profit</label>
+                        <input className="lj-input lj-mono" value={pricing.target_profit} onChange={(e) => setP("target_profit", e.target.value)} inputMode="decimal" />
+                      </div>
+                    </div>
+                    <div className="lj-form-row lj-form-row-3">
+                      <div className="lj-field">
+                        <label className="lj-field-label">Marketplace fee</label>
+                        <input className="lj-input lj-mono" value={pricing.marketplace_fee} onChange={(e) => setP("marketplace_fee", e.target.value)} inputMode="decimal" />
+                      </div>
+                      <div className="lj-field">
+                        <label className="lj-field-label">Ad rate</label>
+                        <input className="lj-input lj-mono" value={pricing.ad_rate} onChange={(e) => setP("ad_rate", e.target.value)} inputMode="decimal" />
+                      </div>
+                      <div className="lj-field">
+                        <label className="lj-field-label">Other deduction</label>
+                        <input className="lj-input lj-mono" value={pricing.other_deduction} onChange={(e) => setP("other_deduction", e.target.value)} inputMode="decimal" />
+                      </div>
+                    </div>
+                    <p className="lj-caption">
+                      Your target profit and eBay&apos;s fees both shape the final list
+                      price — the preview above updates live so nothing is a surprise later.
+                    </p>
+                  </>
+                )}
+
+                <PricingControls.BulkAdjustments bulk={bulk} onBulkChange={setBulk} />
+              </div>
+            </section>
+
+            {/* ── Action row ── */}
+            <div className="lj-composer-foot">
+              <span className={`lj-composer-hint ${error ? "err" : ""}`}>{footHint}</span>
+              <button
+                className="lj-btn lj-btn-primary lj-btn-lg"
+                onClick={generate}
+                disabled={generateDisabled}
+              >
+                {mode === "items" && checkingCount > 0
+                  ? `Checking ${checkingCount}…`
+                  : mode === "items"
+                  ? `Generate CSV${readyItems.length > 0 ? ` (${readyItems.length})` : ""}`
+                  : "Generate listings"}
+                <span className="lj-kbd">⌘↵</span>
+              </button>
+            </div>
+          </div>
+
+          <p className="lj-caption" style={{ textAlign: "center", marginTop: "var(--lj-s4)" }}>
+            Nothing uploads itself — you review the CSV, then push it through eBay Seller Hub.
+          </p>
+        </div>
+      )}
     </AppShell>
   );
 }

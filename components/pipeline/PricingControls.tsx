@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Tooltip from "@/components/Tooltip";
+import { IconChevronDown } from "@/components/Icons";
 
 export type BulkPricingSettings = {
   bulkAdjustPct: string;
@@ -30,38 +31,28 @@ export function applyBulkPreview(price: number, bulk: BulkPricingSettings, locke
   return Math.max(0, Math.round(p * 100) / 100);
 }
 
-export default function PricingControls({
+function ModeSwitch({
   pricingMode,
   onPricingModeChange,
   manualAllowed,
-  bulk,
-  onBulkChange,
 }: {
   pricingMode: "automatic" | "manual";
   onPricingModeChange: (m: "automatic" | "manual") => void;
   manualAllowed: boolean;
-  bulk: BulkPricingSettings;
-  onBulkChange: (b: BulkPricingSettings) => void;
 }) {
-  const [open, setOpen] = useState(false);
-
   return (
-    <div className="pricing-controls">
-      <p className="text-caption" style={{ marginBottom: "0.5rem" }}>
-        Pricing mode{" "}
-        <Tooltip label="Pricing mode">
-          Automatic uses your pricing formula for every item. Manual lets you
-          type an exact selling price per item — only available in Single
-          items mode, where you can see each item before generating.
-        </Tooltip>
-      </p>
-      <div className="field-row" role="tablist" aria-label="Pricing mode">
+    <span style={{ display: "inline-flex", alignItems: "center", gap: "var(--lj-s2)" }}>
+      <Tooltip label="Pricing mode">
+        Automatic uses your pricing formula for every item. Manual lets you
+        type an exact selling price per item — only available with item
+        numbers, where you can see each item before generating.
+      </Tooltip>
+      <div className="lj-seg" role="tablist" aria-label="Pricing mode">
         <button
           type="button"
           role="tab"
           aria-selected={pricingMode === "automatic"}
-          className={`btn btn-sm ${pricingMode === "automatic" ? "btn-primary" : "btn-secondary"}`}
-          style={{ flex: 1 }}
+          className={`lj-seg-btn ${pricingMode === "automatic" ? "active" : ""}`}
           onClick={() => onPricingModeChange("automatic")}
         >
           Automatic
@@ -70,66 +61,78 @@ export default function PricingControls({
           type="button"
           role="tab"
           aria-selected={pricingMode === "manual"}
-          className={`btn btn-sm ${pricingMode === "manual" ? "btn-primary" : "btn-secondary"}`}
-          style={{ flex: 1 }}
+          className={`lj-seg-btn ${pricingMode === "manual" ? "active" : ""}`}
           onClick={() => onPricingModeChange("manual")}
           disabled={!manualAllowed}
-          title={manualAllowed ? undefined : "Switch to Single items mode to set manual prices"}
+          title={manualAllowed ? undefined : "Switch the source to item numbers to set manual prices"}
         >
           Manual
         </button>
       </div>
+    </span>
+  );
+}
 
-      <button
-        type="button"
-        className="text-caption"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-        style={{ cursor: "pointer", background: "none", border: "none", padding: 0, width: "100%", textAlign: "left", font: "inherit", color: "inherit", marginTop: "0.85rem", display: "flex", alignItems: "center", justifyContent: "space-between" }}
-      >
-        Bulk price adjustments <span aria-hidden>{open ? "▾" : "▸"}</span>
+function BulkAdjustments({
+  bulk,
+  onBulkChange,
+}: {
+  bulk: BulkPricingSettings;
+  onBulkChange: (b: BulkPricingSettings) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const activeCount =
+    (bulk.bulkAdjustPct ? 1 : 0) + (bulk.round99 ? 1 : 0) + (bulk.priceFloor ? 1 : 0) + (bulk.priceCeiling ? 1 : 0);
+
+  return (
+    <div>
+      <button type="button" className="lj-disclosure" aria-expanded={open} onClick={() => setOpen(!open)}>
+        Bulk price adjustments
+        <span className="lj-disclosure-meta">
+          {activeCount > 0 ? `${activeCount} active` : "Optional"}
+          <span className="lj-chev"><IconChevronDown /></span>
+        </span>
       </button>
       {open && (
-        <>
-          <div className="field-row" style={{ marginTop: "0.6rem" }}>
-            <div className="field">
-              <label>Adjust all prices %</label>
+        <div className="lj-composer-fields" style={{ marginTop: "var(--lj-s3)" }}>
+          <div className="lj-form-row lj-form-row-3">
+            <div className="lj-field">
+              <label className="lj-field-label">Adjust all prices %</label>
               <input
-                className="mono"
+                className="lj-input lj-mono"
                 value={bulk.bulkAdjustPct}
                 onChange={(e) => onBulkChange({ ...bulk, bulkAdjustPct: e.target.value })}
                 placeholder="e.g. 10 or -15"
                 inputMode="decimal"
               />
             </div>
-            <div className="field" style={{ display: "flex", alignItems: "flex-end", paddingBottom: "0.55rem" }}>
-              <label style={{ display: "flex", alignItems: "center", gap: "0.4rem", marginBottom: 0 }}>
-                <input
-                  type="checkbox"
-                  checked={bulk.round99}
-                  onChange={(e) => onBulkChange({ ...bulk, round99: e.target.checked })}
-                  style={{ width: "auto" }}
-                />
-                Round to .99
-              </label>
+            <div className="lj-field">
+              <label className="lj-field-label">Minimum price $</label>
+              <input className="lj-input lj-mono" value={bulk.priceFloor} onChange={(e) => onBulkChange({ ...bulk, priceFloor: e.target.value })} placeholder="None" inputMode="decimal" />
+            </div>
+            <div className="lj-field">
+              <label className="lj-field-label">Maximum price $</label>
+              <input className="lj-input lj-mono" value={bulk.priceCeiling} onChange={(e) => onBulkChange({ ...bulk, priceCeiling: e.target.value })} placeholder="None" inputMode="decimal" />
             </div>
           </div>
-          <div className="field-row">
-            <div className="field">
-              <label>Minimum price $</label>
-              <input className="mono" value={bulk.priceFloor} onChange={(e) => onBulkChange({ ...bulk, priceFloor: e.target.value })} placeholder="No minimum" inputMode="decimal" />
-            </div>
-            <div className="field">
-              <label>Maximum price $</label>
-              <input className="mono" value={bulk.priceCeiling} onChange={(e) => onBulkChange({ ...bulk, priceCeiling: e.target.value })} placeholder="No maximum" inputMode="decimal" />
-            </div>
-          </div>
-          <p style={{ fontSize: "0.78rem", color: "var(--text-secondary)", marginTop: "-0.4rem", marginBottom: "0.5rem" }}>
-            Applied on top of automatic or manual prices, after generation. Lock
-            an item in the queue below to exclude it from these adjustments.
+          <label className="lj-field-label" style={{ display: "inline-flex", alignItems: "center", gap: "var(--lj-s2)", cursor: "pointer" }}>
+            <input
+              type="checkbox"
+              className="lj-check"
+              checked={bulk.round99}
+              onChange={(e) => onBulkChange({ ...bulk, round99: e.target.checked })}
+            />
+            Round every price to .99
+          </label>
+          <p className="lj-caption">
+            Applied on top of automatic or manual prices, after generation.
+            Lock an item in the queue to exclude it from these adjustments.
           </p>
-        </>
+        </div>
       )}
     </div>
   );
 }
+
+const PricingControls = { ModeSwitch, BulkAdjustments };
+export default PricingControls;
