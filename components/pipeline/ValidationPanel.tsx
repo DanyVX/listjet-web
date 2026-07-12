@@ -56,7 +56,7 @@ export default function ValidationPanel({
     <div className="validation-panel card card-bordered">
       <div className="validation-header">
         <div className="readiness-score" style={{ borderColor: scoreColor(validation.score) }}>
-          <span className="readiness-score-num" style={{ color: scoreColor(validation.score) }}>
+          <span className="readiness-score-num mono" style={{ color: scoreColor(validation.score) }}>
             {validation.score}
           </span>
           <span className="readiness-score-max">/100</span>
@@ -74,67 +74,74 @@ export default function ValidationPanel({
         </div>
       </div>
 
-      <p className="side-h" style={{ marginTop: "1.25rem" }}>
-        Project health{" "}
-        <Tooltip label="Project health">
-          Each category reflects the worst issue found in that area — green
-          means no problems, yellow means warnings you can review later, red
-          means something will block your export.
-        </Tooltip>
-      </p>
-      <div className="health-grid">
-        {CATEGORY_ORDER.filter((c) => validation.health[c]).map((cat) => (
-          <div key={cat} className={`health-card health-${validation.health[cat]}`}>
-            <span className="health-dot" />
-            {CATEGORY_LABELS[cat] ?? cat}
-          </div>
-        ))}
+      <div className="validation-section">
+        <p className="text-caption" style={{ marginBottom: "0.65rem" }}>
+          Project health{" "}
+          <Tooltip label="Project health">
+            Each category reflects the worst issue found in that area — green
+            means no problems, yellow means warnings you can review later, red
+            means something will block your export.
+          </Tooltip>
+        </p>
+        <div className="health-grid">
+          {CATEGORY_ORDER.filter((c) => validation.health[c]).map((cat) => (
+            <div key={cat} className={`health-card health-${validation.health[cat]}`}>
+              <span className="health-dot" />
+              {CATEGORY_LABELS[cat] ?? cat}
+            </div>
+          ))}
+        </div>
       </div>
 
-      {critical.length > 0 && (
-        <>
-          <button
-            type="button"
-            className="pipeline-log-toggle"
-            style={{ marginTop: "1.25rem" }}
-            onClick={() => setExpandedCategory(expandedCategory === "critical" ? null : "critical")}
-          >
-            {expandedCategory === "critical" ? "Hide" : "View"} {critical.length} critical issue{critical.length === 1 ? "" : "s"}
-          </button>
-          {expandedCategory === "critical" && (
-            <ul className="issue-list">
-              {critical.map((issue) => (
-                <IssueRow key={issue.id} issue={issue} onNavigateToRow={onNavigateToRow} />
-              ))}
-            </ul>
-          )}
-        </>
-      )}
-
-      {warnings.length > 0 && (
-        <>
-          <button
-            type="button"
-            className="pipeline-log-toggle"
-            onClick={() => setExpandedCategory(expandedCategory === "warnings" ? null : "warnings")}
-          >
-            {expandedCategory === "warnings" ? "Hide" : "View"} {warnings.length} warning{warnings.length === 1 ? "" : "s"}
-          </button>
-          {expandedCategory === "warnings" && (
+      {(critical.length > 0 || warnings.length > 0) && (
+        <div className="validation-section">
+          {critical.length > 0 && (
             <>
-              <ul className="issue-list">
-                {visibleWarnings.map((issue) => (
-                  <IssueRow key={issue.id} issue={issue} onNavigateToRow={onNavigateToRow} />
-                ))}
-              </ul>
-              {warnings.length > 8 && (
-                <button type="button" className="pipeline-log-toggle" onClick={() => setShowAll((s) => !s)}>
-                  {showAll ? "Show fewer" : `Show all ${warnings.length}`}
-                </button>
+              <button
+                type="button"
+                className="pipeline-log-toggle"
+                style={{ paddingLeft: 0 }}
+                onClick={() => setExpandedCategory(expandedCategory === "critical" ? null : "critical")}
+              >
+                {expandedCategory === "critical" ? "Hide" : "View"} {critical.length} critical issue{critical.length === 1 ? "" : "s"}
+              </button>
+              {expandedCategory === "critical" && (
+                <ul className="issue-list">
+                  {critical.map((issue) => (
+                    <IssueRow key={issue.id} issue={issue} onNavigateToRow={onNavigateToRow} />
+                  ))}
+                </ul>
               )}
             </>
           )}
-        </>
+
+          {warnings.length > 0 && (
+            <>
+              <button
+                type="button"
+                className="pipeline-log-toggle"
+                style={{ paddingLeft: 0, marginTop: critical.length > 0 ? "0.5rem" : 0 }}
+                onClick={() => setExpandedCategory(expandedCategory === "warnings" ? null : "warnings")}
+              >
+                {expandedCategory === "warnings" ? "Hide" : "View"} {warnings.length} warning{warnings.length === 1 ? "" : "s"}
+              </button>
+              {expandedCategory === "warnings" && (
+                <>
+                  <ul className="issue-list">
+                    {visibleWarnings.map((issue) => (
+                      <IssueRow key={issue.id} issue={issue} onNavigateToRow={onNavigateToRow} />
+                    ))}
+                  </ul>
+                  {warnings.length > 8 && (
+                    <button type="button" className="pipeline-log-toggle" style={{ paddingLeft: 0 }} onClick={() => setShowAll((s) => !s)}>
+                      {showAll ? "Show fewer" : `Show all ${warnings.length}`}
+                    </button>
+                  )}
+                </>
+              )}
+            </>
+          )}
+        </div>
       )}
     </div>
   );
@@ -153,7 +160,7 @@ function IssueRow({
       <button type="button" className="issue-row-head" onClick={() => setOpen((o) => !o)}>
         <span className="issue-severity-dot" />
         <span className="issue-title">{issue.title}</span>
-        {issue.row_index != null && <span className="issue-row-badge">Row {issue.row_index}</span>}
+        {issue.row_index != null && <span className="issue-row-badge mono">Row {issue.row_index}</span>}
       </button>
       {open && (
         <div className="issue-detail">

@@ -14,7 +14,9 @@ function StageIcon({ status }: { status: "pending" | "active" | "done" }) {
     );
   }
   if (status === "active") {
-    return <span className="spinner" aria-hidden />;
+    // A real progress indicator (filled dot + expanding ring), tied to
+    // this specific stage — not a generic decorative spinner.
+    return <span className="pipeline-active-ico" aria-hidden />;
   }
   return <span className="pipeline-dot" aria-hidden />;
 }
@@ -42,10 +44,10 @@ function formatEta(ms: number): string {
 const STAT_DEFS: { key: keyof GenerationState["stats"]; label: string }[] = [
   { key: "rowsProcessed", label: "Rows processed" },
   { key: "titlesGenerated", label: "Titles generated" },
-  { key: "descriptionsGenerated", label: "Descriptions generated" },
+  { key: "descriptionsGenerated", label: "Descriptions" },
   { key: "imagesValidated", label: "Images validated" },
-  { key: "warningsFound", label: "Warnings found" },
-  { key: "errorsFound", label: "Errors found" },
+  { key: "warningsFound", label: "Warnings" },
+  { key: "errorsFound", label: "Errors" },
 ];
 
 export default function ProcessingPipeline({ state }: { state: GenerationState }) {
@@ -74,7 +76,7 @@ export default function ProcessingPipeline({ state }: { state: GenerationState }
                 <StageIcon status={status} />
                 <span className="pipeline-stage-label">{label}</span>
                 {status === "active" && isGenerating && state.itemTotal > 0 && (
-                  <span className="pipeline-stage-meta">
+                  <span className="pipeline-stage-meta mono">
                     {state.itemIndex} / {state.itemTotal}
                   </span>
                 )}
@@ -86,16 +88,22 @@ export default function ProcessingPipeline({ state }: { state: GenerationState }
                     <div className="pipeline-progress-fill" style={{ width: `${pct}%` }} />
                   </div>
                   <div className="pipeline-progress-meta">
-                    <span>{pct}%</span>
-                    {etaMs !== null && <span>Estimated time remaining: {formatEta(etaMs)}</span>}
+                    <span className="mono">{pct}%</span>
+                    {etaMs !== null && <span>Est. time remaining: <span className="mono">{formatEta(etaMs)}</span></span>}
                   </div>
-                  {currentItem && (
-                    <p className="pipeline-current-op">
-                      {currentItem.status === "fetching" && `Fetching details for “${currentItem.title || currentItem.item_id}”…`}
-                      {currentItem.status === "built" && `Built listing for “${currentItem.title}” — $${(currentItem.price ?? 0).toFixed(2)}`}
-                      {currentItem.status === "skipped" && `Skipped item ${currentItem.item_id}: ${currentItem.reason}`}
-                    </p>
-                  )}
+                  {/* Current operation is always visible during an active run —
+                      no dead air while the user waits. */}
+                  <p className="pipeline-current-op">
+                    {currentItem ? (
+                      <>
+                        {currentItem.status === "fetching" && `Fetching details for “${currentItem.title || currentItem.item_id}”…`}
+                        {currentItem.status === "built" && `Built listing for “${currentItem.title}” — $${(currentItem.price ?? 0).toFixed(2)}`}
+                        {currentItem.status === "skipped" && `Skipped item ${currentItem.item_id}: ${currentItem.reason}`}
+                      </>
+                    ) : (
+                      "Starting…"
+                    )}
+                  </p>
                 </div>
               )}
 
@@ -117,13 +125,11 @@ export default function ProcessingPipeline({ state }: { state: GenerationState }
         })}
       </ol>
 
-      <div className="pipeline-stats">
+      <div className="stat-strip pipeline-stat-strip">
         {STAT_DEFS.map((d) => (
-          <div key={d.key} className="stat pipeline-stat">
-            <div className="stat-num">
-              <LiveCounter value={state.stats[d.key]} />
-            </div>
-            <p className="stat-label">{d.label}</p>
+          <div key={d.key} className="stat-strip-item">
+            <span className="stat-strip-num mono"><LiveCounter value={state.stats[d.key]} /></span>
+            <span className="stat-strip-label">{d.label}</span>
           </div>
         ))}
       </div>

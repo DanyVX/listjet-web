@@ -174,10 +174,17 @@ export default function BillingPage() {
 
             <div className="widget">
               <div className="widget-title">Invoices</div>
-              <div className="mini-empty">
-                <div className="mini-ico"><IconCard /></div>
-                <p>Your receipts and payment history will appear here after your first payment.</p>
-              </div>
+              {onFree ? (
+                <div className="mini-empty">
+                  <div className="mini-ico"><IconCard /></div>
+                  <p>No invoices yet — you&apos;re on the Free plan. Upgrade to start a billing history here.</p>
+                </div>
+              ) : (
+                <div className="mini-empty">
+                  <div className="mini-ico"><IconCard /></div>
+                  <p>Your next invoice will appear here after it&apos;s issued. Paddle also emails a receipt to {email || "your account email"} for every payment.</p>
+                </div>
+              )}
             </div>
           </div>
 

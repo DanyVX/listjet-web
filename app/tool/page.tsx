@@ -387,29 +387,63 @@ export default function Tool() {
   const sourceReady = mode === "search" ? seller.trim().length > 0 : readyItems.length > 0;
   const detailsReady = location.trim().length > 0 && postal.trim().length > 0;
   const hasResult = !!state.result;
-  const stepNow: 1 | 2 | 3 | 4 = hasResult || state.running ? 4 : detailsReady ? 3 : sourceReady ? 2 : 1;
+  const hasIssues = (state.result?.status === "success" && state.result.validation)
+    ? state.result.validation.critical_count + state.result.validation.warning_count > 0
+    : false;
+
+  // Five persistent stages, always visible — not just during a run — so the
+  // user always knows where they are: source → pricing → generate →
+  // validate → export. Validation runs automatically as part of a
+  // generation, so it completes alongside "Generate"; "Export" is the
+  // final state once a result is ready to download.
+  const stepNow: 1 | 2 | 3 | 4 | 5 = hasResult
+    ? 5
+    : state.running || (state.startedAt && !state.result && !state.error)
+    ? 3
+    : sourceReady && detailsReady
+    ? 2
+    : 1;
+
+  const WORKFLOW_STEPS = [
+    { n: 1, label: "Source" },
+    { n: 2, label: "Pricing" },
+    { n: 3, label: "Generate" },
+    { n: 4, label: "Validate" },
+    { n: 5, label: "Export" },
+  ] as const;
 
   return (
     <AppShell>
+      {/* ── Persistent workflow rail — visible from page load through
+          export, not only while a run is active ── */}
+      <div className="card card-bordered workflow-rail">
+        <nav className="step-rail" aria-label="Workflow progress">
+          {WORKFLOW_STEPS.map((s, i, arr) => (
+            <Fragment key={s.n}>
+              <div className={`sr-chip ${stepNow > s.n ? "done" : stepNow === s.n ? "now" : ""}`}>
+                <span className="sr-dot">{stepNow > s.n ? "✓" : s.n}</span>
+                <span className="sr-label">{s.label}</span>
+              </div>
+              {i < arr.length - 1 && <span className="sr-line" />}
+            </Fragment>
+          ))}
+        </nav>
+        <span className="workflow-rail-meta">
+          {hasResult
+            ? hasIssues
+              ? "Review validation before uploading"
+              : "Ready to upload to eBay"
+            : state.running
+            ? "Generation in progress…"
+            : mode === "search"
+            ? "Seller search mode"
+            : "Single-item mode"}
+        </span>
+      </div>
+
       <div className="tool-layout">
         {/* ── Sidebar: configuration ── */}
         <aside className="tool-sidebar card card-bordered" style={{ padding: "1.5rem" }}>
-          <nav className="step-rail" aria-label="Workflow progress">
-            {[
-              { n: 1, label: "Source" },
-              { n: 2, label: "Details" },
-              { n: 3, label: "Pricing" },
-              { n: 4, label: "Generate" },
-            ].map((s, i, arr) => (
-              <Fragment key={s.n}>
-                <div className={`sr-chip ${stepNow > s.n ? "done" : stepNow === s.n ? "now" : ""}`}>
-                  <span className="sr-dot">{stepNow > s.n ? "✓" : s.n}</span>
-                  <span className="sr-label">{s.label}</span>
-                </div>
-                {i < arr.length - 1 && <span className="sr-line" />}
-              </Fragment>
-            ))}
-          </nav>
           <p className="side-h">Source</p>
           <div className="field-row" role="tablist" aria-label="Item source">
             <button
@@ -577,7 +611,7 @@ export default function Tool() {
                 </div>
               </div>
               <p style={{ fontSize: "0.78rem", color: "var(--text-secondary)", marginBottom: "0.5rem" }}>
-                Preview: $10 source → <strong style={{ color: "var(--accent)" }}>${previewPrice(10)}</strong> list
+                Preview: $10 source → <strong className="mono" style={{ color: "var(--accent)" }}>${previewPrice(10)}</strong> list
               </p>
             </>
           )}
@@ -591,9 +625,9 @@ export default function Tool() {
           />
 
           {priceSummary !== null && (
-            <div className="alert info" style={{ padding: "0.6rem 0.8rem", fontSize: "0.82rem", marginTop: "0.75rem" }}>
-              Price summary: {readyItems.length} item{readyItems.length === 1 ? "" : "s"}, est. total{" "}
-              <strong>${priceSummary.toFixed(2)}</strong>
+            <div className="pricing-summary-row">
+              <span>{readyItems.length} item{readyItems.length === 1 ? "" : "s"}, est. total</span>
+              <strong className="mono">${priceSummary.toFixed(2)}</strong>
             </div>
           )}
 
@@ -653,7 +687,7 @@ export default function Tool() {
         {/* ── Main: session / results ── */}
         <section>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1.5rem", flexWrap: "wrap", gap: "0.75rem" }}>
-            <h1 className="h2" style={{ fontSize: "1.6rem" }}>Listing generator</h1>
+            <h1 className="text-h1">Listing generator</h1>
             <span className={`status-pill ${error || state.error ? "err" : "ok"}`}>
               ● {state.running ? "Working…" : error || state.error ? "Error" : itemSession ? "Adding items" : "Ready"}
             </span>
@@ -682,8 +716,8 @@ export default function Tool() {
           )}
 
           {itemSession && !state.running && !state.result && (
-            <div className="card card-bordered" style={{ padding: "1.25rem", marginBottom: "1.5rem" }}>
-              <div style={{ display: "flex", gap: "0.6rem", marginBottom: queue.length ? "1rem" : 0 }}>
+            <div className="queue-panel card card-bordered">
+              <div className="queue-add-row">
                 <input
                   value={itemInput}
                   onChange={(e) => setItemInput(e.target.value)}
@@ -696,44 +730,33 @@ export default function Tool() {
               </div>
 
               {queue.length > 0 && (
-                <div>
-                  {queue.map((q, i) => (
-                    <div
-                      key={q.id}
-                      style={{
-                        display: "flex", alignItems: "center", gap: "0.7rem",
-                        padding: "0.55rem 0.2rem",
-                        borderTop: i === 0 ? "none" : "1px solid var(--border, rgba(128,128,128,0.15))",
-                        fontSize: "0.86rem",
-                        opacity: q.status === "error" || q.alreadyListed ? 0.65 : 1,
-                      }}
-                    >
-                      <span style={{ flex: "0 0 auto", width: "1.1rem", textAlign: "center" }}>
-                        {q.status === "checking" ? <span className="spinner" /> : q.status === "ok" ? (q.alreadyListed ? "⚠" : "✓") : "✕"}
+                <div className="queue-list">
+                  {queue.map((q) => (
+                    <div key={q.id} className={`queue-row ${q.status === "error" || q.alreadyListed ? "is-muted" : ""}`}>
+                      <span className={`queue-status-cell ${q.status === "ok" ? (q.alreadyListed ? "warn" : "ok") : q.status === "error" ? "err" : ""}`}>
+                        {q.status === "checking" ? <span className="pipeline-active-ico" /> : q.status === "ok" ? (q.alreadyListed ? "⚠" : "✓") : "✕"}
                       </span>
-                      <span style={{ flex: "0 0 auto", fontFamily: "var(--font-jetbrains-mono, monospace)", fontSize: "0.78rem", color: "var(--text-secondary)" }}>
-                        {q.id}
-                      </span>
-                      <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      <span className="queue-id mono">{q.id}</span>
+                      <span className="queue-title">
                         {q.status === "checking" && "Checking…"}
                         {q.status === "ok" && (
                           <>
                             {q.title}
-                            {q.alreadyListed && <em style={{ color: "var(--warning, #b45309)" }}> — already listed before, will be skipped</em>}
+                            {q.alreadyListed && <em style={{ color: "var(--warning)" }}> — already listed before, will be skipped</em>}
                           </>
                         )}
                         {q.status === "error" && <em style={{ color: "var(--error)" }}>{q.error}</em>}
                       </span>
                       {q.status === "ok" && !q.alreadyListed && pricingMode === "manual" ? (
                         <input
+                          className="queue-price-input mono"
                           value={manualPrices[q.id] ?? previewPrice(parseFloat(q.price || "0"))}
                           onChange={(e) => setManualPrices((m) => ({ ...m, [q.id]: e.target.value }))}
                           inputMode="decimal"
-                          style={{ flex: "0 0 auto", width: "5.5rem", padding: "0.3rem 0.5rem", fontSize: "0.82rem" }}
                         />
                       ) : (
                         q.status === "ok" && q.price && (
-                          <span style={{ flex: "0 0 auto", fontWeight: 600 }}>${previewPrice(parseFloat(q.price))}</span>
+                          <span className="queue-price mono">${previewPrice(parseFloat(q.price))}</span>
                         )
                       )}
                       {q.status === "ok" && !q.alreadyListed && (
@@ -758,7 +781,7 @@ export default function Tool() {
                       </button>
                     </div>
                   ))}
-                  <p style={{ fontSize: "0.78rem", color: "var(--text-secondary)", marginTop: "0.75rem" }}>
+                  <p className="queue-footer">
                     {readyItems.length} of {queue.length} ready · max {MAX_SESSION_ITEMS} per run.
                     Hit <strong>Stop &amp; generate CSV</strong> on the left when you&apos;re done.
                   </p>
@@ -766,7 +789,7 @@ export default function Tool() {
               )}
 
               {queue.length === 0 && (
-                <p style={{ fontSize: "0.82rem", color: "var(--text-secondary)", marginTop: "0.75rem", marginBottom: 0 }}>
+                <p className="queue-empty-hint">
                   Paste an eBay item number (the 9–19 digit number in a listing&apos;s
                   URL) or the full listing link. You can also paste several at once.
                 </p>

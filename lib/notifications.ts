@@ -80,3 +80,27 @@ export function subscribeNotifications(cb: () => void): () => void {
     window.removeEventListener("storage", cb);
   };
 }
+
+// Real, client-only preference (no backend involved): whether transient
+// toast pop-ups are shown. The bell panel's notification history is
+// unaffected — this only controls the corner pop-up UI. Surfaced in
+// Settings → Notifications.
+const TOAST_PREF_KEY = "lj_toasts_enabled";
+
+export function getToastsEnabled(): boolean {
+  if (typeof window === "undefined") return true;
+  try {
+    const raw = window.localStorage.getItem(TOAST_PREF_KEY);
+    return raw === null ? true : raw === "1";
+  } catch {
+    return true;
+  }
+}
+
+export function setToastsEnabled(enabled: boolean): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(TOAST_PREF_KEY, enabled ? "1" : "0");
+  } catch {}
+  window.dispatchEvent(new CustomEvent(EVENT_NAME));
+}

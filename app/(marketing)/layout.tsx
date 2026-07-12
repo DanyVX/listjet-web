@@ -1,7 +1,19 @@
+"use client";
+
 import Nav from "@/components/Nav";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
+
+// Auth screens (/login, /signup) are deliberately chromeless: no marketing
+// nav, no shared footer. They're a focused, single-purpose destination —
+// not a form dropped into the marketing shell — so AuthForm owns the whole
+// viewport instead.
+const CHROMELESS_ROUTES = ["/login", "/signup"];
 
 export default function MarketingLayout({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  if (CHROMELESS_ROUTES.includes(pathname)) return <>{children}</>;
+
   return (
     <>
       <Nav />
