@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import { supabaseBrowser } from "@/lib/supabase-browser";
-import { PLAN_INFO, type PlanId } from "@/lib/plans";
+import { PLAN_INFO, PLAN_LIMITS, type PlanId } from "@/lib/plans";
 import ThemeToggle from "./ThemeToggle";
 import CommandPalette from "./CommandPalette";
 import NotificationsPanel from "./NotificationsPanel";
@@ -12,35 +12,41 @@ import ToastHost from "./ToastHost";
 import {
   IconGrid, IconList, IconDownload, IconCard, IconBook, IconMap,
   IconGear, IconChat, IconUser, IconLogout, IconMenu, IconBell,
-  IconSearch, IconTag, IconChevronDown, IconTools, IconCheck,
+  IconSearch, IconTag,
 } from "./Icons";
 
-const NAV_MAIN = [
-  { href: "/dashboard", label: "Dashboard", icon: <IconGrid /> },
-  { href: "/listings", label: "Listings", icon: <IconList /> },
-  { href: "/exports", label: "Exports", icon: <IconDownload /> },
-];
-const NAV_ACCOUNT = [
-  { href: "/billing", label: "Billing & Usage", icon: <IconCard /> },
-  { href: "/settings", label: "Settings", icon: <IconGear /> },
-];
-const NAV_RESOURCES = [
-  { href: "/docs", label: "Documentation", icon: <IconBook /> },
-  { href: "/roadmap", label: "Roadmap", icon: <IconMap />, soon: true },
-  { href: "/feedback", label: "Feedback", icon: <IconChat />, soon: true },
-];
-const ALL_NAV = [...NAV_MAIN, ...NAV_ACCOUNT, ...NAV_RESOURCES, { href: "/tool", label: "Generate listings", icon: <IconTag /> }];
-
-// Every tool ListJet ships lives here. Today there's one; the sidebar
-// switcher is built to grow this list without further nav rework.
-const TOOLS = [
-  { id: "ebay-lister", name: "eBay Lister", desc: "Bulk eBay listing generator", active: true },
-];
-
-const NAV_SECTIONS = [
-  { key: "workspace", label: "Workspace", items: NAV_MAIN },
-  { key: "account", label: "Account", items: NAV_ACCOUNT },
-  { key: "resources", label: "Resources", items: NAV_RESOURCES },
+const NAV_GROUPS: {
+  key: string;
+  label: string | null;
+  items: { href: string; label: string; icon: React.ReactNode; soon?: boolean }[];
+}[] = [
+  {
+    key: "workspace",
+    label: null,
+    items: [
+      { href: "/dashboard", label: "Overview", icon: <IconGrid /> },
+      { href: "/tool", label: "Generate", icon: <IconTag /> },
+      { href: "/listings", label: "Listings", icon: <IconList /> },
+      { href: "/exports", label: "Exports", icon: <IconDownload /> },
+    ],
+  },
+  {
+    key: "account",
+    label: "Account",
+    items: [
+      { href: "/billing", label: "Billing", icon: <IconCard /> },
+      { href: "/settings", label: "Settings", icon: <IconGear /> },
+    ],
+  },
+  {
+    key: "resources",
+    label: "Resources",
+    items: [
+      { href: "/docs", label: "Documentation", icon: <IconBook /> },
+      { href: "/roadmap", label: "Roadmap", icon: <IconMap />, soon: true },
+      { href: "/feedback", label: "Feedback", icon: <IconChat />, soon: true },
+    ],
+  },
 ];
 
 type ServiceState = "operational" | "degraded" | "down" | "unconfigured";
@@ -50,39 +56,38 @@ type StatusResponse = {
   services: { name: string; state: ServiceState; detail: string }[];
 };
 
-export default function AppShell({ children }: { children: React.ReactNode }) {
+const STATE_LABEL: Record<ServiceState, string> = {
+  operational: "Operational",
+  degraded: "Degraded",
+  down: "Down",
+  unconfigured: "Not configured",
+};
+
+export default function AppShell({
+  children,
+  title,
+  actions,
+}: {
+  children: React.ReactNode;
+  /** Page name shown in the workspace header. */
+  title?: string;
+  /** Optional page-level actions rendered on the right side of the header. */
+  actions?: React.ReactNode;
+}) {
   const pathname = usePathname();
   const router = useRouter();
   const [email, setEmail] = useState<string>("");
   const [displayName, setDisplayName] = useState<string>("");
   const [plan, setPlan] = useState<PlanId>("none");
+  const [used, setUsed] = useState<number | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [cmdkOpen, setCmdkOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [toolSwitcherOpen, setToolSwitcherOpen] = useState(false);
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
-  const navRef = useRef<HTMLDivElement>(null);
-  const [indicator, setIndicator] = useState<{ top: number; height: number } | null>(null);
   const [statusOpen, setStatusOpen] = useState(false);
   const [status, setStatus] = useState<StatusResponse | null>(null);
   const sidebarRef = useRef<HTMLElement>(null);
   const sidebarToggleRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem("lj_nav_collapsed");
-      if (saved) setCollapsed(JSON.parse(saved));
-    } catch {}
-  }, []);
-
-  function toggleSection(key: string) {
-    setCollapsed((prev) => {
-      const next = { ...prev, [key]: !prev[key] };
-      try { localStorage.setItem("lj_nav_collapsed", JSON.stringify(next)); } catch {}
-      return next;
-    });
-  }
 
   useEffect(() => {
     let cancelled = false;
@@ -116,10 +121,13 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       setDisplayName((data.session.user.user_metadata?.display_name as string) ?? "");
       const { data: row } = await supabaseBrowser
         .from("users")
-        .select("plan")
+        .select("plan, listings_used_this_month")
         .eq("id", data.session.user.id)
         .single();
-      if (row) setPlan(row.plan as PlanId);
+      if (row) {
+        setPlan((row.plan as PlanId) in PLAN_LIMITS ? (row.plan as PlanId) : "none");
+        setUsed(row.listings_used_this_month ?? 0);
+      }
     });
   }, [router]);
 
@@ -134,7 +142,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         setMenuOpen(false);
         setNotifOpen(false);
         setSidebarOpen(false);
-        setToolSwitcherOpen(false);
         setStatusOpen(false);
       }
     }
@@ -149,9 +156,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   // Mobile drawer: trap focus inside while open, hand focus back to the
-  // toggle button on close. Only engages when the drawer is actually
-  // acting as a modal (sidebarOpen is only ever set true by the mobile
-  // hamburger button).
+  // toggle button on close.
   useEffect(() => {
     if (!sidebarOpen) return;
     const container = sidebarRef.current;
@@ -185,131 +190,99 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   const name = displayName || (email ? email.split("@")[0] : "");
   const initial = (displayName[0] ?? email[0] ?? "U").toUpperCase();
-  const currentLabel = ALL_NAV.find((i) => i.href === pathname)?.label;
-
-  useEffect(() => {
-    const container = navRef.current;
-    if (!container) return;
-    const activeEl = container.querySelector<HTMLElement>(".nav-item.active");
-    if (activeEl) {
-      setIndicator({ top: activeEl.offsetTop, height: activeEl.offsetHeight });
-    } else {
-      setIndicator(null);
-    }
-  }, [pathname]);
-
-  function NavLink({ item }: { item: { href: string; label: string; icon: React.ReactNode; soon?: boolean } }) {
-    const active = pathname === item.href;
-    return (
-      <Link href={item.href} className={`nav-item ${active ? "active" : ""}`} onClick={() => setSidebarOpen(false)}>
-        <span className="nav-ico">{item.icon}</span>
-        {item.label}
-        {item.soon && <span className="soon">Soon</span>}
-      </Link>
-    );
-  }
+  const limit = PLAN_LIMITS[plan];
+  const usagePct = used !== null && limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0;
+  const meterState = usagePct >= 95 ? "crit" : usagePct >= 80 ? "warn" : "";
+  const currentLabel =
+    title ??
+    NAV_GROUPS.flatMap((g) => g.items).find((i) => i.href === pathname)?.label ??
+    "ListJet";
 
   return (
-    <div className="app">
+    <div className="lj-app">
       <ToastHost />
       <CommandPalette open={cmdkOpen} onClose={() => setCmdkOpen(false)} />
 
-      {sidebarOpen && <div className="scrim" onClick={() => setSidebarOpen(false)} />}
+      {sidebarOpen && <div className="lj-scrim" onClick={() => setSidebarOpen(false)} />}
       <aside
-        className={`sidebar ${sidebarOpen ? "open" : ""}`}
+        className={`lj-sidebar ${sidebarOpen ? "open" : ""}`}
         ref={sidebarRef}
         role={sidebarOpen ? "dialog" : undefined}
         aria-modal={sidebarOpen ? true : undefined}
         aria-label={sidebarOpen ? "Navigation" : undefined}
       >
-        <div className="sidebar-brand">
-          <span className="jet-mark"><img src="/logo-mark.png" alt="" width={26} height={26} /></span>
+        <div className="lj-side-brand">
+          <img src="/logo-mark.png" alt="" width={20} height={20} />
           ListJet
+          <span className="lj-brand-ver">v2</span>
         </div>
 
-        <div className="tool-switcher-wrap">
-          <button
-            className="tool-switcher"
-            onClick={() => setToolSwitcherOpen((v) => !v)}
-            aria-expanded={toolSwitcherOpen}
-          >
-            <span className="tool-switcher-ico"><IconTools /></span>
-            <span className="tool-switcher-name">{TOOLS.find((t) => t.active)?.name}</span>
-            <span className={`section-chevron ${toolSwitcherOpen ? "" : "closed"}`}><IconChevronDown /></span>
-          </button>
-          {toolSwitcherOpen && (
-            <>
-              <div style={{ position: "fixed", inset: 0, zIndex: 35 }} onClick={() => setToolSwitcherOpen(false)} />
-              <div className="tool-menu">
-                <div className="tool-menu-label">Tools</div>
-                {TOOLS.map((t) => (
-                  <div key={t.id} className={`tool-menu-item ${t.active ? "active" : ""}`}>
-                    <div className="tmi-main">
-                      <span className="tmi-name">{t.name}</span>
-                      <span className="tmi-desc">{t.desc}</span>
-                    </div>
-                    {t.active && <IconCheck />}
-                  </div>
-                ))}
-                <div className="tool-menu-item soon">
-                  <div className="tmi-main">
-                    <span className="tmi-name">More tools</span>
-                    <span className="tmi-desc">Coming soon</span>
-                  </div>
-                </div>
-              </div>
-            </>
-          )}
-        </div>
-
-        <nav ref={navRef}>
-          {indicator && (
-            <span
-              className="sidebar-indicator"
-              style={{ transform: `translateY(${indicator.top}px)`, height: indicator.height }}
-            />
-          )}
-          {NAV_SECTIONS.map((section) => (
-            <div className="sidebar-section" key={section.key}>
-              <button
-                className="sidebar-section-label toggle"
-                onClick={() => toggleSection(section.key)}
-                aria-expanded={!collapsed[section.key]}
-              >
-                {section.label}
-                <span className={`section-chevron ${collapsed[section.key] ? "closed" : ""}`}><IconChevronDown /></span>
-              </button>
-              <div className={`sidebar-section-items ${collapsed[section.key] ? "closed" : ""}`}>
-                {section.items.map((i) => <NavLink key={i.href} item={i} />)}
-              </div>
+        <nav className="lj-side-nav">
+          {NAV_GROUPS.map((group) => (
+            <div className="lj-side-group" key={group.key}>
+              {group.label && <div className="lj-side-label">{group.label}</div>}
+              {group.items.map((item) => (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={`lj-side-item ${pathname === item.href ? "active" : ""}`}
+                  onClick={() => setSidebarOpen(false)}
+                >
+                  <span className="lj-side-ico">{item.icon}</span>
+                  {item.label}
+                  {item.soon && <span className="lj-side-soon">Soon</span>}
+                </Link>
+              ))}
             </div>
           ))}
         </nav>
 
-        <div className="sidebar-spacer" />
+        <div className="lj-side-spacer" />
 
-        <div className="sidebar-foot">
-          <button type="button" className="kbd-hint" onClick={() => setCmdkOpen(true)}>
-            <IconSearch />
-            <span>Search</span>
-            <span className="kbd" style={{ marginLeft: "auto" }}>⌘K</span>
-          </button>
-          <Link href="/settings" className="sidebar-account" onClick={() => setSidebarOpen(false)}>
-            <span className="sidebar-account-avatar">{initial}</span>
-            <span className="sidebar-account-info">
-              <span className="sidebar-account-name">{name || "Account"}</span>
-              <span className="sidebar-account-plan">
-                {plan in PLAN_INFO ? PLAN_INFO[plan as PlanId].name : "Free"} plan
-              </span>
+        <Link href="/billing" className="lj-side-usage" onClick={() => setSidebarOpen(false)}>
+          <div className="lj-side-usage-row">
+            <span>{PLAN_INFO[plan].name} plan</span>
+            <span>
+              {used !== null ? (
+                <><strong className="lj-mono">{used.toLocaleString()}</strong> / {limit.toLocaleString()}</>
+              ) : "—"}
             </span>
-          </Link>
+          </div>
+          <div className="lj-meter">
+            <span className={meterState} style={{ width: `${usagePct}%` }} />
+          </div>
+        </Link>
+
+        <div style={{ position: "relative" }}>
+          <button className="lj-side-user" onClick={() => setMenuOpen((v) => !v)} aria-expanded={menuOpen} aria-haspopup="menu">
+            <span className="lj-avatar">{initial}</span>
+            <span className="lj-side-user-info">
+              <span className="lj-side-user-name">{name || "Account"}</span>
+              <span className="lj-side-user-plan">{email}</span>
+            </span>
+          </button>
+          {menuOpen && (
+            <>
+              <div className="lj-layer-scrim" onClick={() => setMenuOpen(false)} />
+              <div className="lj-pop" role="menu" style={{ bottom: "calc(100% + 6px)", left: 0, right: 0, transformOrigin: "bottom left" }}>
+                <div className="lj-menu-head">
+                  <div className="lj-menu-name">{name || "Account"}</div>
+                  <div className="lj-menu-sub">{PLAN_INFO[plan].name} plan</div>
+                </div>
+                <Link href="/settings" className="lj-menu-item" role="menuitem" onClick={() => setMenuOpen(false)}><IconUser /> Profile</Link>
+                <Link href="/billing" className="lj-menu-item" role="menuitem" onClick={() => setMenuOpen(false)}><IconCard /> Billing &amp; usage</Link>
+                <Link href="/settings" className="lj-menu-item" role="menuitem" onClick={() => setMenuOpen(false)}><IconGear /> Settings</Link>
+                <button className="lj-menu-item danger" role="menuitem" onClick={logout}><IconLogout /> Sign out</button>
+              </div>
+            </>
+          )}
         </div>
       </aside>
 
-      <div className="app-main">
-        <header className="topbar">
+      <div className="lj-main">
+        <header className="lj-header">
           <button
-            className="icon-btn sidebar-toggle"
+            className="lj-icon-btn lj-menu-toggle"
             onClick={() => setSidebarOpen(true)}
             aria-label="Open menu"
             ref={sidebarToggleRef}
@@ -317,98 +290,72 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             <IconMenu />
           </button>
 
-          <div className="topbar-search" role="button" tabIndex={0} onClick={() => setCmdkOpen(true)}>
-            <IconSearch />
-            <span>Search listings, exports, documentation…</span>
-            <span className="kbd">⌘K</span>
+          <div className="lj-header-title">{currentLabel}</div>
+
+          <div className="lj-header-actions">
+            {actions}
+            {actions && <span className="lj-header-sep" />}
+
+            <div style={{ position: "relative" }}>
+              <button
+                className="lj-status-btn"
+                onClick={() => setStatusOpen((v) => !v)}
+                aria-expanded={statusOpen}
+                aria-label="System status"
+              >
+                <span className={`lj-status-dot ${status?.overall ?? "unconfigured"}`} />
+                <span className="lj-status-text">
+                  {status?.overall === "operational" ? "Operational"
+                    : status?.overall === "degraded" ? "Degraded"
+                    : status?.overall === "down" ? "Disruption"
+                    : "Checking…"}
+                </span>
+              </button>
+              {statusOpen && (
+                <>
+                  <div className="lj-layer-scrim" onClick={() => setStatusOpen(false)} />
+                  <div className="lj-pop" style={{ top: "calc(100% + 6px)", right: 0, width: 240 }}>
+                    {status ? status.services.map((s) => (
+                      <div className="lj-status-pop-row" key={s.name}>
+                        <span>{s.name}</span>
+                        <span className="lj-status-pop-state">
+                          <span className={`lj-status-dot ${s.state}`} />
+                          {STATE_LABEL[s.state]}
+                        </span>
+                      </div>
+                    )) : (
+                      <div className="lj-status-pop-row"><span>Checking…</span></div>
+                    )}
+                    {status && (
+                      <div className="lj-status-pop-foot">
+                        Checked {new Date(status.checkedAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+
+            <button className="lj-search-btn" onClick={() => setCmdkOpen(true)}>
+              <IconSearch />
+              <span>Search…</span>
+              <span className="lj-kbd">⌘K</span>
+            </button>
+
+            <button className="lj-icon-btn" aria-label="Notifications" onClick={() => setNotifOpen((v) => !v)}>
+              <IconBell />
+            </button>
+            <ThemeToggle />
           </div>
-
-          <div className="topbar-spacer" />
-
-          <div className="status-wrap">
-            <span
-              className="status-chip"
-              role="button"
-              tabIndex={0}
-              onClick={() => setStatusOpen((v) => !v)}
-              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setStatusOpen((v) => !v); }}
-              aria-expanded={statusOpen}
-            >
-              <span className={`status-dot ${status?.overall ?? "unconfigured"}`} />
-              {status?.overall === "operational" ? "All systems operational"
-                : status?.overall === "degraded" ? "Degraded performance"
-                : status?.overall === "down" ? "Service disruption"
-                : "Checking status…"}
-            </span>
-            {statusOpen && (
-              <>
-                <div style={{ position: "fixed", inset: 0, zIndex: 35 }} onClick={() => setStatusOpen(false)} />
-                <div className="status-menu">
-                  <h4>System status</h4>
-                  {status ? status.services.map((s) => (
-                    <div className="status-line" key={s.name}>
-                      <span>{s.name}</span>
-                      <span className={s.state === "operational" ? "ok" : `ok ${s.state}`}>
-                        <span className={`status-dot ${s.state}`} />
-                        {s.state === "operational" ? "Operational" : s.state === "degraded" ? "Degraded" : s.state === "down" ? "Down" : "Not configured"}
-                      </span>
-                    </div>
-                  )) : (
-                    <div className="status-line"><span style={{ color: "var(--text-secondary)" }}>Checking…</span></div>
-                  )}
-                  {status && (
-                    <p style={{ fontSize: "0.72rem", color: "var(--text-secondary)", marginTop: "0.5rem" }}>
-                      Checked {new Date(status.checkedAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}
-                    </p>
-                  )}
-                </div>
-              </>
-            )}
-          </div>
-
-          <div className="bell-wrap" style={{ position: "relative" }}>
-            <button className="icon-btn" aria-label="Notifications" onClick={() => setNotifOpen((v) => !v)}><IconBell /></button>
-            {notifOpen && <NotificationsPanel onClose={() => setNotifOpen(false)} />}
-          </div>
-          <ThemeToggle />
-
-          <button className="avatar" onClick={() => setMenuOpen((v) => !v)} aria-label="Account">
-            {initial}
-          </button>
         </header>
 
-        {menuOpen && (
-          <>
-            <div style={{ position: "fixed", inset: 0, zIndex: 35 }} onClick={() => setMenuOpen(false)} />
-            <div className="menu">
-              <div className="menu-head">
-                <div className="mh-name">{name}</div>
-                <div className="mh-plan">{plan in PLAN_INFO ? `${PLAN_INFO[plan as PlanId].name} plan` : email}</div>
-              </div>
-              <Link href="/settings" className="menu-item" onClick={() => setMenuOpen(false)}><IconUser /> Profile</Link>
-              <Link href="/billing" className="menu-item" onClick={() => setMenuOpen(false)}><IconCard /> Billing &amp; Usage</Link>
-              <Link href="/settings" className="menu-item" onClick={() => setMenuOpen(false)}><IconGear /> Settings</Link>
-              <button className="menu-item danger" onClick={logout}><IconLogout /> Sign out</button>
-            </div>
-          </>
-        )}
+        {notifOpen && <NotificationsPanel onClose={() => setNotifOpen(false)} />}
 
-        <div className="app-canvas">
-          <div className="app-inner page-enter" key={pathname}>
-            {pathname !== "/dashboard" && (
-              <div className="crumbs">
-                <Link href="/dashboard">Dashboard</Link>
-                {currentLabel && (
-                  <>
-                    <span className="sep">/</span>
-                    <span className="current">{currentLabel}</span>
-                  </>
-                )}
-              </div>
-            )}
+        <div className="lj-canvas">
+          <div className="lj-page lj-page-enter" key={pathname}>
             {children}
-            <footer className="app-foot">
-              <span>ListJet v1.0.0</span>
+            <footer className="lj-foot">
+              <span>ListJet v2.0</span>
               <Link href="/docs">Documentation</Link>
               <Link href="/privacy">Privacy</Link>
               <Link href="/terms">Terms</Link>

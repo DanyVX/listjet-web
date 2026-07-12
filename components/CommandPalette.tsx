@@ -4,19 +4,56 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   IconGrid, IconList, IconDownload, IconCard, IconGear, IconBook,
-  IconTag, IconLogout, IconSearch,
+  IconTag, IconLogout, IconSearch, IconSun, IconMoon,
 } from "./Icons";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 
-const DESTINATIONS = [
-  { label: "Dashboard", href: "/dashboard", icon: <IconGrid /> },
-  { label: "Generate listings", href: "/tool", icon: <IconTag /> },
-  { label: "Listings", href: "/listings", icon: <IconList /> },
-  { label: "Exports", href: "/exports", icon: <IconDownload /> },
-  { label: "Billing & Usage", href: "/billing", icon: <IconCard /> },
-  { label: "Settings", href: "/settings", icon: <IconGear /> },
-  { label: "Documentation", href: "/docs", icon: <IconBook /> },
+type Command = {
+  label: string;
+  hint?: string;
+  icon: React.ReactNode;
+  group: "Actions" | "Go to";
+  run: (router: ReturnType<typeof useRouter>) => void | Promise<void>;
+};
+
+const COMMANDS: Command[] = [
+  { label: "New batch", hint: "Generate listings", icon: <IconTag />, group: "Actions", run: (r) => r.push("/tool") },
+  {
+    label: "Toggle theme",
+    hint: "Light / dark",
+    icon: <ThemeCommandIcon />,
+    group: "Actions",
+    run: () => {
+      const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      document.documentElement.setAttribute("data-theme", next);
+      try { localStorage.setItem("theme", next); } catch {}
+    },
+  },
+  { label: "Overview", icon: <IconGrid />, group: "Go to", run: (r) => r.push("/dashboard") },
+  { label: "Generate", icon: <IconTag />, group: "Go to", run: (r) => r.push("/tool") },
+  { label: "Listings", icon: <IconList />, group: "Go to", run: (r) => r.push("/listings") },
+  { label: "Exports", icon: <IconDownload />, group: "Go to", run: (r) => r.push("/exports") },
+  { label: "Billing & usage", icon: <IconCard />, group: "Go to", run: (r) => r.push("/billing") },
+  { label: "Settings", icon: <IconGear />, group: "Go to", run: (r) => r.push("/settings") },
+  { label: "Documentation", icon: <IconBook />, group: "Go to", run: (r) => r.push("/docs") },
+  {
+    label: "Sign out",
+    icon: <IconLogout />,
+    group: "Actions",
+    run: async (r) => {
+      await supabaseBrowser.auth.signOut();
+      r.push("/");
+    },
+  },
 ];
+
+function ThemeCommandIcon() {
+  // Resolved at render time so the icon matches the theme being switched to.
+  if (typeof document !== "undefined" && document.documentElement.getAttribute("data-theme") === "dark") {
+    return <IconSun />;
+  }
+  return <IconMoon />;
+}
 
 export default function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
   const router = useRouter();
@@ -26,16 +63,19 @@ export default function CommandPalette({ open, onClose }: { open: boolean; onClo
   const panelRef = useRef<HTMLDivElement>(null);
   const restoreFocusRef = useRef<HTMLElement | null>(null);
 
-  const filtered = DESTINATIONS.filter((d) =>
-    d.label.toLowerCase().includes(q.toLowerCase())
-  );
+  const filtered = COMMANDS.filter((c) => c.label.toLowerCase().includes(q.toLowerCase()));
+  const groups: { name: Command["group"]; items: { cmd: Command; index: number }[] }[] = [];
+  filtered.forEach((cmd, index) => {
+    const g = groups.find((x) => x.name === cmd.group);
+    if (g) g.items.push({ cmd, index });
+    else groups.push({ name: cmd.group, items: [{ cmd, index }] });
+  });
 
   useEffect(() => {
     if (!open) { setQ(""); setSel(0); }
   }, [open]);
 
-  // Remember what had focus before opening, and hand it back on close —
-  // required for a real modal, not just for show.
+  // Remember what had focus before opening, and hand it back on close.
   useEffect(() => {
     if (open) {
       restoreFocusRef.current = document.activeElement as HTMLElement | null;
@@ -53,8 +93,8 @@ export default function CommandPalette({ open, onClose }: { open: boolean; onClo
       if (e.key === "ArrowUp") { e.preventDefault(); setSel((s) => Math.max(s - 1, 0)); }
       if (e.key === "Enter") {
         e.preventDefault();
-        const dest = filtered[sel];
-        if (dest) { router.push(dest.href); onClose(); }
+        const cmd = filtered[sel];
+        if (cmd) { cmd.run(router); onClose(); }
       }
       // Focus trap: Tab/Shift+Tab stay inside the panel.
       if (e.key === "Tab" && panelRef.current) {
@@ -77,63 +117,59 @@ export default function CommandPalette({ open, onClose }: { open: boolean; onClo
     return () => window.removeEventListener("keydown", onKey);
   }, [open, filtered, sel, router, onClose]);
 
-  async function logout() {
-    await supabaseBrowser.auth.signOut();
-    router.push("/");
-    onClose();
-  }
-
   if (!open) return null;
 
   return (
     <>
-      <div className="cmdk-scrim" onClick={onClose} />
+      <div className="lj-cmdk-scrim" onClick={onClose} />
       <div
-        className="cmdk-panel"
+        className="lj-cmdk"
         ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-label="Command palette"
       >
-        <div className="cmdk-input-row">
+        <div className="lj-cmdk-input">
           <IconSearch />
           <input
             ref={inputRef}
             autoFocus
             value={q}
             onChange={(e) => { setQ(e.target.value); setSel(0); }}
-            placeholder="Jump to…"
-            aria-label="Jump to a page"
+            placeholder="Type a command or search…"
+            aria-label="Type a command or search"
           />
-          <span className="kbd">Esc</span>
+          <span className="lj-kbd">Esc</span>
         </div>
-        <div className="cmdk-list" role="listbox" aria-label="Destinations">
+        <div className="lj-cmdk-list" role="listbox" aria-label="Commands">
           {filtered.length === 0 ? (
-            <div className="cmdk-empty">No matches for &quot;{q}&quot;</div>
+            <div className="lj-cmdk-empty">No results for &quot;{q}&quot;</div>
           ) : (
-            filtered.map((d, i) => (
-              <div
-                key={d.href}
-                role="option"
-                aria-selected={i === sel}
-                className={`cmdk-item ${i === sel ? "selected" : ""}`}
-                onMouseEnter={() => setSel(i)}
-                onClick={() => { router.push(d.href); onClose(); }}
-              >
-                <span className="nav-ico">{d.icon}</span>
-                {d.label}
+            groups.map((group) => (
+              <div key={group.name}>
+                <div className="lj-cmdk-group">{group.name}</div>
+                {group.items.map(({ cmd, index }) => (
+                  <div
+                    key={cmd.label}
+                    role="option"
+                    aria-selected={index === sel}
+                    className={`lj-cmdk-item ${index === sel ? "selected" : ""}`}
+                    onMouseEnter={() => setSel(index)}
+                    onClick={() => { cmd.run(router); onClose(); }}
+                  >
+                    {cmd.icon}
+                    {cmd.label}
+                    {cmd.hint && <span className="lj-cmdk-hint">{cmd.hint}</span>}
+                  </div>
+                ))}
               </div>
             ))
           )}
-          <div className="cmdk-item" role="option" aria-selected={false} onClick={logout}>
-            <span className="nav-ico"><IconLogout /></span>
-            Log out
-          </div>
         </div>
-        <div className="cmdk-foot">
-          <span><span className="kbd">↑</span><span className="kbd">↓</span> Navigate</span>
-          <span><span className="kbd">↵</span> Select</span>
-          <span><span className="kbd">Esc</span> Close</span>
+        <div className="lj-cmdk-foot">
+          <span><span className="lj-kbd">↑</span><span className="lj-kbd">↓</span> Navigate</span>
+          <span><span className="lj-kbd">↵</span> Select</span>
+          <span><span className="lj-kbd">Esc</span> Close</span>
         </div>
       </div>
     </>

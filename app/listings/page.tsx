@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import AppShell from "@/components/AppShell";
-import { IconList, IconSearch } from "@/components/Icons";
+import { IconList, IconSearch, IconPlus } from "@/components/Icons";
 
 type Run = {
   id: string;
@@ -44,7 +44,6 @@ export default function ListingsPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [activeId, setActiveId] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const gridRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     async function load() {
@@ -131,114 +130,146 @@ export default function ListingsPage() {
     }
   }
 
-  return (
-    <AppShell>
-      <div className="page-head">
-        <h1 className="text-h1">Listings</h1>
-        <p className="text-body">Every batch you generate shows up here — filter, sort, and select to review at a glance.</p>
-      </div>
+  const FILTERS: { key: StatusFilter; label: string; count: number }[] = [
+    { key: "all", label: "All", count: counts.all },
+    { key: "ok", label: "Ready", count: counts.ok },
+    { key: "warn", label: "Warnings", count: counts.warn },
+    { key: "err", label: "Blocking", count: counts.err },
+  ];
 
+  return (
+    <AppShell
+      title="Listings"
+      actions={
+        <Link href="/tool" className="lj-btn lj-btn-primary lj-btn-sm">
+          <IconPlus /> New batch
+        </Link>
+      }
+    >
       {runs === null ? (
-        <div className="row-list">
+        <div className="lj-table-wrap" style={{ padding: "var(--lj-s4)" }}>
           {[0, 1, 2].map((i) => (
-            <div className="row" key={i}>
-              <div className="skel skel-line" style={{ width: "40%" }} />
-            </div>
+            <div className="lj-skel" key={i} style={{ height: 16, margin: "var(--lj-s3) 0" }} />
           ))}
         </div>
       ) : runs.length === 0 ? (
-        <div className="empty">
-          <div className="empty-ico"><IconList /></div>
+        <div className="lj-empty">
+          <div className="lj-empty-ico"><IconList /></div>
           <h3>No listings yet</h3>
           <p>Generate your first batch and it will show up here, ready to review and export.</p>
-          <Link href="/tool" className="btn btn-primary btn-lg">Generate listings</Link>
+          <Link href="/tool" className="lj-btn lj-btn-primary">Generate listings</Link>
         </div>
       ) : (
         <>
-          <div className="runs-toolbar">
-            <label className="runs-search">
-              <IconSearch />
+          <div className="lj-toolbar">
+            <label style={{ position: "relative", display: "inline-flex", alignItems: "center" }}>
+              <span style={{ position: "absolute", left: 8, display: "grid", placeItems: "center", color: "var(--lj-faint)" }}>
+                <IconSearch />
+              </span>
               <input
                 type="text"
+                className="lj-input"
+                style={{ width: 240, paddingLeft: 30 }}
                 placeholder="Search keyword or supplier…"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 aria-label="Search listings"
               />
             </label>
-            <div className="runs-chips">
-              <button type="button" className={`runs-chip ${status === "all" ? "active" : ""}`} onClick={() => setStatus("all")}>All {counts.all}</button>
-              <button type="button" className={`runs-chip ${status === "ok" ? "active" : ""}`} onClick={() => setStatus("ok")}>Ready {counts.ok}</button>
-              <button type="button" className={`runs-chip ${status === "warn" ? "active" : ""}`} onClick={() => setStatus("warn")}>Warnings {counts.warn}</button>
-              <button type="button" className={`runs-chip ${status === "err" ? "active" : ""}`} onClick={() => setStatus("err")}>Blocking {counts.err}</button>
+            <div className="lj-seg" role="tablist" aria-label="Filter by status">
+              {FILTERS.map((f) => (
+                <button
+                  key={f.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={status === f.key}
+                  className={`lj-seg-btn ${status === f.key ? "active" : ""}`}
+                  onClick={() => setStatus(f.key)}
+                >
+                  {f.label} <span className="lj-seg-count">{f.count}</span>
+                </button>
+              ))}
             </div>
-            <select className="runs-sort" value={sort} onChange={(e) => setSort(e.target.value as SortMode)} aria-label="Sort listings">
-              <option value="newest">Newest first</option>
-              <option value="oldest">Oldest first</option>
-              <option value="rows">Most listings</option>
-              <option value="value">Highest value</option>
-            </select>
+            <span className="lj-toolbar-spacer" />
+            <span className="lj-select-wrap">
+              <select className="lj-select" style={{ width: "auto", height: 28, fontSize: "var(--lj-fs-sm)" }} value={sort} onChange={(e) => setSort(e.target.value as SortMode)} aria-label="Sort listings">
+                <option value="newest">Newest first</option>
+                <option value="oldest">Oldest first</option>
+                <option value="rows">Most listings</option>
+                <option value="value">Highest value</option>
+              </select>
+            </span>
           </div>
 
           {selected.size > 0 && (
-            <div className="runs-bulk-bar">
-              <span className="runs-bulk-count">{selected.size} selected</span>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={copyKeywords}>
+            <div className="lj-bulkbar">
+              <strong>{selected.size} selected</strong>
+              <button type="button" className="lj-btn lj-btn-outline lj-btn-sm" onClick={copyKeywords}>
                 {copied ? "Copied ✓" : "Copy keywords"}
               </button>
-              <button type="button" className="runs-bulk-clear" onClick={clearSelection}>Clear</button>
+              <span className="lj-toolbar-spacer" />
+              <button type="button" className="lj-btn lj-btn-ghost lj-btn-sm" onClick={clearSelection}>Clear</button>
             </div>
           )}
 
           {filtered.length === 0 ? (
-            <div className="empty">
-              <div className="empty-ico"><IconSearch /></div>
+            <div className="lj-empty">
+              <div className="lj-empty-ico"><IconSearch /></div>
               <h3>No matches</h3>
               <p>Try a different search term or clear the status filter.</p>
             </div>
           ) : (
-            <div className="runs-grid" ref={gridRef} onKeyDown={handleKeyDown}>
-              <div className="runs-grid-head">
-                <span />
-                <span>Batch</span>
-                <span className="runs-col-num">Rows</span>
-                <span className="runs-col-num">Value</span>
-                <span>Status</span>
-                <span className="runs-col-time">When</span>
+            <div className="lj-table-wrap">
+              <div className="lj-table-scroll" onKeyDown={handleKeyDown}>
+                <table className="lj-table">
+                  <thead>
+                    <tr>
+                      <th className="lj-cell-check" />
+                      <th>Batch</th>
+                      <th className="num">Rows</th>
+                      <th className="num">Value</th>
+                      <th>Status</th>
+                      <th style={{ textAlign: "right" }}>When</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filtered.map((r) => {
+                      const st = statusOf(r);
+                      return (
+                        <tr
+                          key={r.id}
+                          className={[selected.has(r.id) ? "is-selected" : "", activeId === r.id ? "is-active" : ""].filter(Boolean).join(" ")}
+                          tabIndex={0}
+                          onFocus={() => setActiveId(r.id)}
+                          onClick={() => toggleRow(r.id)}
+                        >
+                          <td className="lj-cell-check" onClick={(e) => e.stopPropagation()}>
+                            <input
+                              type="checkbox"
+                              className="lj-check"
+                              checked={selected.has(r.id)}
+                              onChange={() => toggleRow(r.id)}
+                              aria-label={`Select ${r.keyword || "batch"}`}
+                            />
+                          </td>
+                          <td>
+                            <div className="lj-cell-main">{r.keyword || "Untitled batch"}</div>
+                            <div className="lj-cell-sub">{r.supplier || "—"}</div>
+                          </td>
+                          <td className="num">{r.rows}</td>
+                          <td className="num">{r.total_value ? `$${r.total_value.toLocaleString()}` : "—"}</td>
+                          <td>
+                            {st === "ok" && <span className="lj-badge lj-badge-ok">Ready</span>}
+                            {st === "warn" && <span className="lj-badge lj-badge-warn">{r.warning_count} to review</span>}
+                            {st === "err" && <span className="lj-badge lj-badge-err">{r.critical_count} blocking</span>}
+                          </td>
+                          <td className="lj-cell-time" style={{ textAlign: "right" }}>{timeAgo(r.created_at)}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
-              {filtered.map((r) => {
-                const st = statusOf(r);
-                return (
-                  <div
-                    key={r.id}
-                    className={`runs-row ${selected.has(r.id) ? "selected" : ""} ${activeId === r.id ? "active" : ""}`}
-                    tabIndex={0}
-                    onFocus={() => setActiveId(r.id)}
-                    onClick={() => toggleRow(r.id)}
-                  >
-                    <span className="runs-col-check" onClick={(e) => e.stopPropagation()}>
-                      <input
-                        type="checkbox"
-                        checked={selected.has(r.id)}
-                        onChange={() => toggleRow(r.id)}
-                        aria-label={`Select ${r.keyword || "batch"}`}
-                      />
-                    </span>
-                    <span className="runs-col-title">
-                      <div className="runs-cell-title">{r.keyword || "Untitled batch"}</div>
-                      <div className="runs-cell-sub">{r.supplier || "—"}</div>
-                    </span>
-                    <span className="runs-col-num mono">{r.rows}</span>
-                    <span className="runs-col-num mono">{r.total_value ? `$${r.total_value.toLocaleString()}` : "—"}</span>
-                    <span className="runs-col-status">
-                      {st === "ok" && <span className="badge-pill ok">Ready</span>}
-                      {st === "warn" && <span className="badge-pill warn">{r.warning_count} to review</span>}
-                      {st === "err" && <span className="badge-pill" style={{ background: "rgba(220,38,38,0.12)", color: "var(--error)" }}>{r.critical_count} blocking</span>}
-                    </span>
-                    <span className="runs-col-time">{timeAgo(r.created_at)}</span>
-                  </div>
-                );
-              })}
             </div>
           )}
         </>

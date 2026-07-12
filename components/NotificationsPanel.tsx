@@ -4,19 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import {
   type AppNotification,
   getNotifications,
-  markAllRead,
   clearNotifications,
+  markAllRead,
   subscribeNotifications,
 } from "@/lib/notifications";
-
-const KIND_ICON: Record<AppNotification["kind"], string> = {
-  export: "✓",
-  validation: "◎",
-  warning: "!",
-  error: "✕",
-  update: "↻",
-  recovery: "⟲",
-};
+import { IconX } from "./Icons";
 
 function timeAgo(at: number): string {
   const s = Math.floor((Date.now() - at) / 1000);
@@ -42,7 +34,7 @@ export default function NotificationsPanel({ onClose }: { onClose: () => void })
     return unsub;
   }, []);
 
-  // Simple focus containment: Tab/Shift+Tab cycle within the panel while open.
+  // Simple focus containment while open.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.key !== "Tab" || !panelRef.current) return;
@@ -66,37 +58,34 @@ export default function NotificationsPanel({ onClose }: { onClose: () => void })
 
   return (
     <>
-      <div style={{ position: "fixed", inset: 0, zIndex: 35 }} onClick={onClose} />
-      <div className="notif-panel" ref={panelRef} role="dialog" aria-modal="false" aria-label="Notifications">
-        <div className="notif-head">
+      <div className="lj-layer-scrim" onClick={onClose} />
+      <div className="lj-notif" ref={panelRef} role="dialog" aria-modal="false" aria-label="Notifications">
+        <div className="lj-notif-head">
           <span>Notifications</span>
-          <div className="notif-head-actions">
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
             {items.length > 0 && (
-              <button type="button" className="notif-clear" onClick={() => clearNotifications()}>
+              <button type="button" className="lj-notif-clear" onClick={() => clearNotifications()}>
                 Clear all
               </button>
             )}
-            <button type="button" className="notif-close" onClick={onClose} aria-label="Close notifications" ref={closeBtnRef}>
-              ×
+            <button type="button" className="lj-icon-btn" onClick={onClose} aria-label="Close notifications" ref={closeBtnRef}>
+              <IconX />
             </button>
-          </div>
+          </span>
         </div>
         {items.length === 0 ? (
-          <div className="mini-empty" style={{ padding: "1.5rem 0.75rem" }}>
-            <p>
-              You&apos;re all caught up. We&apos;ll notify you here when a listing run finishes,
-              or if validation finds something worth a look.
-            </p>
+          <div className="lj-notif-empty">
+            You&apos;re all caught up. Finished runs and validation alerts land here.
           </div>
         ) : (
-          <ul className="notif-list" aria-live="polite">
+          <ul className="lj-notif-list" aria-live="polite">
             {items.map((n) => (
-              <li key={n.id} className={`notif-item notif-${n.kind}`}>
-                <span className="notif-icon">{KIND_ICON[n.kind]}</span>
-                <div className="notif-body">
-                  <p className="notif-title">{n.title}</p>
-                  {n.detail && <p className="notif-detail">{n.detail}</p>}
-                  <p className="notif-time">{timeAgo(n.at)}</p>
+              <li key={n.id} className={`lj-notif-item k-${n.kind}`}>
+                <span className="lj-notif-dot" />
+                <div className="lj-notif-body">
+                  <p className="lj-notif-title">{n.title}</p>
+                  {n.detail && <p className="lj-notif-detail">{n.detail}</p>}
+                  <p className="lj-notif-time">{timeAgo(n.at)}</p>
                 </div>
               </li>
             ))}

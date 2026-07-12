@@ -16,11 +16,11 @@ export default function UsageBar({ pct }: { pct: number }) {
 
   return (
     <>
-      <div className="progress">
+      <div className="lj-meter">
         <span className={cls} style={{ width: `${width}%` }} />
       </div>
       {pct >= 100 && (
-        <p style={{ color: "var(--accent)", fontSize: "0.85rem", fontWeight: 600, marginTop: "0.6rem" }}>
+        <p className="lj-caption" style={{ color: "var(--lj-err)", fontWeight: 500, marginTop: "var(--lj-s2)" }}>
           You&apos;ve reached your monthly limit. Upgrade to keep generating.
         </p>
       )}

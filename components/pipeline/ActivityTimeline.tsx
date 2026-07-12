@@ -19,14 +19,14 @@ export default function ActivityTimeline({ state }: { state: GenerationState }) 
   if (entries.length === 0) return null;
 
   return (
-    <div className="pipeline-activity">
-      <p className="text-caption" style={{ marginBottom: "0.4rem" }}>Activity timeline</p>
-      <ul>
+    <div>
+      <div className="lj-label" style={{ marginBottom: "var(--lj-s2)" }}>Timeline</div>
+      <ul className="lj-timeline">
         {entries.map((e) => (
           <li key={e.key}>
-            <span className="pipeline-activity-dot" />
-            <span className="pipeline-activity-label">{e.label}</span>
-            <span className="pipeline-activity-time mono">
+            <span className="lj-timeline-dot" />
+            <span className="lj-timeline-label">{e.label}</span>
+            <span className="lj-timeline-time">
               {fmtTime(e.ts!.done!)}
               {e.ts!.start != null && ` · ${fmtDuration(e.ts!.done! - e.ts!.start)}`}
             </span>
@@ -34,9 +34,9 @@ export default function ActivityTimeline({ state }: { state: GenerationState }) 
         ))}
         {state.finishedAt && (
           <li>
-            <span className="pipeline-activity-dot pipeline-activity-dot-final" />
-            <span className="pipeline-activity-label">CSV exported</span>
-            <span className="pipeline-activity-time mono">{fmtTime(state.finishedAt)}</span>
+            <span className="lj-timeline-dot final" />
+            <span className="lj-timeline-label">CSV exported</span>
+            <span className="lj-timeline-time">{fmtTime(state.finishedAt)}</span>
           </li>
         )}
       </ul>

@@ -1,6 +1,6 @@
 "use client";
 
-// Shared "nothing here yet" state — every empty page should answer three
+// Shared "nothing here yet" state — every empty surface should answer three
 // questions: what this page does, how to begin, and what a first action
 // looks like. Never just leave a blank page.
 export default function EmptyState({
@@ -19,18 +19,20 @@ export default function EmptyState({
   actionHref?: string;
 }) {
   return (
-    <div className="empty-state card card-bordered">
-      {icon && <div className="empty-state-icon">{icon}</div>}
-      <h3 className="empty-state-title">{title}</h3>
-      <p className="empty-state-desc">{description}</p>
+    <div className="lj-empty">
+      {icon && <div className="lj-empty-ico">{icon}</div>}
+      <h3>{title}</h3>
+      <p>{description}</p>
       {actionLabel && (actionHref ? (
-        <a className="btn btn-primary" href={actionHref}>
+        <a className="lj-btn lj-btn-primary" href={actionHref}>
           {actionLabel}
         </a>
-      ) : (
-        <button type="button" className="btn btn-primary" onClick={onAction}>
+      ) : onAction ? (
+        <button type="button" className="lj-btn lj-btn-primary" onClick={onAction}>
           {actionLabel}
         </button>
+      ) : (
+        <span className="lj-caption">{actionLabel}</span>
       ))}
     </div>
   );

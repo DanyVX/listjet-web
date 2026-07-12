@@ -5,9 +5,8 @@ import Link from "next/link";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { PLAN_INFO, PLAN_LIMITS, type PlanId } from "@/lib/plans";
 import AppShell from "@/components/AppShell";
-import CountUp from "@/components/CountUp";
-import UsageBar from "@/components/UsageBar";
-import { IconTag, IconUpload, IconFile, IconList, IconDownload } from "@/components/Icons";
+import Tooltip from "@/components/Tooltip";
+import { IconArrowRight, IconPlus } from "@/components/Icons";
 
 type UserRow = {
   email: string;
@@ -36,19 +35,16 @@ function timeAgo(iso: string): string {
   return `${Math.round(hrs / 24)}d ago`;
 }
 
-function greeting() {
-  const h = new Date().getHours();
-  if (h < 12) return "Good morning";
-  if (h < 18) return "Good afternoon";
-  if (h < 22) return "Good evening";
-  return "Working late tonight?";
+function runStatus(r: Run): { cls: string; label: string } {
+  if (r.critical_count > 0) return { cls: "lj-badge-err", label: `${r.critical_count} blocking` };
+  if (r.warning_count > 0) return { cls: "lj-badge-warn", label: `${r.warning_count} to review` };
+  return { cls: "lj-badge-ok", label: "Ready" };
 }
 
 export default function DashboardPage() {
   const [user, setUser] = useState<UserRow | null>(null);
   const [displayName, setDisplayName] = useState("");
   const [loading, setLoading] = useState(true);
-  const [showWelcome, setShowWelcome] = useState(false);
   const [runs, setRuns] = useState<Run[] | null>(null);
 
   useEffect(() => {
@@ -63,33 +59,23 @@ export default function DashboardPage() {
         .single();
       if (data) setUser(data as UserRow);
       setLoading(false);
-      try {
-        if (!localStorage.getItem("lj_welcomed")) setShowWelcome(true);
-      } catch {}
       const { data: runData } = await supabaseBrowser
         .from("generation_runs")
         .select("id, keyword, supplier, rows, warning_count, critical_count, created_at")
         .order("created_at", { ascending: false })
-        .limit(5);
+        .limit(8);
       setRuns((runData as Run[]) ?? []);
     }
     load();
   }, []);
 
   const needsAttention = runs?.find((r) => r.critical_count > 0);
-
-  function dismissWelcome() {
-    setShowWelcome(false);
-    try { localStorage.setItem("lj_welcomed", "1"); } catch {}
-  }
-
-  const name = displayName || (user?.email ? user.email.split("@")[0] : "");
   const plan: PlanId = user?.plan && user.plan in PLAN_LIMITS ? user.plan : "none";
   const limit = PLAN_LIMITS[plan];
   const used = user?.listings_used_this_month ?? 0;
   const remaining = Math.max(0, limit - used);
   const pct = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0;
-  const planName = PLAN_INFO[plan].name;
+  const meterState = pct >= 95 ? "crit" : pct >= 80 ? "warn" : "";
   const daysElapsed = user
     ? (() => {
         const cycleStart = new Date(user.usage_reset_at);
@@ -98,164 +84,176 @@ export default function DashboardPage() {
       })()
     : 1;
   const avgPerDay = used > 0 ? (used / daysElapsed).toFixed(1) : "0";
+  const isNew = !loading && runs !== null && runs.length === 0 && used === 0;
 
   return (
-    <AppShell>
-      {showWelcome && (
-        <div className="welcome">
-          <button className="welcome-x" onClick={dismissWelcome} aria-label="Dismiss">✕</button>
-          <h3>Welcome to ListJet 👋</h3>
-          <p>Let&apos;s get your first batch of listings online. About 2 minutes, start to finish.</p>
-          <div className="onboard-steps">
-            <span><b>1</b> Point at a supplier</span>
-            <span><b>2</b> Auto-price & generate</span>
-            <span><b>3</b> Export your CSV</span>
-          </div>
-          <Link href="/tool" className="btn btn-lg">Get started</Link>
-        </div>
-      )}
-
-      <div className="page-head boot-in" style={{ animationDelay: "0ms" }}>
-        <h1 className="page-title">{greeting()}, {name || "there"} 👋</h1>
-        <p className="page-sub">
-          Your activity at a glance.
-          {!loading && !displayName && (
-            <>
-              {" "}·{" "}
-              <Link href="/settings" className="link-accent" style={{ fontSize: "inherit" }}>
-                Set your name
-              </Link>
-            </>
-          )}
-        </p>
-      </div>
-
-      {needsAttention && (
-        <div
-          className="widget boot-in"
-          style={{
-            marginBottom: "1.25rem",
-            animationDelay: "80ms",
-            borderLeft: "3px solid var(--warning)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: "1rem",
-            flexWrap: "wrap",
-          }}
-        >
+    <AppShell
+      title="Overview"
+      actions={
+        <Link href="/tool" className="lj-btn lj-btn-primary lj-btn-sm">
+          <IconPlus /> New batch
+        </Link>
+      }
+    >
+      {isNew ? (
+        <div className="lj-card lj-hero">
           <div>
-            <div style={{ fontWeight: 700, fontSize: "0.94rem" }}>
-              {needsAttention.keyword || "A recent batch"} needs a quick look
-            </div>
-            <div style={{ color: "var(--text-secondary)", fontSize: "0.85rem", marginTop: "0.2rem" }}>
-              {needsAttention.critical_count} blocking issue{needsAttention.critical_count === 1 ? "" : "s"} would likely cause eBay to reject some rows.
-            </div>
+            <h2>Welcome to ListJet{displayName ? `, ${displayName}` : ""}</h2>
+            <p>
+              Turn any supplier&apos;s eBay inventory into upload-ready listings.
+              Your first batch takes about two minutes, start to finish.
+            </p>
           </div>
-          <Link href="/listings" className="btn btn-secondary">Review →</Link>
-        </div>
-      )}
-
-      {/* Quick actions */}
-      <div className="widget boot-in" style={{ marginBottom: "1.25rem", animationDelay: "120ms" }}>
-        <div className="widget-title">Continue working</div>
-        <div className="qa-row">
-          <Link href="/tool" className="qa">
-            <span className="qa-ico"><IconTag /></span>
-            Create listing
-          </Link>
-          <Link href="/exports" className="qa">
-            <span className="qa-ico"><IconDownload /></span>
-            Export CSV
-          </Link>
-          <Link href="/docs" className="qa">
-            <span className="qa-ico"><IconFile /></span>
-            Documentation
-          </Link>
-        </div>
-      </div>
-
-      {/* Stat row */}
-      {loading ? (
-        <div className="grid-4 boot-in" style={{ marginBottom: "1.25rem", animationDelay: "240ms" }}>
-          {[0,1,2,3].map((i) => (
-            <div className="stat-widget" key={i}>
-              <div className="skel skel-line" style={{ width: "50%" }} />
-              <div className="skel" style={{ height: 28, width: "40%", margin: "0.6rem 0 0.3rem" }} />
-              <div className="skel skel-line" style={{ width: "30%" }} />
-            </div>
-          ))}
+          <div className="lj-hero-steps">
+            <div className="lj-hero-step"><b>1</b> Point at a supplier — a seller username and a keyword</div>
+            <div className="lj-hero-step"><b>2</b> ListJet prices every item and checks it for eBay compliance</div>
+            <div className="lj-hero-step"><b>3</b> Download the CSV and upload it through eBay Seller Hub</div>
+          </div>
+          <div className="lj-hero-actions">
+            <Link href="/tool" className="lj-btn lj-btn-primary lj-btn-lg">
+              Generate your first batch <IconArrowRight />
+            </Link>
+            <Link href="/docs" className="lj-link-quiet">Read the guide</Link>
+          </div>
         </div>
       ) : (
-        <div className="grid-4 boot-in" style={{ marginBottom: "1.25rem", animationDelay: "240ms" }}>
-          <Link href="/billing" className="stat-widget clickable">
-            <div className="sw-label">Current plan</div>
-            <div className="sw-value" style={{ fontSize: "1.4rem" }}>{planName}</div>
-            <div className="sw-trend" style={{ color: "var(--text-secondary)" }}>
-              {plan === "none" ? "Free — upgrade any time" : `$${PLAN_INFO[plan].price}/mo`}
+        <>
+          {needsAttention && (
+            <div className="lj-banner lj-banner-warn">
+              <span className="lj-banner-dot" />
+              <div className="lj-banner-body">
+                <strong>{needsAttention.keyword || "A recent batch"} needs a quick look.</strong>{" "}
+                {needsAttention.critical_count} blocking issue{needsAttention.critical_count === 1 ? "" : "s"} would
+                likely cause eBay to reject some rows.
+              </div>
+              <div className="lj-banner-actions">
+                <Link href="/listings" className="lj-btn lj-btn-outline lj-btn-sm">Review</Link>
+              </div>
             </div>
-            <div className="sw-link">Manage billing →</div>
-          </Link>
-          <Link href="/listings" className="stat-widget clickable">
-            <div className="sw-label">
-              Listings this month
-              <span className="tip"><span className="tip-q">?</span><span className="tip-body">Counts every listing row generated across all your runs this month.</span></span>
-            </div>
-            <div className="sw-value"><CountUp end={used} /></div>
-            <div className="sw-trend" style={{ color: "var(--text-secondary)" }}>of {limit.toLocaleString()} included</div>
-            <div className="sw-link">View listings →</div>
-          </Link>
-          <div className="stat-widget">
-            <div className="sw-label">Avg. per day</div>
-            <div className="sw-value"><CountUp end={parseFloat(avgPerDay)} decimals={1} /></div>
-            <div className="sw-trend" style={{ color: "var(--text-secondary)" }}>this billing cycle</div>
-          </div>
-          <div className="stat-widget">
-            <div className="sw-label">Remaining this cycle</div>
-            <div className="sw-value"><CountUp end={remaining} /></div>
-            <div className="sw-trend" style={{ color: "var(--text-secondary)" }}>listings left</div>
-          </div>
-        </div>
-      )}
+          )}
 
-      {/* Usage + activity */}
-      <div className="grid-2-1 boot-in" style={{ animationDelay: "360ms" }}>
-        <div className="widget">
-          <div className="widget-title">Monthly usage</div>
-          <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.85rem", marginBottom: "0.5rem" }}>
-            <span style={{ color: "var(--text-secondary)" }}>{used.toLocaleString()} of {limit.toLocaleString()} listings · {remaining.toLocaleString()} remaining</span>
-            <span style={{ fontWeight: 600 }}>{pct}%</span>
-          </div>
-          <UsageBar pct={pct} />
-          <p style={{ color: "var(--text-secondary)", fontSize: "0.82rem", marginTop: "0.75rem" }}>
-            Resets on {user ? new Date(user.usage_reset_at).toLocaleDateString(undefined, { month: "long", day: "numeric" }) : "—"}.
-            {plan === "none" && (
-              <>
-                {" "}On the Free plan — <Link href="/billing" className="link-accent" style={{ fontSize: "inherit" }}>upgrade</Link> for up to 50,000/month.
-              </>
-            )}
-          </p>
-        </div>
-
-        <div className="widget">
-          <div className="widget-title">Recent activity</div>
-          {runs && runs.length > 0 ? (
-            <div>
-              {runs.slice(0, 4).map((r) => (
-                <div className="activity-item" key={r.id}>
-                  <span className="activity-ico"><IconList /></span>
-                  {r.keyword || "Untitled batch"} — {r.rows} listing{r.rows === 1 ? "" : "s"}
-                  <span className="activity-time">{timeAgo(r.created_at)}</span>
+          {loading ? (
+            <div className="lj-stat-band" aria-hidden>
+              {[0, 1, 2, 3].map((i) => (
+                <div className="lj-stat" key={i}>
+                  <div className="lj-skel" style={{ height: 12, width: "55%" }} />
+                  <div className="lj-skel" style={{ height: 24, width: "40%", marginTop: 6 }} />
+                  <div className="lj-skel" style={{ height: 11, width: "50%", marginTop: 6 }} />
                 </div>
               ))}
             </div>
           ) : (
-            <p style={{ color: "var(--text-secondary)", fontSize: "0.88rem", lineHeight: 1.5 }}>
-              Nothing yet. We&apos;ll keep track of your listing runs and exports here.
-            </p>
+            <div className="lj-stat-band">
+              <Link href="/listings" className="lj-stat">
+                <span className="lj-stat-label">
+                  Listings this cycle
+                  <Tooltip label="Listings this cycle">
+                    Counts every listing row generated across all your runs this billing cycle.
+                  </Tooltip>
+                </span>
+                <span className="lj-stat-value">{used.toLocaleString()}</span>
+                <span className="lj-stat-sub">of {limit.toLocaleString()} included</span>
+              </Link>
+              <div className="lj-stat">
+                <span className="lj-stat-label">Remaining</span>
+                <span className="lj-stat-value">{remaining.toLocaleString()}</span>
+                <span className="lj-stat-sub">
+                  resets {user ? new Date(user.usage_reset_at).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "—"}
+                </span>
+              </div>
+              <div className="lj-stat">
+                <span className="lj-stat-label">Avg. per day</span>
+                <span className="lj-stat-value">{avgPerDay}</span>
+                <span className="lj-stat-sub">this billing cycle</span>
+              </div>
+              <Link href="/billing" className="lj-stat">
+                <span className="lj-stat-label">Plan</span>
+                <span className="lj-stat-value" style={{ fontFamily: "inherit", letterSpacing: "-0.015em" }}>
+                  {PLAN_INFO[plan].name}
+                </span>
+                <span className="lj-stat-sub">
+                  {plan === "none" ? "Upgrade any time" : `$${PLAN_INFO[plan].price}/mo`}
+                </span>
+              </Link>
+            </div>
           )}
-        </div>
-      </div>
+
+          {!loading && (
+            <div style={{ marginTop: "var(--lj-s2)", padding: "0 var(--lj-s1)" }}>
+              <div className="lj-meter">
+                <span className={meterState} style={{ width: `${pct}%` }} />
+              </div>
+              <div style={{ display: "flex", justifyContent: "space-between", marginTop: "var(--lj-s1)" }}>
+                <span className="lj-caption">
+                  {pct}% of monthly quota used
+                  {plan === "none" && (
+                    <>
+                      {" "}· <Link href="/billing" className="lj-link-quiet">upgrade</Link> for up to 50,000/month
+                    </>
+                  )}
+                </span>
+              </div>
+            </div>
+          )}
+
+          <div style={{ marginTop: "var(--lj-s7)" }}>
+            <div className="lj-toolbar">
+              <h2 className="lj-h2">Recent runs</h2>
+              <span className="lj-toolbar-spacer" />
+              {runs && runs.length > 0 && (
+                <Link href="/listings" className="lj-link-quiet" style={{ fontSize: "var(--lj-fs-sm)" }}>
+                  View all
+                </Link>
+              )}
+            </div>
+
+            {runs === null ? (
+              <div className="lj-table-wrap" style={{ padding: "var(--lj-s4)" }}>
+                {[0, 1, 2].map((i) => (
+                  <div className="lj-skel" key={i} style={{ height: 16, margin: "var(--lj-s3) 0" }} />
+                ))}
+              </div>
+            ) : runs.length === 0 ? (
+              <div className="lj-empty">
+                <h3>No runs yet</h3>
+                <p>Generate your first batch and every run will be tracked here.</p>
+                <Link href="/tool" className="lj-btn lj-btn-primary">Generate listings</Link>
+              </div>
+            ) : (
+              <div className="lj-table-wrap">
+                <div className="lj-table-scroll">
+                  <table className="lj-table">
+                    <thead>
+                      <tr>
+                        <th>Batch</th>
+                        <th className="num">Rows</th>
+                        <th>Status</th>
+                        <th style={{ textAlign: "right" }}>When</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {runs.map((r) => {
+                        const st = runStatus(r);
+                        return (
+                          <tr key={r.id}>
+                            <td>
+                              <div className="lj-cell-main">{r.keyword || "Untitled batch"}</div>
+                              <div className="lj-cell-sub">{r.supplier || "—"}</div>
+                            </td>
+                            <td className="num">{r.rows}</td>
+                            <td><span className={`lj-badge ${st.cls}`}>{st.label}</span></td>
+                            <td className="lj-cell-time" style={{ textAlign: "right" }}>{timeAgo(r.created_at)}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+          </div>
+        </>
+      )}
     </AppShell>
   );
 }

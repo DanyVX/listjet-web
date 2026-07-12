@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ListingSummary } from "@/lib/useGenerationStream";
-import { IconSearch, IconChevronDown } from "@/components/Icons";
+import { IconSearch, IconChevronDown, IconLock } from "@/components/Icons";
 
 type SortKey = "row" | "title" | "price" | "category";
 type SortDir = "asc" | "desc";
@@ -126,15 +126,21 @@ export default function ListingsTable({
   }
 
   return (
-    <div className="listings-table-wrap card card-bordered">
-      <div className="lt-toolbar">
-        <p className="side-h" style={{ margin: 0 }}>
-          Listings in this batch <span className="lt-count mono">{filtered.length}</span>
-        </p>
-        <label className="lt-search">
-          <IconSearch />
+    <div style={{ marginBottom: "var(--lj-s4)" }}>
+      <div className="lj-toolbar">
+        <h2 className="lj-h2">
+          Listings in this batch{" "}
+          <span className="lj-caption lj-mono">{filtered.length}</span>
+        </h2>
+        <span className="lj-toolbar-spacer" />
+        <label style={{ position: "relative", display: "inline-flex", alignItems: "center" }}>
+          <span style={{ position: "absolute", left: 8, display: "grid", placeItems: "center", color: "var(--lj-faint)" }}>
+            <IconSearch />
+          </span>
           <input
             type="text"
+            className="lj-input"
+            style={{ width: 240, paddingLeft: 30 }}
             placeholder="Filter by title, SKU, category…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -144,101 +150,110 @@ export default function ListingsTable({
       </div>
 
       {selected.size > 0 && (
-        <div className="lt-bulk-bar">
-          <span className="lt-bulk-count">{selected.size} selected</span>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={() => copySelected("sku")}>
-            {copied === "sku" ? "Copied SKUs ✓" : "Copy SKUs"}
+        <div className="lj-bulkbar">
+          <strong>{selected.size} selected</strong>
+          <button type="button" className="lj-btn lj-btn-outline lj-btn-sm" onClick={() => copySelected("sku")}>
+            {copied === "sku" ? "Copied ✓" : "Copy SKUs"}
           </button>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={() => copySelected("title")}>
-            {copied === "title" ? "Copied titles ✓" : "Copy titles"}
+          <button type="button" className="lj-btn lj-btn-outline lj-btn-sm" onClick={() => copySelected("title")}>
+            {copied === "title" ? "Copied ✓" : "Copy titles"}
           </button>
-          <button type="button" className="lt-bulk-clear" onClick={clearSelection}>
+          <span className="lj-toolbar-spacer" />
+          <button type="button" className="lj-btn lj-btn-ghost lj-btn-sm" onClick={clearSelection}>
             Clear
           </button>
         </div>
       )}
 
-      <div className="listings-table-scroll" onKeyDown={handleKeyDown}>
-        <table className="listings-table">
-          <thead>
-            <tr>
-              <th className="lt-th-check">
-                <input
-                  type="checkbox"
-                  aria-label="Select all rows"
-                  checked={selected.size > 0 && selected.size === filtered.length}
-                  ref={(el) => {
-                    if (el) el.indeterminate = selected.size > 0 && selected.size < filtered.length;
-                  }}
-                  onChange={toggleAll}
-                />
-              </th>
-              {COLUMNS.map((col) => (
-                <th key={col.key} className={col.align === "right" ? "lt-th-right" : undefined}>
-                  <button type="button" className="lt-th-sort" onClick={() => toggleSort(col.key)}>
-                    {col.label}
-                    {sortKey === col.key && (
-                      <span className={`lt-sort-ico ${sortDir === "desc" ? "lt-sort-desc" : ""}`}>
-                        <IconChevronDown />
-                      </span>
-                    )}
-                  </button>
-                </th>
-              ))}
-              <th>SKU</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filtered.map((l) => (
-              <tr
-                key={l.row}
-                id={`listing-row-${l.row}`}
-                ref={(el) => {
-                  refs.current[l.row] = el;
-                }}
-                tabIndex={0}
-                onFocus={() => setActiveRow(l.row)}
-                onClick={() => toggleRow(l.row)}
-                className={[
-                  focusedRow === l.row ? "listing-row-focused" : "",
-                  selected.has(l.row) ? "lt-row-selected" : "",
-                  activeRow === l.row ? "lt-row-active" : "",
-                ]
-                  .filter(Boolean)
-                  .join(" ")}
-              >
-                <td className="lt-th-check" onClick={(e) => e.stopPropagation()}>
+      <div className="lj-table-wrap">
+        <div className="lj-table-scroll" onKeyDown={handleKeyDown}>
+          <table className="lj-table">
+            <thead>
+              <tr>
+                <th className="lj-cell-check">
                   <input
                     type="checkbox"
-                    aria-label={`Select row ${l.row}`}
-                    checked={selected.has(l.row)}
-                    onChange={() => toggleRow(l.row)}
+                    className="lj-check"
+                    aria-label="Select all rows"
+                    checked={selected.size > 0 && selected.size === filtered.length}
+                    ref={(el) => {
+                      if (el) el.indeterminate = selected.size > 0 && selected.size < filtered.length;
+                    }}
+                    onChange={toggleAll}
                   />
-                </td>
-                <td className="mono">{l.row}</td>
-                <td className="listing-title-cell">
-                  {l.image && <img src={l.image} alt="" className="listing-thumb" />}
-                  {l.title}
-                </td>
-                <td className="lt-th-right">
-                  <span className="mono">${l.price.toFixed(2)}</span>
-                  {l.price_source === "manual" && (
-                    <span className="manual-price-badge" title="Price locked manually">🔒 manual</span>
-                  )}
-                </td>
-                <td className="mono">{l.category}</td>
-                <td className="mono">{l.sku}</td>
+                </th>
+                {COLUMNS.map((col) => (
+                  <th key={col.key} className={col.align === "right" ? "num" : undefined}>
+                    <button type="button" className="lj-th-sort" onClick={() => toggleSort(col.key)}>
+                      {col.label}
+                      {sortKey === col.key && (
+                        <span className={sortDir === "desc" ? "desc" : ""} style={{ display: "inline-flex" }}>
+                          <IconChevronDown />
+                        </span>
+                      )}
+                    </button>
+                  </th>
+                ))}
+                <th>SKU</th>
               </tr>
-            ))}
-            {filtered.length === 0 && (
-              <tr>
-                <td colSpan={COLUMNS.length + 2} className="lt-no-results">
-                  No listings match &ldquo;{query}&rdquo;.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {filtered.map((l) => (
+                <tr
+                  key={l.row}
+                  id={`listing-row-${l.row}`}
+                  ref={(el) => {
+                    refs.current[l.row] = el;
+                  }}
+                  tabIndex={0}
+                  onFocus={() => setActiveRow(l.row)}
+                  onClick={() => toggleRow(l.row)}
+                  className={[
+                    focusedRow === l.row ? "lj-row-flash" : "",
+                    selected.has(l.row) ? "is-selected" : "",
+                    activeRow === l.row ? "is-active" : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
+                >
+                  <td className="lj-cell-check" onClick={(e) => e.stopPropagation()}>
+                    <input
+                      type="checkbox"
+                      className="lj-check"
+                      aria-label={`Select row ${l.row}`}
+                      checked={selected.has(l.row)}
+                      onChange={() => toggleRow(l.row)}
+                    />
+                  </td>
+                  <td className="num" style={{ color: "var(--lj-faint)" }}>{l.row}</td>
+                  <td>
+                    <span style={{ display: "flex", alignItems: "center", gap: "var(--lj-s2)" }}>
+                      {l.image && <img src={l.image} alt="" className="lj-thumb" />}
+                      <span className="lj-cell-main">{l.title}</span>
+                    </span>
+                  </td>
+                  <td className="num">
+                    ${l.price.toFixed(2)}
+                    {l.price_source === "manual" && (
+                      <span className="lj-badge lj-badge-gold plain" title="Price set manually" style={{ marginLeft: 6 }}>
+                        <IconLock /> manual
+                      </span>
+                    )}
+                  </td>
+                  <td className="lj-cell-sub">{l.category}</td>
+                  <td className="lj-cell-sub lj-mono">{l.sku}</td>
+                </tr>
+              ))}
+              {filtered.length === 0 && (
+                <tr>
+                  <td colSpan={COLUMNS.length + 2} style={{ textAlign: "center", color: "var(--lj-muted)", padding: "var(--lj-s6)" }}>
+                    No listings match &ldquo;{query}&rdquo;.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   );

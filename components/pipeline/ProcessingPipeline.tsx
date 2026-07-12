@@ -3,22 +3,18 @@
 import { useEffect, useState } from "react";
 import { STAGE_ORDER, type GenerationState, type StageName } from "@/lib/useGenerationStream";
 import LiveCounter from "@/components/LiveCounter";
+import { IconCheck } from "@/components/Icons";
 
 function StageIcon({ status }: { status: "pending" | "active" | "done" }) {
   if (status === "done") {
-    return (
-      <svg className="check-draw" viewBox="0 0 24 24" fill="none" aria-hidden>
-        <circle cx="12" cy="12" r="10" />
-        <path d="M7.5 12.5l3 3 6-6.5" />
-      </svg>
-    );
+    return <span className="lj-run-check" aria-hidden><IconCheck /></span>;
   }
   if (status === "active") {
     // A real progress indicator (filled dot + expanding ring), tied to
     // this specific stage — not a generic decorative spinner.
-    return <span className="pipeline-active-ico" aria-hidden />;
+    return <span className="lj-pulse-dot" aria-hidden />;
   }
-  return <span className="pipeline-dot" aria-hidden />;
+  return <span className="lj-run-dot" aria-hidden />;
 }
 
 function useElapsed(startedAt: number | null, running: boolean) {
@@ -34,11 +30,11 @@ function useElapsed(startedAt: number | null, running: boolean) {
 
 function formatEta(ms: number): string {
   const s = Math.round(ms / 1000);
-  if (s <= 0) return "just a moment";
-  if (s < 60) return `${s} second${s === 1 ? "" : "s"}`;
+  if (s <= 0) return "a moment";
+  if (s < 60) return `${s}s`;
   const m = Math.floor(s / 60);
   const r = s % 60;
-  return `${m} minute${m === 1 ? "" : "s"}${r ? ` ${r} second${r === 1 ? "" : "s"}` : ""}`;
+  return `${m}m${r ? ` ${r}s` : ""}`;
 }
 
 const STAT_DEFS: { key: keyof GenerationState["stats"]; label: string }[] = [
@@ -65,40 +61,40 @@ export default function ProcessingPipeline({ state }: { state: GenerationState }
   const currentItem = state.itemLog[state.itemLog.length - 1];
 
   return (
-    <div className="pipeline card card-bordered">
-      <ol className="pipeline-stages">
+    <div className="lj-card">
+      <ol className="lj-run-stages">
         {STAGE_ORDER.map(({ key, label }) => {
           const status = state.stages[key];
           const isGenerating = key === "generating";
           return (
-            <li key={key} className={`pipeline-stage pipeline-stage-${status}`}>
-              <div className="pipeline-stage-row">
+            <li key={key} className={`lj-run-stage ${status === "active" ? "active" : status === "done" ? "done" : ""}`}>
+              <div className="lj-run-stage-row">
                 <StageIcon status={status} />
-                <span className="pipeline-stage-label">{label}</span>
+                <span className="lj-run-stage-label">{label}</span>
                 {status === "active" && isGenerating && state.itemTotal > 0 && (
-                  <span className="pipeline-stage-meta mono">
+                  <span className="lj-run-stage-meta">
                     {state.itemIndex} / {state.itemTotal}
                   </span>
                 )}
               </div>
 
               {status === "active" && isGenerating && state.itemTotal > 0 && (
-                <div className="pipeline-progress-block">
-                  <div className="pipeline-progress-bar">
-                    <div className="pipeline-progress-fill" style={{ width: `${pct}%` }} />
+                <div className="lj-run-progress">
+                  <div className="lj-meter">
+                    <span style={{ width: `${pct}%` }} />
                   </div>
-                  <div className="pipeline-progress-meta">
-                    <span className="mono">{pct}%</span>
-                    {etaMs !== null && <span>Est. time remaining: <span className="mono">{formatEta(etaMs)}</span></span>}
+                  <div className="lj-run-progress-meta">
+                    <span>{pct}%</span>
+                    {etaMs !== null && <span>~{formatEta(etaMs)} left</span>}
                   </div>
                   {/* Current operation is always visible during an active run —
                       no dead air while the user waits. */}
-                  <p className="pipeline-current-op">
+                  <p className="lj-run-op">
                     {currentItem ? (
                       <>
-                        {currentItem.status === "fetching" && `Fetching details for “${currentItem.title || currentItem.item_id}”…`}
-                        {currentItem.status === "built" && `Built listing for “${currentItem.title}” — $${(currentItem.price ?? 0).toFixed(2)}`}
-                        {currentItem.status === "skipped" && `Skipped item ${currentItem.item_id}: ${currentItem.reason}`}
+                        {currentItem.status === "fetching" && `Fetching “${currentItem.title || currentItem.item_id}”`}
+                        {currentItem.status === "built" && `Built “${currentItem.title}” — $${(currentItem.price ?? 0).toFixed(2)}`}
+                        {currentItem.status === "skipped" && `Skipped ${currentItem.item_id}: ${currentItem.reason}`}
                       </>
                     ) : (
                       "Starting…"
@@ -110,7 +106,7 @@ export default function ProcessingPipeline({ state }: { state: GenerationState }
               {status === "done" && (
                 <button
                   type="button"
-                  className="pipeline-log-toggle"
+                  className="lj-run-detail-toggle"
                   onClick={() => setLogOpen((o) => ({ ...o, [key]: !o[key] }))}
                 >
                   {logOpen[key] ? "Hide details" : "View details"}
@@ -125,11 +121,11 @@ export default function ProcessingPipeline({ state }: { state: GenerationState }
         })}
       </ol>
 
-      <div className="stat-strip pipeline-stat-strip">
+      <div className="lj-stat-strip" style={{ borderTop: "1px solid var(--lj-border-subtle)" }}>
         {STAT_DEFS.map((d) => (
-          <div key={d.key} className="stat-strip-item">
-            <span className="stat-strip-num mono"><LiveCounter value={state.stats[d.key]} /></span>
-            <span className="stat-strip-label">{d.label}</span>
+          <div key={d.key} className="lj-strip-item">
+            <span className="lj-strip-num"><LiveCounter value={state.stats[d.key]} /></span>
+            <span className="lj-strip-label">{d.label}</span>
           </div>
         ))}
       </div>
@@ -142,7 +138,7 @@ function StageDetails({ stage, state }: { stage: StageName; state: GenerationSta
     const built = state.itemLog.filter((i) => i.status === "built").length;
     const skipped = state.itemLog.filter((i) => i.status === "skipped").length;
     return (
-      <div className="pipeline-log">
+      <div className="lj-run-detail">
         <p>Processed {state.itemLog.length} item(s) — {built} built, {skipped} skipped.</p>
         {skipped > 0 && (
           <ul>
@@ -158,23 +154,23 @@ function StageDetails({ stage, state }: { stage: StageName; state: GenerationSta
   }
   if (stage === "validating") {
     return (
-      <div className="pipeline-log">
+      <div className="lj-run-detail">
         <p>
           {state.stats.errorsFound} critical issue{state.stats.errorsFound === 1 ? "" : "s"}, {state.stats.warningsFound} warning{state.stats.warningsFound === 1 ? "" : "s"} found.
-          Full breakdown is in the Project Health panel below once export finishes.
+          The full breakdown appears in the readiness report once export finishes.
         </p>
       </div>
     );
   }
   if (stage === "searching") {
     return (
-      <div className="pipeline-log">
+      <div className="lj-run-detail">
         <p>Found {state.itemTotal} item(s) to process after removing anything already listed.</p>
       </div>
     );
   }
   return (
-    <div className="pipeline-log">
+    <div className="lj-run-detail">
       <p>Done.</p>
     </div>
   );

@@ -7,11 +7,7 @@ import { showToast } from "@/components/ToastHost";
 import { IconCheck, IconSun, IconMoon } from "@/components/Icons";
 import { clearNotifications, getToastsEnabled, setToastsEnabled } from "@/lib/notifications";
 
-const TABS = ["Profile", "Appearance", "Notifications", "Danger Zone"] as const;
-type Tab = typeof TABS[number];
-
 export default function SettingsPage() {
-  const [tab, setTab] = useState<Tab>("Profile");
   const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [saving, setSaving] = useState(false);
@@ -58,150 +54,152 @@ export default function SettingsPage() {
   }
 
   return (
-    <AppShell>
-      <div className="page-head">
-        <h1 className="page-title">Settings</h1>
-        <p className="page-sub">Manage your account and preferences.</p>
-      </div>
-
-      <div className="tabs" role="tablist">
-        {TABS.map((t) => (
-          <button
-            key={t}
-            role="tab"
-            aria-selected={tab === t}
-            className={`tab ${tab === t ? "active" : ""}`}
-            onClick={() => setTab(t)}
-          >
-            {t}
-          </button>
-        ))}
-      </div>
-
-      {tab === "Profile" && (
-        <div className="widget" style={{ maxWidth: 520 }}>
-          <div className="widget-title">Profile</div>
-          <div className="field">
-            <label htmlFor="settings-email">Email</label>
-            <input id="settings-email" value={email} disabled />
-          </div>
-          <div className="field">
-            <label htmlFor="settings-name">Display name</label>
-            <input
-              id="settings-name"
-              value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
-              placeholder={email ? email.split("@")[0] : "Your name"}
-              maxLength={60}
-            />
-          </div>
-          <button
-            className={`btn btn-primary ${justSaved ? "btn-just-saved" : ""}`}
-            style={{ marginTop: "0.5rem" }}
-            onClick={saveProfile}
-            disabled={saving}
-          >
-            {justSaved ? (<><IconCheck /> Saved</>) : saving ? "Saving…" : "Save changes"}
-          </button>
-        </div>
-      )}
-
-      {tab === "Appearance" && (
-        <div className="widget" style={{ maxWidth: 520 }}>
-          <div className="widget-title">Appearance</div>
-          <p className="text-body" style={{ marginBottom: "0.9rem" }}>
-            Choose how ListJet looks on this device. Your choice is saved locally and applied immediately.
-          </p>
-          <div className="theme-picker" role="radiogroup" aria-label="Theme">
-            <button
-              type="button"
-              role="radio"
-              aria-checked={theme === "light"}
-              className={`theme-option ${theme === "light" ? "active" : ""}`}
-              onClick={() => applyTheme("light")}
-            >
-              <IconSun /> Light
-            </button>
-            <button
-              type="button"
-              role="radio"
-              aria-checked={theme === "dark"}
-              className={`theme-option ${theme === "dark" ? "active" : ""}`}
-              onClick={() => applyTheme("dark")}
-            >
-              <IconMoon /> Dark
-            </button>
-          </div>
-        </div>
-      )}
-
-      {tab === "Notifications" && (
-        <div className="widget" style={{ maxWidth: 520 }}>
-          <div className="widget-title">Notifications</div>
-          <div className="settings-toggle-row">
-            <div>
-              <div className="settings-toggle-label">Toast pop-ups</div>
-              <p className="text-body">Show a brief pop-up in the corner for exports, saves, and errors.</p>
+    <AppShell title="Settings">
+      <div className="lj-settings">
+        <div className="lj-card">
+          <div className="lj-card-head"><h2 className="lj-h2">Profile</h2></div>
+          <div className="lj-card-section">
+            <div className="lj-composer-fields">
+              <div className="lj-field">
+                <label className="lj-field-label" htmlFor="settings-email">Email</label>
+                <input id="settings-email" className="lj-input" value={email} disabled />
+              </div>
+              <div className="lj-field">
+                <label className="lj-field-label" htmlFor="settings-name">Display name</label>
+                <input
+                  id="settings-name"
+                  className="lj-input"
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  placeholder={email ? email.split("@")[0] : "Your name"}
+                  maxLength={60}
+                />
+              </div>
             </div>
+          </div>
+          <div className="lj-card-foot">
             <button
-              type="button"
-              role="switch"
-              aria-checked={toastsOn}
-              className={`switch ${toastsOn ? "on" : ""}`}
-              onClick={() => toggleToasts(!toastsOn)}
+              className={`lj-btn lj-btn-primary ${justSaved ? "lj-btn-saved" : ""}`}
+              onClick={saveProfile}
+              disabled={saving}
             >
-              <span className="switch-knob" />
+              {justSaved ? (<><IconCheck /> Saved</>) : saving ? "Saving…" : "Save changes"}
             </button>
           </div>
-          <div className="settings-toggle-row" style={{ borderTop: "1px solid var(--border-subtle)", paddingTop: "0.9rem", marginTop: "0.9rem" }}>
-            <div>
-              <div className="settings-toggle-label">Notification history</div>
-              <p className="text-body">
-                Export results and validation alerts are always logged to the bell icon in the top bar.
-              </p>
-            </div>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => { clearNotifications(); showToast("Notification history cleared"); }}
-            >
-              Clear history
-            </button>
-          </div>
-          <p className="text-caption" style={{ marginTop: "1rem", textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>
-            Email digests for completed runs and monthly usage summaries are on the roadmap — not available yet.
-          </p>
         </div>
-      )}
 
-      {tab === "Danger Zone" && (
-        <div className="widget" style={{ maxWidth: 520, borderColor: "var(--error)" }}>
-          <div className="widget-title" style={{ color: "var(--error)" }}>Danger zone</div>
-          <p style={{ color: "var(--text-secondary)", fontSize: "0.9rem", lineHeight: 1.5, marginBottom: "1rem" }}>
-            Deleting your account is permanent and removes all your data. This can&apos;t be undone.
-          </p>
-          {!confirmDelete ? (
-            <button
-              className="btn btn-secondary"
-              style={{ borderColor: "var(--error)", color: "var(--error)" }}
-              onClick={() => setConfirmDelete(true)}
-            >
-              Delete account
-            </button>
-          ) : (
-            <div>
-              <p style={{ fontSize: "0.9rem", lineHeight: 1.55, marginBottom: "0.75rem" }}>
-                While ListJet is in early access, deletions are handled manually. Message{" "}
-                <a href="https://x.com/listjet" target="_blank" rel="noopener noreferrer" style={{ color: "var(--accent)" }}>@listjet on X</a>{" "}
-                from this account&apos;s email and your account and data will be removed within 48 hours.
-              </p>
-              <button className="btn btn-secondary" onClick={() => setConfirmDelete(false)}>
-                Never mind
+        <div className="lj-card">
+          <div className="lj-card-head"><h2 className="lj-h2">Appearance</h2></div>
+          <div className="lj-card-section">
+            <div className="lj-setting-row">
+              <div className="lj-setting-info">
+                <div className="lj-setting-title">Theme</div>
+                <div className="lj-setting-desc">
+                  Saved locally on this device and applied immediately.
+                </div>
+              </div>
+              <div className="lj-seg" role="radiogroup" aria-label="Theme">
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={theme === "light"}
+                  className={`lj-seg-btn ${theme === "light" ? "active" : ""}`}
+                  onClick={() => applyTheme("light")}
+                >
+                  <IconSun /> Light
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={theme === "dark"}
+                  className={`lj-seg-btn ${theme === "dark" ? "active" : ""}`}
+                  onClick={() => applyTheme("dark")}
+                >
+                  <IconMoon /> Dark
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="lj-card">
+          <div className="lj-card-head"><h2 className="lj-h2">Notifications</h2></div>
+          <div className="lj-card-section">
+            <div className="lj-setting-row">
+              <div className="lj-setting-info">
+                <div className="lj-setting-title">Toast pop-ups</div>
+                <div className="lj-setting-desc">
+                  Show a brief pop-up in the corner for exports, saves, and errors.
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={toastsOn}
+                className={`lj-switch ${toastsOn ? "on" : ""}`}
+                onClick={() => toggleToasts(!toastsOn)}
+              />
+            </div>
+            <div className="lj-setting-row">
+              <div className="lj-setting-info">
+                <div className="lj-setting-title">Notification history</div>
+                <div className="lj-setting-desc">
+                  Export results and validation alerts are always logged to the bell icon in the header.
+                </div>
+              </div>
+              <button
+                type="button"
+                className="lj-btn lj-btn-outline lj-btn-sm"
+                onClick={() => { clearNotifications(); showToast("Notification history cleared"); }}
+              >
+                Clear history
               </button>
             </div>
-          )}
+            <div className="lj-setting-row">
+              <div className="lj-setting-info">
+                <div className="lj-setting-title">Email digests</div>
+                <div className="lj-setting-desc">
+                  Digests for completed runs and monthly usage summaries are on the roadmap — not available yet.
+                </div>
+              </div>
+              <span className="lj-badge lj-badge-neutral plain">Soon</span>
+            </div>
+          </div>
         </div>
-      )}
+
+        <div className="lj-card danger">
+          <div className="lj-card-head">
+            <h2 className="lj-h2" style={{ color: "var(--lj-err)" }}>Danger zone</h2>
+          </div>
+          <div className="lj-card-section">
+            <div className="lj-setting-row">
+              <div className="lj-setting-info">
+                <div className="lj-setting-title">Delete account</div>
+                <div className="lj-setting-desc">
+                  Permanent — removes all your data and can&apos;t be undone.
+                </div>
+              </div>
+              {!confirmDelete && (
+                <button className="lj-btn lj-btn-danger lj-btn-sm" onClick={() => setConfirmDelete(true)}>
+                  Delete account
+                </button>
+              )}
+            </div>
+            {confirmDelete && (
+              <div style={{ marginTop: "var(--lj-s3)", background: "var(--lj-inset)", borderRadius: "var(--lj-r-md)", padding: "var(--lj-s3)" }}>
+                <p className="lj-caption" style={{ marginBottom: "var(--lj-s3)" }}>
+                  While ListJet is in early access, deletions are handled manually. Message{" "}
+                  <a href="https://x.com/listjet" target="_blank" rel="noopener noreferrer" className="lj-link">@listjet on X</a>{" "}
+                  from this account&apos;s email and your account and data will be removed within 48 hours.
+                </p>
+                <button className="lj-btn lj-btn-outline lj-btn-sm" onClick={() => setConfirmDelete(false)}>
+                  Never mind
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
     </AppShell>
   );
 }

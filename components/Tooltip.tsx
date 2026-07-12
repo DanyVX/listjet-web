@@ -18,7 +18,7 @@ export default function Tooltip({
 
   return (
     <span
-      className="lj-tip-wrap"
+      className="lj-tooltip-wrap"
       onMouseEnter={() => setOpen(true)}
       onMouseLeave={() => setOpen(false)}
       onFocus={() => setOpen(true)}
@@ -26,7 +26,7 @@ export default function Tooltip({
     >
       <button
         type="button"
-        className="lj-tip-trigger"
+        className="lj-tooltip-trigger"
         aria-describedby={id}
         aria-label={`What is this? ${label}`}
         onClick={(e) => {
@@ -37,7 +37,7 @@ export default function Tooltip({
         ?
       </button>
       {open && (
-        <span role="tooltip" id={id} className="lj-tip-bubble">
+        <span role="tooltip" id={id} className="lj-tooltip-bubble">
           {children}
         </span>
       )}
@@ -48,7 +48,7 @@ export default function Tooltip({
 // Inline label + tooltip helper — the common case of "Field Name [?]".
 export function TipLabel({ text, children }: { text: string; children: React.ReactNode }) {
   return (
-    <span style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem" }}>
+    <span style={{ display: "inline-flex", alignItems: "center", gap: "var(--lj-s1)" }}>
       {text}
       <Tooltip label={text}>{children}</Tooltip>
     </span>

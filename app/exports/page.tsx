@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import AppShell from "@/components/AppShell";
-import { IconDownload, IconSearch } from "@/components/Icons";
+import { IconDownload, IconSearch, IconPlus } from "@/components/Icons";
 
 type Run = {
   id: string;
@@ -79,7 +79,7 @@ export default function ExportsPage() {
 
   const counts = useMemo(() => {
     const base = { all: runs?.length ?? 0, clean: 0, issues: 0 };
-    runs?.forEach((r) => { r.critical_count > 0 ? base.issues++ : base.clean++; });
+    runs?.forEach((r) => { if (r.critical_count > 0) base.issues++; else base.clean++; });
     return base;
   }, [runs]);
 
@@ -125,120 +125,148 @@ export default function ExportsPage() {
     }
   }
 
+  const FILTERS: { key: StatusFilter; label: string; count: number }[] = [
+    { key: "all", label: "All", count: counts.all },
+    { key: "clean", label: "Clean", count: counts.clean },
+    { key: "issues", label: "Had issues", count: counts.issues },
+  ];
+
   return (
-    <AppShell>
-      <div className="page-head">
-        <h1 className="text-h1">Exports</h1>
-        <p className="text-body">A record of every CSV you&apos;ve generated. Files download at generation time — re-run a batch here to produce a fresh CSV.</p>
-      </div>
+    <AppShell title="Exports">
+      <p className="lj-page-intro">
+        A record of every CSV you&apos;ve generated. Files download at generation
+        time — re-run a batch to produce a fresh CSV.
+      </p>
 
       {runs === null ? (
-        <div className="row-list">
+        <div className="lj-table-wrap" style={{ padding: "var(--lj-s4)" }}>
           {[0, 1, 2].map((i) => (
-            <div className="row" key={i}>
-              <div className="skel skel-line" style={{ width: "40%" }} />
-            </div>
+            <div className="lj-skel" key={i} style={{ height: 16, margin: "var(--lj-s3) 0" }} />
           ))}
         </div>
       ) : runs.length === 0 ? (
-        <div className="empty">
-          <div className="empty-ico"><IconDownload /></div>
+        <div className="lj-empty">
+          <div className="lj-empty-ico"><IconDownload /></div>
           <h3>No exports yet</h3>
           <p>Exports will appear here after your first listing run.</p>
-          <Link href="/tool" className="btn btn-primary btn-lg">Start a run</Link>
+          <Link href="/tool" className="lj-btn lj-btn-primary">Start a run</Link>
         </div>
       ) : (
         <>
-          <div className="runs-toolbar">
-            <label className="runs-search">
-              <IconSearch />
+          <div className="lj-toolbar">
+            <label style={{ position: "relative", display: "inline-flex", alignItems: "center" }}>
+              <span style={{ position: "absolute", left: 8, display: "grid", placeItems: "center", color: "var(--lj-faint)" }}>
+                <IconSearch />
+              </span>
               <input
                 type="text"
+                className="lj-input"
+                style={{ width: 240, paddingLeft: 30 }}
                 placeholder="Search keyword or supplier…"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 aria-label="Search exports"
               />
             </label>
-            <div className="runs-chips">
-              <button type="button" className={`runs-chip ${status === "all" ? "active" : ""}`} onClick={() => setStatus("all")}>All {counts.all}</button>
-              <button type="button" className={`runs-chip ${status === "clean" ? "active" : ""}`} onClick={() => setStatus("clean")}>Clean {counts.clean}</button>
-              <button type="button" className={`runs-chip ${status === "issues" ? "active" : ""}`} onClick={() => setStatus("issues")}>Had issues {counts.issues}</button>
+            <div className="lj-seg" role="tablist" aria-label="Filter by status">
+              {FILTERS.map((f) => (
+                <button
+                  key={f.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={status === f.key}
+                  className={`lj-seg-btn ${status === f.key ? "active" : ""}`}
+                  onClick={() => setStatus(f.key)}
+                >
+                  {f.label} <span className="lj-seg-count">{f.count}</span>
+                </button>
+              ))}
             </div>
-            <select className="runs-sort" value={sort} onChange={(e) => setSort(e.target.value as SortMode)} aria-label="Sort exports">
-              <option value="newest">Newest first</option>
-              <option value="oldest">Oldest first</option>
-              <option value="rows">Most rows</option>
-              <option value="size">Largest file</option>
-            </select>
+            <span className="lj-toolbar-spacer" />
+            <span className="lj-select-wrap">
+              <select className="lj-select" style={{ width: "auto", height: 28, fontSize: "var(--lj-fs-sm)" }} value={sort} onChange={(e) => setSort(e.target.value as SortMode)} aria-label="Sort exports">
+                <option value="newest">Newest first</option>
+                <option value="oldest">Oldest first</option>
+                <option value="rows">Most rows</option>
+                <option value="size">Largest file</option>
+              </select>
+            </span>
           </div>
 
           {selected.size > 0 && (
-            <div className="runs-bulk-bar">
-              <span className="runs-bulk-count">{selected.size} selected</span>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={copyKeywords}>
+            <div className="lj-bulkbar">
+              <strong>{selected.size} selected</strong>
+              <button type="button" className="lj-btn lj-btn-outline lj-btn-sm" onClick={copyKeywords}>
                 {copied ? "Copied ✓" : "Copy keywords"}
               </button>
-              <button type="button" className="runs-bulk-clear" onClick={clearSelection}>Clear</button>
+              <span className="lj-toolbar-spacer" />
+              <button type="button" className="lj-btn lj-btn-ghost lj-btn-sm" onClick={clearSelection}>Clear</button>
             </div>
           )}
 
           {filtered.length === 0 ? (
-            <div className="empty">
-              <div className="empty-ico"><IconSearch /></div>
+            <div className="lj-empty">
+              <div className="lj-empty-ico"><IconSearch /></div>
               <h3>No matches</h3>
               <p>Try a different search term or clear the status filter.</p>
             </div>
           ) : (
-            <div className="runs-grid exports" onKeyDown={handleKeyDown}>
-              <div className="runs-grid-head">
-                <span />
-                <span>Batch</span>
-                <span className="runs-col-num">Rows</span>
-                <span className="runs-col-num">Size</span>
-                <span>Status</span>
-                <span className="runs-col-time">When</span>
-                <span className="runs-col-action" />
+            <div className="lj-table-wrap">
+              <div className="lj-table-scroll" onKeyDown={handleKeyDown}>
+                <table className="lj-table">
+                  <thead>
+                    <tr>
+                      <th className="lj-cell-check" />
+                      <th>Batch</th>
+                      <th className="num">Rows</th>
+                      <th className="num">Size</th>
+                      <th>Status</th>
+                      <th style={{ textAlign: "right" }}>When</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filtered.map((r) => (
+                      <tr
+                        key={r.id}
+                        className={[selected.has(r.id) ? "is-selected" : "", activeId === r.id ? "is-active" : ""].filter(Boolean).join(" ")}
+                        tabIndex={0}
+                        onFocus={() => setActiveId(r.id)}
+                        onClick={() => toggleRow(r.id)}
+                      >
+                        <td className="lj-cell-check" onClick={(e) => e.stopPropagation()}>
+                          <input
+                            type="checkbox"
+                            className="lj-check"
+                            checked={selected.has(r.id)}
+                            onChange={() => toggleRow(r.id)}
+                            aria-label={`Select ${r.keyword || "batch"}`}
+                          />
+                        </td>
+                        <td>
+                          <div className="lj-cell-main">{r.keyword || "Untitled batch"}</div>
+                          <div className="lj-cell-sub">{r.supplier || "—"}</div>
+                        </td>
+                        <td className="num">{r.rows}</td>
+                        <td className="num">{fmtBytes(r.csv_size_bytes)}</td>
+                        <td>
+                          {r.critical_count > 0 ? (
+                            <span className="lj-badge lj-badge-err">{r.critical_count} blocking</span>
+                          ) : r.warning_count > 0 ? (
+                            <span className="lj-badge lj-badge-warn">{r.warning_count} warning{r.warning_count === 1 ? "" : "s"}</span>
+                          ) : (
+                            <span className="lj-badge lj-badge-ok">Clean</span>
+                          )}
+                        </td>
+                        <td className="lj-cell-time" style={{ textAlign: "right" }}>{fmtDate(r.created_at)}</td>
+                        <td style={{ textAlign: "right" }} onClick={(e) => e.stopPropagation()}>
+                          <Link href="/tool" className="lj-link-quiet" style={{ fontSize: "var(--lj-fs-sm)" }}>Re-run →</Link>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
-              {filtered.map((r) => (
-                <div
-                  key={r.id}
-                  className={`runs-row ${selected.has(r.id) ? "selected" : ""} ${activeId === r.id ? "active" : ""}`}
-                  tabIndex={0}
-                  onFocus={() => setActiveId(r.id)}
-                  onClick={() => toggleRow(r.id)}
-                >
-                  <span className="runs-col-check" onClick={(e) => e.stopPropagation()}>
-                    <input
-                      type="checkbox"
-                      checked={selected.has(r.id)}
-                      onChange={() => toggleRow(r.id)}
-                      aria-label={`Select ${r.keyword || "batch"}`}
-                    />
-                  </span>
-                  <span className="runs-col-title">
-                    <div className="runs-cell-title">{r.keyword || "Untitled batch"}</div>
-                    <div className="runs-cell-sub">{r.supplier || "—"}</div>
-                  </span>
-                  <span className="runs-col-num mono">{r.rows}</span>
-                  <span className="runs-col-num mono">{fmtBytes(r.csv_size_bytes)}</span>
-                  <span className="runs-col-status">
-                    {r.critical_count > 0 ? (
-                      <span className="badge-pill" style={{ background: "rgba(220,38,38,0.12)", color: "var(--error)" }}>
-                        {r.critical_count} blocking issue{r.critical_count === 1 ? "" : "s"}
-                      </span>
-                    ) : r.warning_count > 0 ? (
-                      <span className="badge-pill warn">{r.warning_count} warning{r.warning_count === 1 ? "" : "s"}</span>
-                    ) : (
-                      <span className="badge-pill ok">Exported clean</span>
-                    )}
-                  </span>
-                  <span className="runs-col-time">{fmtDate(r.created_at)}</span>
-                  <span className="runs-col-action" onClick={(e) => e.stopPropagation()}>
-                    <Link href="/tool" className="link-accent" style={{ fontSize: "0.82rem" }}>Re-run →</Link>
-                  </span>
-                </div>
-              ))}
             </div>
           )}
         </>
