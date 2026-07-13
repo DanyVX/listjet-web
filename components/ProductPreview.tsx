@@ -119,7 +119,7 @@ export default function ProductPreview() {
                 <div className="mini-card"><div className="n">9,688</div><div className="l">Remaining</div></div>
               </div>
               <div className="mini-row"><span>Monthly usage</span><span>3.1%</span></div>
-              <div className="mini-bar"><span style={{ width: "3%" }} /></div>
+              <div className="mini-bar"><span style={{ width: "52%" }} /></div>
             </div>
           </div>
         </div>
@@ -152,8 +152,8 @@ export default function ProductPreview() {
               <div className="mini-h">Billing &amp; Usage</div>
               <div className="mini-sub">Manage your plan, usage, and payment history.</div>
               <div className="mini-row"><span>Plan</span><span>Starter — $19/mo</span></div>
-              <div className="mini-row"><span>Monthly usage</span><span>312 / 5,000</span></div>
-              <div className="mini-bar"><span style={{ width: "3%" }} /></div>
+              <div className="mini-row"><span>Monthly usage</span><span>312 / 600</span></div>
+              <div className="mini-bar"><span style={{ width: "52%" }} /></div>
               <div className="mini-row"><span>Renews</span><span>August 1</span></div>
             </div>
           </div>

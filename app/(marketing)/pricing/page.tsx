@@ -7,7 +7,7 @@ import { pageMetadata } from "@/lib/site";
 export const metadata = pageMetadata({
   title: "Pricing — ListJet",
   description:
-    "Start free with 100 listings a month, no card required. Paid plans from $19/mo for bulk eBay listing generation, up to 50,000 listings a month.",
+    "Start free with 25 listings a month, no card required. Paid plans from $19/mo for bulk eBay listing generation, up to 3,000 listings a month.",
   path: "/pricing",
 });
 
@@ -49,8 +49,8 @@ export default function Pricing() {
                 <div className="price-num">$0<span style={{ fontSize: "1rem", color: "var(--text-secondary)", fontWeight: 400 }}>/mo</span></div>
                 <p className="price-desc">Try ListJet, no card required</p>
                 <ul className="price-feat">
-                  <li>100 listings / month</li>
-                  <li>10 listings / day</li>
+                  <li>25 listings / month</li>
+                  <li>5 listings / day</li>
                   <li>Any eBay seller as source</li>
                   <li>Custom pricing formula</li>
                   <li>CSV export</li>
@@ -68,13 +68,13 @@ export default function Pricing() {
                 <div className="price-num">$19<span style={{ fontSize: "1rem", color: "var(--text-secondary)", fontWeight: 400 }}>/mo</span></div>
                 <p className="price-desc">Getting started with dropshipping</p>
                 <ul className="price-feat">
-                  <li>5,000 listings / month</li>
-                  <li>200 listings / day</li>
+                  <li>600 listings / month</li>
+                  <li>60 listings / day</li>
                   <li>Everything in Free</li>
                   <li>Duplicate protection</li>
                   <li>eBay Motors + general</li>
                 </ul>
-                <p className="price-example">≈ $0.002 per listing</p>
+                <p className="price-example">2× the volume of comparable tools, for less</p>
                 <Link href="/signup" className="btn btn-secondary btn-lg" style={{ width: "100%", textAlign: "center" }}>
                   Get started
                 </Link>
@@ -88,12 +88,12 @@ export default function Pricing() {
                 <div className="price-num">$49<span style={{ fontSize: "1rem", color: "var(--text-secondary)", fontWeight: 400 }}>/mo</span></div>
                 <p className="price-desc">Running a steady eBay store</p>
                 <ul className="price-feat">
-                  <li>25,000 listings / month</li>
-                  <li>1,000 listings / day</li>
+                  <li>1,600 listings / month</li>
+                  <li>160 listings / day</li>
                   <li>Everything in Starter</li>
                   <li>Faster generation during peak hours</li>
                 </ul>
-                <p className="price-example">≈ $0.001 per listing</p>
+                <p className="price-example">≈ 3¢ per listing — under half the market rate</p>
                 <Link href="/signup" className="btn btn-primary btn-lg" style={{ width: "100%", textAlign: "center" }}>
                   Get started
                 </Link>
@@ -106,12 +106,12 @@ export default function Pricing() {
                 <div className="price-num">$99<span style={{ fontSize: "1rem", color: "var(--text-secondary)", fontWeight: 400 }}>/mo</span></div>
                 <p className="price-desc">Your full-time operation</p>
                 <ul className="price-feat">
-                  <li>50,000 listings / month</li>
-                  <li>2,000 listings / day</li>
+                  <li>3,000 listings / month</li>
+                  <li>300 listings / day</li>
                   <li>Everything in Professional</li>
                   <li>Built for daily bulk runs</li>
                 </ul>
-                <p className="price-example">≈ $0.0005 per listing</p>
+                <p className="price-example">≈ 3¢ per listing at full-time scale</p>
                 <Link href="/signup" className="btn btn-secondary btn-lg" style={{ width: "100%", textAlign: "center" }}>
                   Get started
                 </Link>

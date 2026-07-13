@@ -14,7 +14,7 @@ const howToSchema = {
     "Create an account, choose a plan, generate listings from any eBay seller, and upload the CSV through eBay Seller Hub.",
   step: [
     { "@type": "HowToStep", name: "Create an account", text: "Sign up with your email — nothing else to set up." },
-    { "@type": "HowToStep", name: "Choose a plan", text: "Every account starts on the Free plan (100 listings/month). Upgrade to Starter, Professional, or Business from Billing & Usage when you need more volume." },
+    { "@type": "HowToStep", name: "Choose a plan", text: "Every account starts on the Free plan (25 listings/month). Upgrade to Starter, Professional, or Business from Billing & Usage when you need more volume." },
     { "@type": "HowToStep", name: "Generate listings", text: "Enter the supplier's eBay username, keyword, filters, and your pricing formula, then click generate." },
     { "@type": "HowToStep", name: "Review pricing", text: "Every listing is priced automatically by your margin formula, accounting for fees, ads, and target profit." },
     { "@type": "HowToStep", name: "Export your CSV", text: "Download the CSV — it's already formatted for eBay's bulk upload tool." },
@@ -174,7 +174,7 @@ export default function Docs() {
           <h2 id="troubleshooting">Troubleshooting</h2>
           <h3>Daily limit reached</h3>
           <p>
-            Each plan has a daily cap (10/day on Free, up to 5,000/day on
+            Each plan has a daily cap (5/day on Free, up to 300/day on
             Business). Generation resumes at midnight UTC, or upgrade from{" "}
             <a href="/billing">Billing & Usage</a> for a higher cap.
           </p>
