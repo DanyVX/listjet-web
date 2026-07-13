@@ -188,7 +188,7 @@ export default function DashboardPage() {
                   {pct}% of monthly quota used
                   {plan === "none" && (
                     <>
-                      {" "}· <Link href="/billing" className="lj-link-quiet">upgrade</Link> for up to 50,000/month
+                      {" "}· <Link href="/billing" className="lj-link-quiet">upgrade</Link> for up to 3,000/month
                     </>
                   )}
                 </span>

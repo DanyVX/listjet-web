@@ -99,7 +99,7 @@ export default function Home() {
               </a>
             </div>
             <p className="mkt-hero-trust">
-              Start free — 100 listings/month, no card required.
+              Start free — 25 listings/month, no card required.
               <br />
               Built by an eBay seller running 8,000+ live listings.
             </p>
@@ -332,7 +332,7 @@ export default function Home() {
               <div className="mkt-pricing-row">
                 <div className="mkt-pricing-row-plan">
                   <strong>Free</strong>
-                  <span>100 listings / month, no card required</span>
+                  <span>25 listings / month, no card required</span>
                 </div>
                 <div className="mkt-pricing-row-price">$0<small>/mo</small></div>
                 <Link href="/signup" className="btn btn-secondary btn-sm">Start free</Link>
@@ -340,7 +340,7 @@ export default function Home() {
               <div className="mkt-pricing-row">
                 <div className="mkt-pricing-row-plan">
                   <strong>Starter</strong>
-                  <span>5,000 listings / month · duplicate protection</span>
+                  <span>600 listings / month · duplicate protection</span>
                 </div>
                 <div className="mkt-pricing-row-price">$19<small>/mo</small></div>
                 <Link href="/signup" className="btn btn-secondary btn-sm">Get started</Link>
@@ -349,7 +349,7 @@ export default function Home() {
                 <div className="mkt-pricing-row-plan">
                   <strong>Professional</strong>
                   <span className="text-caption" style={{ color: "var(--navy)" }}>Most popular</span>
-                  <span>25,000 listings / month · priority generation</span>
+                  <span>1,600 listings / month · priority generation</span>
                 </div>
                 <div className="mkt-pricing-row-price">$49<small>/mo</small></div>
                 <Link href="/signup" className="btn btn-primary btn-sm">Get started</Link>

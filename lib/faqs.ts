@@ -21,7 +21,7 @@ export const faqs: FaqEntry[] = [
   },
   {
     q: "Is there a free plan?",
-    a: "Yes — every account starts on the Free plan with 100 listings a month (10 a day), no card required. Upgrade whenever you need more volume.",
+    a: "Yes — every account starts on the Free plan with 25 listings a month (5 a day), no card required. Upgrade whenever you need more volume.",
   },
   {
     q: "How is a plan measured?",

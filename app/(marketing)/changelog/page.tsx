@@ -10,6 +10,15 @@ export const metadata = pageMetadata({
 // user-facing. Add new releases to the top.
 const releases: { date: string; title: string; items: string[] }[] = [
   {
+    date: "July 13, 2026",
+    title: "Rebalanced plan limits",
+    items: [
+      "Plan allowances rebalanced ahead of launch: Free 25/mo (5/day), Starter 600/mo (60/day), Professional 1,600/mo (160/day), Business 3,000/mo (300/day)",
+      "Prices unchanged — from $19/mo you get 2× the listings of any comparable tool at the same price",
+      "Existing subscribers keep their current price; new limits apply to all future generations",
+    ],
+  },
+  {
     date: "July 10, 2026",
     title: "New pricing with a free plan",
     items: [
