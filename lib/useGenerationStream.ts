@@ -70,9 +70,14 @@ export type ListingSummary = {
 
 export type CsvFile = { filename: string | null; content: string | null; size_bytes?: number | null };
 
+export type DuplicateItem = { item_id: string; title: string };
+
 export type GenerationResult = {
   status: "success" | "empty";
   message?: string;
+  /** Items skipped because this account already listed them before —
+   *  the UI offers to keep them on a re-run. */
+  duplicates?: DuplicateItem[];
   rows?: number;
   total_value?: number;
   keyword?: string;
