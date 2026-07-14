@@ -30,6 +30,10 @@ type QueueItem = {
 };
 
 const DEFAULT_PRICING = {
+  // "multiplier": price = source × multiplier (simple default: double it).
+  // "formula": eBay-calculator style — fees + target profit solve the price.
+  strategy: "multiplier" as "multiplier" | "formula",
+  multiplier: "2",
   source_buffer: "1.00",
   price_offset: "0.30",
   ad_rate: "0.00",
@@ -71,13 +75,16 @@ export default function Tool() {
   const [postal, setPostal] = useState("");
   const [siteId, setSiteId] = useState("US");
   const [pricing, setPricing] = useState(DEFAULT_PRICING);
-  const [showFormula, setShowFormula] = useState(false);
 
   // single-item queue state
   const [queue, setQueue] = useState<QueueItem[]>([]);
   const [itemInput, setItemInput] = useState("");
   const [manualPrices, setManualPrices] = useState<Record<string, string>>({});
   const [lockedItems, setLockedItems] = useState<Set<string>>(new Set());
+  // Items the user explicitly chose to KEEP even though they were listed
+  // before (dedupe would otherwise skip them). Item-number mode: per-row
+  // Keep/Skip buttons; search mode: the post-run "include repeats" banner.
+  const [keptDuplicates, setKeptDuplicates] = useState<Set<string>>(new Set());
 
   // pricing controls
   const [pricingMode, setPricingMode] = useState<"automatic" | "manual">("automatic");
@@ -107,7 +114,9 @@ export default function Tool() {
     setLocation(restored.location);
     setPostal(restored.postal);
     setSiteId(restored.siteId);
-    setPricing(restored.pricing);
+    // Merge over the defaults so drafts saved before new pricing fields
+    // existed (strategy, multiplier) still restore cleanly.
+    setPricing({ ...DEFAULT_PRICING, ...restored.pricing });
     dismissRestored();
     setRestoreBannerDismissed(true);
     showToast("Restored your previous draft.", "info");
@@ -119,14 +128,24 @@ export default function Tool() {
     }
   }, [mode, pricingMode]);
 
-  const readyItems = queue.filter((q) => q.status === "ok" && !q.alreadyListed);
+  const readyItems = queue.filter((q) => q.status === "ok" && (!q.alreadyListed || keptDuplicates.has(q.id)));
+  const pendingDuplicates = queue.filter((q) => q.status === "ok" && q.alreadyListed && !keptDuplicates.has(q.id));
   const checkingCount = queue.filter((q) => q.status === "checking").length;
 
-  function setP(k: keyof typeof DEFAULT_PRICING, v: string) {
+  function setP(k: Exclude<keyof typeof DEFAULT_PRICING, "strategy">, v: string) {
     setPricing((p) => ({ ...p, [k]: v }));
   }
 
+  function setStrategy(s: "multiplier" | "formula") {
+    setPricing((p) => ({ ...p, strategy: s }));
+  }
+
   function previewPrice(src: number): string {
+    if (pricing.strategy === "multiplier") {
+      const m = parseFloat(pricing.multiplier);
+      if (Number.isNaN(m) || m <= 0) return "—";
+      return (Math.ceil(src * m * 100) / 100).toFixed(2);
+    }
     const b = parseFloat(pricing.source_buffer) || 1;
     const o = parseFloat(pricing.price_offset) || 0;
     const div =
@@ -219,6 +238,11 @@ export default function Tool() {
     setItemInput("");
     setManualPrices({});
     setLockedItems(new Set());
+    setKeptDuplicates(new Set());
+  }
+
+  function keepDuplicate(id: string) {
+    setKeptDuplicates((s) => new Set(s).add(id));
   }
 
   function toggleLock(id: string) {
@@ -230,7 +254,7 @@ export default function Tool() {
     });
   }
 
-  async function generate() {
+  async function generate(extraAllowDuplicates?: string[]) {
     setError("");
     setFocusedRow(null);
 
@@ -273,10 +297,22 @@ export default function Tool() {
       location: location.trim(),
       postal: postal.trim(),
       site_id: siteId,
-      pricing: Object.fromEntries(Object.entries(pricing).map(([k, v]) => [k, parseFloat(v) || 0])),
+      pricing: {
+        strategy: pricing.strategy,
+        ...Object.fromEntries(
+          Object.entries(pricing)
+            .filter(([k]) => k !== "strategy")
+            .map(([k, v]) => [k, parseFloat(v as string) || 0])
+        ),
+      },
       pricing_mode: pricingMode,
       round_99: bulk.round99,
     };
+    const allowDups = [
+      ...(mode === "items" ? readyItems.filter((q) => q.alreadyListed).map((q) => q.id) : []),
+      ...(extraAllowDuplicates ?? []),
+    ];
+    if (allowDups.length > 0) payload.allow_duplicates = allowDups;
     if (mode === "items" && pricingMode === "manual") {
       payload.manual_prices = Object.fromEntries(
         readyItems.map((q) => [
@@ -416,6 +452,8 @@ export default function Tool() {
       : `Search ${seller.trim()} for “${keyword.trim()}” · up to ${parseInt(maxItems) || 25} items`
     : checkingCount > 0
     ? `Checking ${checkingCount} item${checkingCount === 1 ? "" : "s"}…`
+    : pendingDuplicates.length > 0
+    ? `${pendingDuplicates.length} repeat item${pendingDuplicates.length === 1 ? "" : "s"} waiting for a Keep or Skip decision.`
     : readyItems.length === 0
     ? "Paste eBay item numbers or listing URLs — each one is verified as you add it."
     : !detailsReady
@@ -456,7 +494,7 @@ export default function Tool() {
             <ProcessingPipeline state={state} />
           )}
 
-          {state.error && <SmartError info={state.error} onRetry={generate} />}
+          {state.error && <SmartError info={state.error} onRetry={() => generate()} />}
 
           {state.result?.status === "empty" && (
             <div className="lj-banner lj-banner-info">
@@ -465,6 +503,30 @@ export default function Tool() {
               <div className="lj-banner-actions">
                 <button className="lj-btn lj-btn-outline lj-btn-sm" onClick={() => { setError(""); reset(); }}>
                   Back to setup
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Repeats the dedupe registry skipped — let the user decide to keep them */}
+          {!state.running && (state.result?.duplicates?.length ?? 0) > 0 && (
+            <div className="lj-banner lj-banner-info">
+              <span className="lj-banner-dot" />
+              <div className="lj-banner-body">
+                {state.result!.duplicates!.length} item
+                {state.result!.duplicates!.length === 1 ? " was" : "s were"} skipped because
+                you&apos;ve listed {state.result!.duplicates!.length === 1 ? "it" : "them"} before
+                {state.result!.duplicates!.some((d) => d.title)
+                  ? ` (e.g. “${state.result!.duplicates!.find((d) => d.title)?.title}”)`
+                  : ""}.
+                Want to keep {state.result!.duplicates!.length === 1 ? "it" : "them"} this time?
+              </div>
+              <div className="lj-banner-actions">
+                <button
+                  className="lj-btn lj-btn-outline lj-btn-sm"
+                  onClick={() => generate(state.result!.duplicates!.map((d) => d.item_id))}
+                >
+                  Keep &amp; run again
                 </button>
               </div>
             </div>
@@ -482,7 +544,12 @@ export default function Tool() {
                 <ValidationPanel validation={state.result.validation} onNavigateToRow={setFocusedRow} />
               )}
               {state.result.listings && (
-                <ListingsTable listings={state.result.listings} focusedRow={focusedRow} />
+                <ListingsTable
+                  listings={state.result.listings}
+                  focusedRow={focusedRow}
+                  location={location.trim()}
+                  quantity={parseInt(quantity) || 1}
+                />
               )}
             </>
           )}
@@ -599,15 +666,18 @@ export default function Tool() {
                     {queue.length === 0 ? (
                       <p className="lj-caption">
                         Add items from any seller — no search needed. Each one is verified as
-                        you add it, and anything you&apos;ve listed before is skipped automatically.
-                        You can paste several at once.
+                        you add it, and if you&apos;ve listed one before you&apos;ll be asked
+                        whether to keep or skip it. You can paste several at once.
                       </p>
                     ) : (
                       <div className="lj-queue">
-                        {queue.map((q) => (
-                          <div key={q.id} className={`lj-queue-row ${q.status === "error" || q.alreadyListed ? "muted" : ""}`}>
+                        {queue.map((q) => {
+                          const kept = keptDuplicates.has(q.id);
+                          const included = q.status === "ok" && (!q.alreadyListed || kept);
+                          return (
+                          <div key={q.id} className={`lj-queue-row ${q.status === "error" || (q.alreadyListed && !kept) ? "muted" : ""}`}>
                             <span className={`lj-queue-state ${q.status === "ok" ? (q.alreadyListed ? "warn" : "ok") : q.status === "error" ? "err" : ""}`}>
-                              {q.status === "checking" ? <span className="lj-pulse-dot sm" /> : q.status === "ok" ? (q.alreadyListed ? "!" : <IconCheck />) : <IconX />}
+                              {q.status === "checking" ? <span className="lj-pulse-dot sm" /> : q.status === "ok" ? (q.alreadyListed && !kept ? "!" : <IconCheck />) : <IconX />}
                             </span>
                             <span className="lj-queue-id">{q.id}</span>
                             <span className="lj-queue-title">
@@ -615,12 +685,35 @@ export default function Tool() {
                               {q.status === "ok" && (
                                 <>
                                   {q.title}
-                                  {q.alreadyListed && <em className="note-warn"> — already listed before, will be skipped</em>}
+                                  {q.alreadyListed && !kept && (
+                                    <em className="note-warn"> — you&apos;ve listed this before. Keep it anyway?</em>
+                                  )}
+                                  {q.alreadyListed && kept && (
+                                    <em className="note-warn"> — repeat, keeping it</em>
+                                  )}
                                 </>
                               )}
                               {q.status === "error" && <em className="note-err">{q.error}</em>}
                             </span>
-                            {q.status === "ok" && !q.alreadyListed && pricingMode === "manual" ? (
+                            {q.status === "ok" && q.alreadyListed && !kept && (
+                              <>
+                                <button
+                                  type="button"
+                                  className="lj-btn lj-btn-outline lj-btn-sm"
+                                  onClick={() => keepDuplicate(q.id)}
+                                >
+                                  Keep
+                                </button>
+                                <button
+                                  type="button"
+                                  className="lj-btn lj-btn-ghost lj-btn-sm"
+                                  onClick={() => removeItem(q.id)}
+                                >
+                                  Skip
+                                </button>
+                              </>
+                            )}
+                            {included && pricingMode === "manual" ? (
                               <input
                                 className="lj-input lj-queue-price-input"
                                 value={manualPrices[q.id] ?? previewPrice(parseFloat(q.price || "0"))}
@@ -629,11 +722,11 @@ export default function Tool() {
                                 aria-label={`Manual price for ${q.id}`}
                               />
                             ) : (
-                              q.status === "ok" && q.price && (
+                              included && q.price && (
                                 <span className="lj-queue-price">${previewPrice(parseFloat(q.price))}</span>
                               )
                             )}
-                            {q.status === "ok" && !q.alreadyListed && (
+                            {included && (
                               <button
                                 type="button"
                                 className={`lj-queue-act ${lockedItems.has(q.id) ? "locked" : ""}`}
@@ -653,7 +746,8 @@ export default function Tool() {
                               <IconX />
                             </button>
                           </div>
-                        ))}
+                          );
+                        })}
                         <div className="lj-queue-foot">
                           <span>
                             <strong>{readyItems.length}</strong> of {queue.length} ready · max {MAX_SESSION_ITEMS} per run
@@ -739,49 +833,126 @@ export default function Tool() {
                   <span className="lj-formula-arrow">→</span>
                   <strong>${previewPrice(10)}</strong>
                   <span className="lj-toolbar-spacer" />
-                  <button
-                    type="button"
-                    className="lj-btn lj-btn-ghost lj-btn-sm"
-                    aria-expanded={showFormula}
-                    onClick={() => setShowFormula(!showFormula)}
-                  >
-                    {showFormula ? "Hide formula" : "Edit formula"}
-                  </button>
+                  <div className="lj-seg" role="tablist" aria-label="Automatic pricing strategy">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={pricing.strategy === "multiplier"}
+                      className={`lj-seg-btn ${pricing.strategy === "multiplier" ? "active" : ""}`}
+                      onClick={() => setStrategy("multiplier")}
+                    >
+                      Multiplier
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={pricing.strategy === "formula"}
+                      className={`lj-seg-btn ${pricing.strategy === "formula" ? "active" : ""}`}
+                      onClick={() => setStrategy("formula")}
+                    >
+                      Fee calculator
+                    </button>
+                  </div>
                 </div>
 
-                {showFormula && (
+                {pricing.strategy === "multiplier" ? (
                   <>
                     <div className="lj-form-row lj-form-row-3">
                       <div className="lj-field">
-                        <label className="lj-field-label">Source buffer ×</label>
+                        <label className="lj-field-label">
+                          Multiply source price ×
+                          <Tooltip label="Price multiplier">
+                            Your listing price is the supplier&apos;s price times this
+                            number. 2 doubles it (the default), 1.5 adds 50%, 3
+                            triples it — set whatever markup you want.
+                          </Tooltip>
+                        </label>
+                        <input
+                          className="lj-input lj-mono"
+                          value={pricing.multiplier}
+                          onChange={(e) => setP("multiplier", e.target.value)}
+                          inputMode="decimal"
+                          placeholder="2"
+                        />
+                      </div>
+                    </div>
+                    <p className="lj-caption">
+                      Simple and predictable: every item lists at the source price
+                      × your multiplier. Switch to the fee calculator if you&apos;d
+                      rather work backwards from eBay&apos;s fees and a target profit.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <div className="lj-form-row lj-form-row-3">
+                      <div className="lj-field">
+                        <label className="lj-field-label">
+                          Item cost buffer ×
+                          <Tooltip label="Item cost buffer">
+                            Multiplies the supplier price to cover costs you pay on
+                            top of it — e.g. 1.07 if your supplier charges 7% sales tax.
+                          </Tooltip>
+                        </label>
                         <input className="lj-input lj-mono" value={pricing.source_buffer} onChange={(e) => setP("source_buffer", e.target.value)} inputMode="decimal" />
                       </div>
                       <div className="lj-field">
-                        <label className="lj-field-label">Offset $</label>
+                        <label className="lj-field-label">
+                          Fixed fees $
+                          <Tooltip label="Fixed fees">
+                            Flat per-order costs — eBay&apos;s $0.30 per-order fee,
+                            packaging, labels. Added to your cost before fees.
+                          </Tooltip>
+                        </label>
                         <input className="lj-input lj-mono" value={pricing.price_offset} onChange={(e) => setP("price_offset", e.target.value)} inputMode="decimal" />
                       </div>
                       <div className="lj-field">
-                        <label className="lj-field-label">Target profit</label>
+                        <label className="lj-field-label">
+                          Target profit
+                          <Tooltip label="Target profit">
+                            The share of the final price you want to keep after every
+                            fee. 0.15 = 15 cents of every dollar sold.
+                          </Tooltip>
+                        </label>
                         <input className="lj-input lj-mono" value={pricing.target_profit} onChange={(e) => setP("target_profit", e.target.value)} inputMode="decimal" />
                       </div>
                     </div>
                     <div className="lj-form-row lj-form-row-3">
                       <div className="lj-field">
-                        <label className="lj-field-label">Marketplace fee</label>
+                        <label className="lj-field-label">
+                          eBay final value fee
+                          <Tooltip label="Final value fee">
+                            eBay&apos;s cut of each sale as a decimal — 0.1325 is the
+                            13.25% most categories pay. Check yours in Seller Hub.
+                          </Tooltip>
+                        </label>
                         <input className="lj-input lj-mono" value={pricing.marketplace_fee} onChange={(e) => setP("marketplace_fee", e.target.value)} inputMode="decimal" />
                       </div>
                       <div className="lj-field">
-                        <label className="lj-field-label">Ad rate</label>
+                        <label className="lj-field-label">
+                          Promoted listings rate
+                          <Tooltip label="Promoted listings">
+                            Your ad rate if you promote listings — 0.03 for 3%.
+                            Leave 0 if you don&apos;t run ads.
+                          </Tooltip>
+                        </label>
                         <input className="lj-input lj-mono" value={pricing.ad_rate} onChange={(e) => setP("ad_rate", e.target.value)} inputMode="decimal" />
                       </div>
                       <div className="lj-field">
-                        <label className="lj-field-label">Other deduction</label>
+                        <label className="lj-field-label">
+                          Other deductions
+                          <Tooltip label="Other deductions">
+                            Anything else taken out of each payout as a share of the
+                            price — financing repayments, extra overhead.
+                          </Tooltip>
+                        </label>
                         <input className="lj-input lj-mono" value={pricing.other_deduction} onChange={(e) => setP("other_deduction", e.target.value)} inputMode="decimal" />
                       </div>
                     </div>
                     <p className="lj-caption">
-                      Your target profit and eBay&apos;s fees both shape the final list
-                      price — the preview above updates live so nothing is a surprise later.
+                      Works like eBay&apos;s own fee calculator: enter each cost and
+                      your target profit, and the price is solved so that after
+                      every fee you keep exactly that margin. The preview above
+                      updates live so nothing is a surprise later.
                     </p>
                   </>
                 )}
@@ -795,7 +966,7 @@ export default function Tool() {
               <span className={`lj-composer-hint ${error ? "err" : ""}`}>{footHint}</span>
               <button
                 className="lj-btn lj-btn-primary lj-btn-lg"
-                onClick={generate}
+                onClick={() => generate()}
                 disabled={generateDisabled}
               >
                 {mode === "items" && checkingCount > 0

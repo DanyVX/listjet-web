@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ListingSummary } from "@/lib/useGenerationStream";
+import ListingPreview from "@/components/pipeline/ListingPreview";
 import { IconSearch, IconChevronDown, IconLock } from "@/components/Icons";
 
 type SortKey = "row" | "title" | "price" | "category";
@@ -17,10 +18,15 @@ const COLUMNS: { key: SortKey; label: string; align?: "right" }[] = [
 export default function ListingsTable({
   listings,
   focusedRow,
+  location,
+  quantity,
 }: {
   listings: ListingSummary[];
   focusedRow: number | null;
+  location?: string;
+  quantity?: number;
 }) {
+  const [previewRow, setPreviewRow] = useState<number | null>(null);
   const refs = useRef<Record<number, HTMLTableRowElement | null>>({});
   const [query, setQuery] = useState("");
   const [sortKey, setSortKey] = useState<SortKey>("row");
@@ -195,6 +201,7 @@ export default function ListingsTable({
                   </th>
                 ))}
                 <th>SKU</th>
+                <th aria-label="Actions" />
               </tr>
             </thead>
             <tbody>
@@ -242,11 +249,20 @@ export default function ListingsTable({
                   </td>
                   <td className="lj-cell-sub">{l.category}</td>
                   <td className="lj-cell-sub lj-mono">{l.sku}</td>
+                  <td onClick={(e) => e.stopPropagation()}>
+                    <button
+                      type="button"
+                      className="lj-btn lj-btn-ghost lj-btn-sm"
+                      onClick={() => setPreviewRow(l.row)}
+                    >
+                      Preview
+                    </button>
+                  </td>
                 </tr>
               ))}
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={COLUMNS.length + 2} style={{ textAlign: "center", color: "var(--lj-muted)", padding: "var(--lj-s6)" }}>
+                  <td colSpan={COLUMNS.length + 3} style={{ textAlign: "center", color: "var(--lj-muted)", padding: "var(--lj-s6)" }}>
                     No listings match &ldquo;{query}&rdquo;.
                   </td>
                 </tr>
@@ -255,6 +271,18 @@ export default function ListingsTable({
           </table>
         </div>
       </div>
+
+      {previewRow != null && (() => {
+        const l = listings.find((x) => x.row === previewRow);
+        return l ? (
+          <ListingPreview
+            listing={l}
+            location={location}
+            quantity={quantity}
+            onClose={() => setPreviewRow(null)}
+          />
+        ) : null;
+      })()}
     </div>
   );
 }
