@@ -150,6 +150,15 @@ export default function AppShell({
   }, []);
 
   async function logout() {
+    // Drop any saved tool draft so the next person to log in on this browser
+    // never sees a stale "restore your draft?" prompt.
+    try {
+      Object.keys(window.localStorage)
+        .filter((k) => k.startsWith("lj_tool_draft_"))
+        .forEach((k) => window.localStorage.removeItem(k));
+    } catch {
+      // storage unavailable — nothing to clean up
+    }
     await supabaseBrowser.auth.signOut();
     router.push("/");
     router.refresh();

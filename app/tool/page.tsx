@@ -17,6 +17,14 @@ import ListingsTable from "@/components/pipeline/ListingsTable";
 import PricingControls, { DEFAULT_BULK, applyBulkPreview, type BulkPricingSettings } from "@/components/pipeline/PricingControls";
 import { IconCheck, IconChevronDown, IconLock, IconUnlock, IconX } from "@/components/Icons";
 
+// A prior-listing record from the dedupe registry — when/how an item was
+// listed before, so the seller sees it explicitly instead of a bare flag.
+type PriorListing = {
+  first_seen?: string;
+  our_price?: number;
+  ebay_item_num?: string;
+};
+
 // One entry in the single-item queue. "checking" while the preview
 // lookup is in flight; "ok" items are what gets generated.
 type QueueItem = {
@@ -26,8 +34,45 @@ type QueueItem = {
   price?: string;
   seller?: string;
   alreadyListed?: boolean;
+  priorListing?: PriorListing | null;
   error?: string;
 };
+
+// A draft is "empty" (not worth restoring) when the seller hasn't entered any
+// of the fields that actually identify a batch. Prevents stale restore prompts
+// on a fresh login for a form nobody filled in.
+function isEmptySnapshot(s: FormSnapshot): boolean {
+  return (
+    !s.seller.trim() &&
+    !s.keyword.trim() &&
+    !s.minPrice.trim() &&
+    !s.maxPrice.trim() &&
+    !s.location.trim() &&
+    !s.postal.trim()
+  );
+}
+
+/**
+ * Human sentence for a previously-listed item, e.g.
+ * "Listed before on Jul 16, 2026 at $49.99 — eBay #123456789".
+ * Returns a generic fallback when the registry has no detail.
+ */
+function formatPriorListing(d: PriorListing): string {
+  const parts: string[] = [];
+  if (d.first_seen) {
+    const dt = new Date(d.first_seen);
+    parts.push(
+      "Listed before on " +
+        (isNaN(dt.getTime()) ? d.first_seen : dt.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }))
+    );
+  } else {
+    parts.push("Listed before");
+  }
+  if (d.our_price && d.our_price > 0) parts.push(`at $${d.our_price.toFixed(2)}`);
+  let s = parts.join(" ");
+  if (d.ebay_item_num) s += ` — eBay #${d.ebay_item_num}`;
+  return s;
+}
 
 const DEFAULT_PRICING = {
   // "multiplier": price = source × multiplier (simple default: double it).
@@ -57,6 +102,9 @@ type FormSnapshot = {
   postal: string;
   siteId: string;
   pricing: typeof DEFAULT_PRICING;
+  descTheme: "dark" | "light" | "slate";
+  descAccent: string;
+  descBg: string;
 };
 
 export default function Tool() {
@@ -90,15 +138,41 @@ export default function Tool() {
   const [pricingMode, setPricingMode] = useState<"automatic" | "manual">("automatic");
   const [bulk, setBulk] = useState<BulkPricingSettings>(DEFAULT_BULK);
 
+  // listing description theme (dark default; optional custom colours)
+  const [descTheme, setDescTheme] = useState<"dark" | "light" | "slate">("dark");
+  const [descAccent, setDescAccent] = useState("");
+  const [descBg, setDescBg] = useState("");
+
+  // Embedded eBay fee/profit calculator (fee-calculator pricing tab). Lets a
+  // seller plug in a sale price + shipping + cost and see fees / net profit
+  // without leaving ListJet, using the same fee rates set above.
+  const [calc, setCalc] = useState({ price: "", shipCharged: "0", shipCost: "0", itemCost: "" });
+
   const [error, setError] = useState("");
   const [focusedRow, setFocusedRow] = useState<number | null>(null);
   const { state, start, cancel, reset } = useGenerationStream();
 
+  // Logged-in user id — scopes the autosave draft so one person's in-progress
+  // form never surfaces to another (or after a fresh login).
+  const [userId, setUserId] = useState<string | null>(null);
+  useEffect(() => {
+    supabaseBrowser.auth.getSession().then(({ data }) => setUserId(data.session?.user.id ?? null));
+  }, []);
+
   // ── Autosave: form drafts survive a crashed tab / accidental refresh ──
   const snapshot: FormSnapshot = {
     mode, seller, keyword, minPrice, maxPrice, condition, quantity, maxItems, location, postal, siteId, pricing,
+    descTheme, descAccent, descBg,
   };
-  const { restored, restoredAt, clear: clearAutosave, dismissRestored } = useAutosave<FormSnapshot>("lj_tool_draft_v1", snapshot);
+  // Per-user key + an "is this an untouched form?" test, so a saved draft only
+  // ever belongs to the person who created it and empty forms are never saved.
+  const draftKey = `lj_tool_draft_${userId ?? "anon"}_v1`;
+  const { restored, restoredAt, clear: clearAutosave, dismissRestored } = useAutosave<FormSnapshot>(
+    draftKey,
+    snapshot,
+    800,
+    { isEmpty: isEmptySnapshot }
+  );
   const [restoreBannerDismissed, setRestoreBannerDismissed] = useState(false);
 
   function applyRestored() {
@@ -117,6 +191,9 @@ export default function Tool() {
     // Merge over the defaults so drafts saved before new pricing fields
     // existed (strategy, multiplier) still restore cleanly.
     setPricing({ ...DEFAULT_PRICING, ...restored.pricing });
+    if (restored.descTheme) setDescTheme(restored.descTheme);
+    if (restored.descAccent !== undefined) setDescAccent(restored.descAccent);
+    if (restored.descBg !== undefined) setDescBg(restored.descBg);
     dismissRestored();
     setRestoreBannerDismissed(true);
     showToast("Restored your previous draft.", "info");
@@ -158,6 +235,32 @@ export default function Tool() {
     return ((src * b + o) / div).toFixed(2);
   }
 
+  // Fee/profit breakdown for the embedded calculator, mirroring the backend
+  // pricing.py fee stack. eBay's final value fee and promoted-listings rate
+  // both apply to the total sale (item price + shipping charged).
+  function computeFees() {
+    const price = parseFloat(calc.price);
+    if (Number.isNaN(price) || price <= 0) return null;
+    const shipCharged = parseFloat(calc.shipCharged) || 0;
+    const shipCost = parseFloat(calc.shipCost) || 0;
+    const itemCost = parseFloat(calc.itemCost) || 0;
+    const fvfRate = parseFloat(pricing.marketplace_fee) || 0;
+    const adRate = parseFloat(pricing.ad_rate) || 0;
+    const otherRate = parseFloat(pricing.other_deduction) || 0;
+    const fixedFee = parseFloat(pricing.price_offset) || 0;
+
+    const gross = price + shipCharged;
+    const ebayFee = gross * fvfRate + fixedFee;
+    const adCost = gross * adRate;
+    const otherCut = gross * otherRate;
+    const totalFees = ebayFee + adCost + otherCut;
+    const totalCost = itemCost + shipCost;
+    const netProfit = gross - totalFees - totalCost;
+    const margin = gross > 0 ? (netProfit / gross) * 100 : 0;
+    const roi = totalCost > 0 ? (netProfit / totalCost) * 100 : null;
+    return { gross, ebayFee, adCost, otherCut, totalFees, shipCost, itemCost, totalCost, netProfit, margin, roi };
+  }
+
   async function getToken(): Promise<string | null> {
     const { data: sessionData } = await supabaseBrowser.auth.getSession();
     const token = sessionData.session?.access_token;
@@ -190,6 +293,7 @@ export default function Tool() {
             price: data.price,
             seller: data.seller,
             alreadyListed: !!data.already_listed,
+            priorListing: data.prior_listing ?? null,
           };
         })
       );
@@ -325,6 +429,13 @@ export default function Tool() {
     if (!Number.isNaN(priceFloor)) payload.price_floor = priceFloor;
     if (!Number.isNaN(priceCeiling)) payload.price_ceiling = priceCeiling;
     if (lockedItems.size > 0) payload.locked_items = [...lockedItems];
+
+    payload.description_theme = descTheme;
+    const hex = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+    const descColors: Record<string, string> = {};
+    if (hex.test(descAccent)) descColors.accent = descAccent;
+    if (hex.test(descBg)) descColors.background = descBg;
+    if (Object.keys(descColors).length > 0) payload.description_colors = descColors;
 
     await start(payload, token);
   }
@@ -510,16 +621,28 @@ export default function Tool() {
 
           {/* Repeats the dedupe registry skipped — let the user decide to keep them */}
           {!state.running && (state.result?.duplicates?.length ?? 0) > 0 && (
-            <div className="lj-banner lj-banner-info">
+            <div className="lj-banner lj-banner-info" style={{ flexWrap: "wrap" }}>
               <span className="lj-banner-dot" />
               <div className="lj-banner-body">
                 {state.result!.duplicates!.length} item
                 {state.result!.duplicates!.length === 1 ? " was" : "s were"} skipped because
-                you&apos;ve listed {state.result!.duplicates!.length === 1 ? "it" : "them"} before
-                {state.result!.duplicates!.some((d) => d.title)
-                  ? ` (e.g. “${state.result!.duplicates!.find((d) => d.title)?.title}”)`
-                  : ""}.
+                you&apos;ve listed {state.result!.duplicates!.length === 1 ? "it" : "them"} before.
                 Want to keep {state.result!.duplicates!.length === 1 ? "it" : "them"} this time?
+                {/* Show exactly when/how each was listed before, so it's an
+                    explicit "already listed" record — not just a flag. */}
+                <ul className="lj-dup-list">
+                  {state.result!.duplicates!.slice(0, 50).map((d) => (
+                    <li key={d.item_id} className="lj-dup-row">
+                      <span className="lj-dup-title">{d.title || `Item ${d.item_id}`}</span>
+                      <span className="lj-dup-meta">{formatPriorListing(d)}</span>
+                    </li>
+                  ))}
+                  {state.result!.duplicates!.length > 50 && (
+                    <li className="lj-dup-row lj-caption">
+                      …and {state.result!.duplicates!.length - 50} more
+                    </li>
+                  )}
+                </ul>
               </div>
               <div className="lj-banner-actions">
                 <button
@@ -564,7 +687,7 @@ export default function Tool() {
               </div>
               <div className="lj-banner-actions">
                 <button className="lj-btn lj-btn-outline lj-btn-sm" onClick={applyRestored}>Restore</button>
-                <button className="lj-btn lj-btn-ghost lj-btn-sm" onClick={() => { dismissRestored(); setRestoreBannerDismissed(true); }}>
+                <button className="lj-btn lj-btn-ghost lj-btn-sm" onClick={() => { clearAutosave(); setRestoreBannerDismissed(true); }}>
                   Dismiss
                 </button>
               </div>
@@ -685,11 +808,12 @@ export default function Tool() {
                               {q.status === "ok" && (
                                 <>
                                   {q.title}
-                                  {q.alreadyListed && !kept && (
-                                    <em className="note-warn"> — you&apos;ve listed this before. Keep it anyway?</em>
-                                  )}
-                                  {q.alreadyListed && kept && (
-                                    <em className="note-warn"> — repeat, keeping it</em>
+                                  {q.alreadyListed && (
+                                    <em className="note-warn">
+                                      {" — "}
+                                      {q.priorListing ? formatPriorListing(q.priorListing) : "you've listed this before"}
+                                      {kept ? " (keeping it)" : ". Keep it anyway?"}
+                                    </em>
                                   )}
                                 </>
                               )}
@@ -954,10 +1078,158 @@ export default function Tool() {
                       every fee you keep exactly that margin. The preview above
                       updates live so nothing is a surprise later.
                     </p>
+
+                    {/* Embedded eBay fee/profit calculator — plug in a price and
+                        see fees + net profit without leaving ListJet. */}
+                    <div className="lj-calc">
+                      <div className="lj-calc-head">
+                        <h3>Profit calculator</h3>
+                        <span className="lj-caption">
+                          Test any sale price against the fees above — no need to open eBay&apos;s calculator.
+                        </span>
+                      </div>
+                      <div className="lj-form-row lj-form-row-4">
+                        <div className="lj-field">
+                          <label className="lj-field-label">Sale price $</label>
+                          <input className="lj-input lj-mono" value={calc.price} inputMode="decimal"
+                            placeholder="0.00"
+                            onChange={(e) => setCalc((c) => ({ ...c, price: e.target.value }))} />
+                        </div>
+                        <div className="lj-field">
+                          <label className="lj-field-label">Shipping charged $</label>
+                          <input className="lj-input lj-mono" value={calc.shipCharged} inputMode="decimal"
+                            onChange={(e) => setCalc((c) => ({ ...c, shipCharged: e.target.value }))} />
+                        </div>
+                        <div className="lj-field">
+                          <label className="lj-field-label">Your item cost $</label>
+                          <input className="lj-input lj-mono" value={calc.itemCost} inputMode="decimal"
+                            placeholder="0.00"
+                            onChange={(e) => setCalc((c) => ({ ...c, itemCost: e.target.value }))} />
+                        </div>
+                        <div className="lj-field">
+                          <label className="lj-field-label">Your shipping cost $</label>
+                          <input className="lj-input lj-mono" value={calc.shipCost} inputMode="decimal"
+                            onChange={(e) => setCalc((c) => ({ ...c, shipCost: e.target.value }))} />
+                        </div>
+                      </div>
+                      {(() => {
+                        const r = computeFees();
+                        if (!r) return <p className="lj-caption">Enter a sale price to see the breakdown.</p>;
+                        const money = (n: number) => `$${n.toFixed(2)}`;
+                        return (
+                          <div className="lj-calc-out">
+                            <div className="lj-calc-line"><span>eBay fees {parseFloat(pricing.price_offset) ? `(incl. $${(parseFloat(pricing.price_offset) || 0).toFixed(2)} fixed)` : ""}</span><strong>−{money(r.ebayFee)}</strong></div>
+                            {r.adCost > 0 && <div className="lj-calc-line"><span>Promoted listings</span><strong>−{money(r.adCost)}</strong></div>}
+                            {r.otherCut > 0 && <div className="lj-calc-line"><span>Other deductions</span><strong>−{money(r.otherCut)}</strong></div>}
+                            {r.itemCost > 0 && <div className="lj-calc-line"><span>Item cost</span><strong>−{money(r.itemCost)}</strong></div>}
+                            {r.shipCost > 0 && <div className="lj-calc-line"><span>Shipping cost</span><strong>−{money(r.shipCost)}</strong></div>}
+                            <div className="lj-calc-line lj-calc-total">
+                              <span>Net profit</span>
+                              <strong className={r.netProfit >= 0 ? "pos" : "neg"}>{money(r.netProfit)}</strong>
+                            </div>
+                            <div className="lj-calc-meta">
+                              <span>Total fees {money(r.totalFees)}</span>
+                              <span>Margin {r.margin.toFixed(1)}%</span>
+                              {r.roi !== null && <span>ROI {r.roi.toFixed(1)}%</span>}
+                            </div>
+                          </div>
+                        );
+                      })()}
+                    </div>
                   </>
                 )}
 
                 <PricingControls.BulkAdjustments bulk={bulk} onBulkChange={setBulk} />
+              </div>
+            </section>
+
+            {/* ── Description design ── */}
+            <section className="lj-composer-section">
+              <div className="lj-composer-section-head">
+                <span className="lj-step-no">4</span>
+                <h2>Description design</h2>
+                <div className="lj-seg" role="tablist" aria-label="Description theme">
+                  {(["dark", "light", "slate"] as const).map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      role="tab"
+                      aria-selected={descTheme === t}
+                      className={`lj-seg-btn ${descTheme === t ? "active" : ""}`}
+                      onClick={() => setDescTheme(t)}
+                    >
+                      {t[0].toUpperCase() + t.slice(1)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="lj-composer-fields">
+                <div className="lj-form-row lj-form-row-3">
+                  <div className="lj-field">
+                    <label className="lj-field-label">
+                      Accent colour
+                      <Tooltip label="Accent colour">
+                        Optional — the highlight colour used for headings, the top
+                        bar and checkmarks. Leave blank to use the theme&apos;s default.
+                      </Tooltip>
+                    </label>
+                    <div className="lj-color-field">
+                      <input
+                        type="color"
+                        className="lj-color-swatch"
+                        value={descAccent || "#2dd4bf"}
+                        onChange={(e) => setDescAccent(e.target.value)}
+                        aria-label="Accent colour picker"
+                      />
+                      <input
+                        className="lj-input lj-mono"
+                        value={descAccent}
+                        onChange={(e) => setDescAccent(e.target.value)}
+                        placeholder="theme default"
+                      />
+                      {descAccent && (
+                        <button type="button" className="lj-btn lj-btn-ghost lj-btn-sm" onClick={() => setDescAccent("")}>
+                          Reset
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <div className="lj-field">
+                    <label className="lj-field-label">
+                      Background colour
+                      <Tooltip label="Background colour">
+                        Optional — the card background. A dark colour keeps the
+                        listing readable on eBay&apos;s white page. Leave blank for
+                        the theme&apos;s default.
+                      </Tooltip>
+                    </label>
+                    <div className="lj-color-field">
+                      <input
+                        type="color"
+                        className="lj-color-swatch"
+                        value={descBg || "#0f172a"}
+                        onChange={(e) => setDescBg(e.target.value)}
+                        aria-label="Background colour picker"
+                      />
+                      <input
+                        className="lj-input lj-mono"
+                        value={descBg}
+                        onChange={(e) => setDescBg(e.target.value)}
+                        placeholder="theme default"
+                      />
+                      {descBg && (
+                        <button type="button" className="lj-btn lj-btn-ghost lj-btn-sm" onClick={() => setDescBg("")}>
+                          Reset
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+                <p className="lj-caption">
+                  Sets the look of the HTML description on each listing. Dark is the
+                  default for better visibility on eBay. After generating, open any
+                  listing&apos;s preview to see it. Custom colours override the preset.
+                </p>
               </div>
             </section>
 

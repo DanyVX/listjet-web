@@ -82,7 +82,11 @@ export default function ListingPreview({
               <dt style={{ color: "var(--lj-muted)" }}>Source price</dt>
               <dd className="lj-mono">${listing.source_price.toFixed(2)}</dd>
               <dt style={{ color: "var(--lj-muted)" }}>Category</dt>
-              <dd>{listing.category || "Suggested by eBay on upload"}</dd>
+              <dd>
+                {listing.category_name
+                  ? `${listing.category_name} (${listing.category})`
+                  : listing.category || "Suggested by eBay on upload"}
+              </dd>
               <dt style={{ color: "var(--lj-muted)" }}>SKU</dt>
               <dd className="lj-mono">{listing.sku}</dd>
               {quantity ? (
@@ -112,6 +116,27 @@ export default function ListingPreview({
             </p>
           </div>
         </div>
+
+        {listing.description_html && (
+          <div style={{ marginTop: "var(--lj-s5)" }}>
+            <span className="lj-caption">Description — the themed HTML buyers will see</span>
+            {/* Sandboxed so the listing's inline styles/markup render exactly
+                as on eBay without touching the app's own styles or scripts. */}
+            <iframe
+              title={`Description preview: ${listing.title}`}
+              sandbox=""
+              srcDoc={listing.description_html}
+              style={{
+                width: "100%",
+                height: 460,
+                marginTop: "var(--lj-s2)",
+                border: "1px solid var(--lj-border)",
+                borderRadius: 8,
+                background: "#fff",
+              }}
+            />
+          </div>
+        )}
       </div>
     </div>
   );

@@ -65,12 +65,25 @@ export type ListingSummary = {
   price_source: "automatic" | "manual";
   source_price: number;
   category: string;
+  /** Human-readable eBay category name (from the bundled taxonomy). */
+  category_name?: string;
+  /** Full generated HTML description, for the themed preview. */
+  description_html?: string;
   image: string;
 };
 
 export type CsvFile = { filename: string | null; content: string | null; size_bytes?: number | null };
 
-export type DuplicateItem = { item_id: string; title: string };
+export type DuplicateItem = {
+  item_id: string;
+  title: string;
+  /** When this item was first listed (ISO date), if known. */
+  first_seen?: string;
+  /** The price we listed it at last time. */
+  our_price?: number;
+  /** The live eBay item number from the prior upload, if recorded. */
+  ebay_item_num?: string;
+};
 
 export type GenerationResult = {
   status: "success" | "empty";
