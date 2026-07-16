@@ -801,6 +801,82 @@
 .lj-banner-body { flex: 1; min-width: 0; }
 .lj-banner-actions { display: flex; gap: var(--lj-s2); flex: 0 0 auto; align-items: center; }
 
+/* ── "Listed before" duplicate detail list ── */
+.lj-dup-list {
+  list-style: none;
+  margin: var(--lj-s2) 0 0;
+  padding: 0;
+  max-height: 220px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.lj-dup-row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--lj-s3);
+  align-items: baseline;
+  padding: 4px 0;
+  border-top: 1px solid var(--lj-border);
+  font-size: 0.85rem;
+}
+.lj-dup-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lj-dup-meta { flex: 0 0 auto; color: var(--lj-muted); font-variant-numeric: tabular-nums; }
+
+/* ── Embedded fee/profit calculator ── */
+.lj-calc {
+  margin-top: var(--lj-s4);
+  padding: var(--lj-s4);
+  border: 1px solid var(--lj-border);
+  border-radius: 12px;
+  background: var(--lj-surface-2, rgba(127, 127, 127, 0.04));
+}
+.lj-calc-head { display: flex; flex-direction: column; gap: 2px; margin-bottom: var(--lj-s3); }
+.lj-calc-head h3 { margin: 0; font-size: 0.95rem; }
+.lj-calc-out { margin-top: var(--lj-s3); display: flex; flex-direction: column; gap: 2px; }
+.lj-calc-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 5px 0;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+.lj-calc-line span { color: var(--lj-muted); }
+.lj-calc-total {
+  margin-top: 4px;
+  padding-top: var(--lj-s2);
+  border-top: 1px solid var(--lj-border);
+  font-size: 1rem;
+}
+.lj-calc-total span { color: var(--lj-text); font-weight: 600; }
+.lj-calc-total .pos { color: var(--lj-ok); }
+.lj-calc-total .neg { color: var(--lj-err); }
+.lj-calc-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lj-s3);
+  margin-top: var(--lj-s2);
+  font-size: 0.8rem;
+  color: var(--lj-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Description colour picker ── */
+.lj-color-field { display: flex; align-items: center; gap: var(--lj-s2); }
+.lj-color-swatch {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--lj-border);
+  border-radius: 8px;
+  background: none;
+  cursor: pointer;
+}
+.lj-color-field .lj-input { flex: 1; min-width: 0; }
+
 /* ── Stat band — one panel, hairline-divided cells ── */
 .lj-stat-band {
   display: grid;

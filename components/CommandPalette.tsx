@@ -41,6 +41,13 @@ const COMMANDS: Command[] = [
     icon: <IconLogout />,
     group: "Actions",
     run: async (r) => {
+      try {
+        Object.keys(window.localStorage)
+          .filter((k) => k.startsWith("lj_tool_draft_"))
+          .forEach((k) => window.localStorage.removeItem(k));
+      } catch {
+        // storage unavailable — nothing to clean up
+      }
       await supabaseBrowser.auth.signOut();
       r.push("/");
     },
