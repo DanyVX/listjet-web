@@ -1078,66 +1078,74 @@ export default function Tool() {
                       every fee you keep exactly that margin. The preview above
                       updates live so nothing is a surprise later.
                     </p>
-
-                    {/* Embedded eBay fee/profit calculator — plug in a price and
-                        see fees + net profit without leaving ListJet. */}
-                    <div className="lj-calc">
-                      <div className="lj-calc-head">
-                        <h3>Profit calculator</h3>
-                        <span className="lj-caption">
-                          Test any sale price against the fees above — no need to open eBay&apos;s calculator.
-                        </span>
-                      </div>
-                      <div className="lj-form-row lj-form-row-4">
-                        <div className="lj-field">
-                          <label className="lj-field-label">Sale price $</label>
-                          <input className="lj-input lj-mono" value={calc.price} inputMode="decimal"
-                            placeholder="0.00"
-                            onChange={(e) => setCalc((c) => ({ ...c, price: e.target.value }))} />
-                        </div>
-                        <div className="lj-field">
-                          <label className="lj-field-label">Shipping charged $</label>
-                          <input className="lj-input lj-mono" value={calc.shipCharged} inputMode="decimal"
-                            onChange={(e) => setCalc((c) => ({ ...c, shipCharged: e.target.value }))} />
-                        </div>
-                        <div className="lj-field">
-                          <label className="lj-field-label">Your item cost $</label>
-                          <input className="lj-input lj-mono" value={calc.itemCost} inputMode="decimal"
-                            placeholder="0.00"
-                            onChange={(e) => setCalc((c) => ({ ...c, itemCost: e.target.value }))} />
-                        </div>
-                        <div className="lj-field">
-                          <label className="lj-field-label">Your shipping cost $</label>
-                          <input className="lj-input lj-mono" value={calc.shipCost} inputMode="decimal"
-                            onChange={(e) => setCalc((c) => ({ ...c, shipCost: e.target.value }))} />
-                        </div>
-                      </div>
-                      {(() => {
-                        const r = computeFees();
-                        if (!r) return <p className="lj-caption">Enter a sale price to see the breakdown.</p>;
-                        const money = (n: number) => `$${n.toFixed(2)}`;
-                        return (
-                          <div className="lj-calc-out">
-                            <div className="lj-calc-line"><span>eBay fees {parseFloat(pricing.price_offset) ? `(incl. $${(parseFloat(pricing.price_offset) || 0).toFixed(2)} fixed)` : ""}</span><strong>−{money(r.ebayFee)}</strong></div>
-                            {r.adCost > 0 && <div className="lj-calc-line"><span>Promoted listings</span><strong>−{money(r.adCost)}</strong></div>}
-                            {r.otherCut > 0 && <div className="lj-calc-line"><span>Other deductions</span><strong>−{money(r.otherCut)}</strong></div>}
-                            {r.itemCost > 0 && <div className="lj-calc-line"><span>Item cost</span><strong>−{money(r.itemCost)}</strong></div>}
-                            {r.shipCost > 0 && <div className="lj-calc-line"><span>Shipping cost</span><strong>−{money(r.shipCost)}</strong></div>}
-                            <div className="lj-calc-line lj-calc-total">
-                              <span>Net profit</span>
-                              <strong className={r.netProfit >= 0 ? "pos" : "neg"}>{money(r.netProfit)}</strong>
-                            </div>
-                            <div className="lj-calc-meta">
-                              <span>Total fees {money(r.totalFees)}</span>
-                              <span>Margin {r.margin.toFixed(1)}%</span>
-                              {r.roi !== null && <span>ROI {r.roi.toFixed(1)}%</span>}
-                            </div>
-                          </div>
-                        );
-                      })()}
-                    </div>
                   </>
                 )}
+
+                {/* Embedded eBay fee/profit calculator — plug in a price and see
+                    fees + net profit without leaving ListJet. Shown regardless of
+                    pricing strategy (Multiplier or Fee calculator): it's a
+                    standalone "test any price" tool, not tied to either. */}
+                <div className="lj-calc">
+                  <div className="lj-calc-head">
+                    <h3>eBay fee &amp; profit calculator</h3>
+                    <span className="lj-caption">
+                      Test any sale price against real eBay fees — no need to open eBay&apos;s calculator.
+                    </span>
+                  </div>
+                  <div className="lj-form-row lj-form-row-4">
+                    <div className="lj-field">
+                      <label className="lj-field-label">Sale price $</label>
+                      <input className="lj-input lj-mono" value={calc.price} inputMode="decimal"
+                        placeholder="0.00"
+                        onChange={(e) => setCalc((c) => ({ ...c, price: e.target.value }))} />
+                    </div>
+                    <div className="lj-field">
+                      <label className="lj-field-label">Shipping charged $</label>
+                      <input className="lj-input lj-mono" value={calc.shipCharged} inputMode="decimal"
+                        onChange={(e) => setCalc((c) => ({ ...c, shipCharged: e.target.value }))} />
+                    </div>
+                    <div className="lj-field">
+                      <label className="lj-field-label">Your item cost $</label>
+                      <input className="lj-input lj-mono" value={calc.itemCost} inputMode="decimal"
+                        placeholder="0.00"
+                        onChange={(e) => setCalc((c) => ({ ...c, itemCost: e.target.value }))} />
+                    </div>
+                    <div className="lj-field">
+                      <label className="lj-field-label">Your shipping cost $</label>
+                      <input className="lj-input lj-mono" value={calc.shipCost} inputMode="decimal"
+                        onChange={(e) => setCalc((c) => ({ ...c, shipCost: e.target.value }))} />
+                    </div>
+                  </div>
+                  {pricing.strategy === "multiplier" && (
+                    <p className="lj-caption" style={{ marginTop: "var(--lj-s2)" }}>
+                      Using eBay&apos;s standard 13.25% final value fee and $0.30 per-order fee.
+                      Switch to &quot;Fee calculator&quot; above to fine-tune these rates.
+                    </p>
+                  )}
+                  {(() => {
+                    const r = computeFees();
+                    if (!r) return <p className="lj-caption">Enter a sale price to see the breakdown.</p>;
+                    const money = (n: number) => `$${n.toFixed(2)}`;
+                    return (
+                      <div className="lj-calc-out">
+                        <div className="lj-calc-line"><span>eBay fees {parseFloat(pricing.price_offset) ? `(incl. $${(parseFloat(pricing.price_offset) || 0).toFixed(2)} fixed)` : ""}</span><strong>−{money(r.ebayFee)}</strong></div>
+                        {r.adCost > 0 && <div className="lj-calc-line"><span>Promoted listings</span><strong>−{money(r.adCost)}</strong></div>}
+                        {r.otherCut > 0 && <div className="lj-calc-line"><span>Other deductions</span><strong>−{money(r.otherCut)}</strong></div>}
+                        {r.itemCost > 0 && <div className="lj-calc-line"><span>Item cost</span><strong>−{money(r.itemCost)}</strong></div>}
+                        {r.shipCost > 0 && <div className="lj-calc-line"><span>Shipping cost</span><strong>−{money(r.shipCost)}</strong></div>}
+                        <div className="lj-calc-line lj-calc-total">
+                          <span>Net profit</span>
+                          <strong className={r.netProfit >= 0 ? "pos" : "neg"}>{money(r.netProfit)}</strong>
+                        </div>
+                        <div className="lj-calc-meta">
+                          <span>Total fees {money(r.totalFees)}</span>
+                          <span>Margin {r.margin.toFixed(1)}%</span>
+                          {r.roi !== null && <span>ROI {r.roi.toFixed(1)}%</span>}
+                        </div>
+                      </div>
+                    );
+                  })()}
+                </div>
 
                 <PricingControls.BulkAdjustments bulk={bulk} onBulkChange={setBulk} />
               </div>
