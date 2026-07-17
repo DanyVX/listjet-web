@@ -130,7 +130,7 @@ export default function DashboardPage() {
                 likely cause eBay to reject some rows.
               </div>
               <div className="lj-banner-actions">
-                <Link href="/listings" className="lj-btn lj-btn-outline lj-btn-sm">Review</Link>
+                <Link href={`/listings/${needsAttention.id}`} className="lj-btn lj-btn-outline lj-btn-sm">Review</Link>
               </div>
             </div>
           )}
@@ -239,7 +239,7 @@ export default function DashboardPage() {
                     <tbody>
                       {runs.map((r) => {
                         const st = runStatus(r);
-                        const openRun = () => router.push(`/listings?q=${encodeURIComponent(r.keyword || "")}`);
+                        const openRun = () => router.push(`/listings/${r.id}`);
                         return (
                           <tr
                             key={r.id}

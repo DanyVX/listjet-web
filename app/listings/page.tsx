@@ -246,6 +246,7 @@ function ListingsPageInner() {
                       <th className="num">Value</th>
                       <th>Status</th>
                       <th style={{ textAlign: "right" }}>When</th>
+                      <th />
                     </tr>
                   </thead>
                   <tbody>
@@ -280,6 +281,9 @@ function ListingsPageInner() {
                             {st === "err" && <span className="lj-badge lj-badge-err">{r.critical_count} blocking</span>}
                           </td>
                           <td className="lj-cell-time" style={{ textAlign: "right" }}>{timeAgo(r.created_at)}</td>
+                          <td style={{ textAlign: "right" }} onClick={(e) => e.stopPropagation()}>
+                            <Link href={`/listings/${r.id}`} className="lj-link-quiet" style={{ fontSize: "var(--lj-fs-sm)" }}>Open →</Link>
+                          </td>
                         </tr>
                       );
                     })}

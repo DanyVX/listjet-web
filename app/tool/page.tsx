@@ -486,16 +486,40 @@ export default function Tool() {
       const { data: s } = await supabaseBrowser.auth.getSession();
       const userId = s.session?.user.id;
       if (!userId) return;
-      await supabaseBrowser.from("generation_runs").insert({
-        user_id: userId,
-        keyword: result.keyword ?? null,
-        supplier: result.supplier ?? null,
-        rows: result.rows ?? 0,
-        warning_count: result.validation?.warning_count ?? 0,
-        critical_count: result.validation?.critical_count ?? 0,
-        csv_size_bytes: result.ebay_csv?.size_bytes ?? null,
-        total_value: result.total_value ?? null,
-      });
+      const { data: run } = await supabaseBrowser
+        .from("generation_runs")
+        .insert({
+          user_id: userId,
+          keyword: result.keyword ?? null,
+          supplier: result.supplier ?? null,
+          rows: result.rows ?? 0,
+          warning_count: result.validation?.warning_count ?? 0,
+          critical_count: result.validation?.critical_count ?? 0,
+          csv_size_bytes: result.ebay_csv?.size_bytes ?? null,
+          total_value: result.total_value ?? null,
+        })
+        .select("id")
+        .single();
+      // Persist the listing rows too, so /listings/[id] can show what was
+      // actually in this run later — the CSV itself is still download-only
+      // (not re-fetchable), but this lightweight index survives.
+      if (run?.id && result.listings && result.listings.length > 0) {
+        await supabaseBrowser.from("generation_run_items").insert(
+          result.listings.map((l) => ({
+            run_id: run.id,
+            user_id: userId,
+            row_index: l.row,
+            item_id: l.item_id,
+            sku: l.sku,
+            title: l.title,
+            price: l.price,
+            source_price: l.source_price,
+            category: l.category,
+            category_name: l.category_name ?? null,
+            image: l.image,
+          }))
+        );
+      }
     } catch {
       // Best-effort — history is a convenience, not load-bearing for the
       // export itself, so a failed write here shouldn't interrupt the user.
