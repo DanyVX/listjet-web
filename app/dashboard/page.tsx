@@ -2,11 +2,13 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { PLAN_INFO, PLAN_LIMITS, type PlanId } from "@/lib/plans";
 import AppShell from "@/components/AppShell";
+import EmptyState from "@/components/EmptyState";
 import Tooltip from "@/components/Tooltip";
-import { IconArrowRight, IconPlus } from "@/components/Icons";
+import { IconArrowRight, IconPlus, IconList } from "@/components/Icons";
 
 type UserRow = {
   email: string;
@@ -42,6 +44,7 @@ function runStatus(r: Run): { cls: string; label: string } {
 }
 
 export default function DashboardPage() {
+  const router = useRouter();
   const [user, setUser] = useState<UserRow | null>(null);
   const [displayName, setDisplayName] = useState("");
   const [loading, setLoading] = useState(true);
@@ -76,12 +79,12 @@ export default function DashboardPage() {
   const remaining = Math.max(0, limit - used);
   const pct = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0;
   const meterState = pct >= 95 ? "crit" : pct >= 80 ? "warn" : "";
+  // Billing cycles are ~monthly but not a fixed day count (28-31 days), so
+  // walking usage_reset_at back a month can land on the wrong day near
+  // month-end (e.g. reset on the 31st in a 30-day month). Clamp to a
+  // 30-day cycle instead of relying on Date's own month-rollback math.
   const daysElapsed = user
-    ? (() => {
-        const cycleStart = new Date(user.usage_reset_at);
-        cycleStart.setMonth(cycleStart.getMonth() - 1);
-        return Math.max(1, Math.ceil((Date.now() - cycleStart.getTime()) / 86400000));
-      })()
+    ? Math.max(1, Math.min(30, 30 - Math.ceil((new Date(user.usage_reset_at).getTime() - Date.now()) / 86400000)))
     : 1;
   const avgPerDay = used > 0 ? (used / daysElapsed).toFixed(1) : "0";
   const isNew = !loading && runs !== null && runs.length === 0 && used === 0;
@@ -214,11 +217,13 @@ export default function DashboardPage() {
                 ))}
               </div>
             ) : runs.length === 0 ? (
-              <div className="lj-empty">
-                <h3>No runs yet</h3>
-                <p>Generate your first batch and every run will be tracked here.</p>
-                <Link href="/tool" className="lj-btn lj-btn-primary">Generate listings</Link>
-              </div>
+              <EmptyState
+                icon={<IconList />}
+                title="No runs yet"
+                description="Generate your first batch and every run will be tracked here."
+                actionLabel="Generate listings"
+                actionHref="/tool"
+              />
             ) : (
               <div className="lj-table-wrap">
                 <div className="lj-table-scroll">
@@ -234,8 +239,14 @@ export default function DashboardPage() {
                     <tbody>
                       {runs.map((r) => {
                         const st = runStatus(r);
+                        const openRun = () => router.push(`/listings?q=${encodeURIComponent(r.keyword || "")}`);
                         return (
-                          <tr key={r.id}>
+                          <tr
+                            key={r.id}
+                            tabIndex={0}
+                            onClick={openRun}
+                            onKeyDown={(e) => { if (e.key === "Enter") openRun(); }}
+                          >
                             <td>
                               <div className="lj-cell-main">{r.keyword || "Untitled batch"}</div>
                               <div className="lj-cell-sub">{r.supplier || "—"}</div>

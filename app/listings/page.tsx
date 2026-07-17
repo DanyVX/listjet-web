@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import AppShell from "@/components/AppShell";
+import EmptyState from "@/components/EmptyState";
 import { IconList, IconSearch, IconPlus } from "@/components/Icons";
 
 type Run = {
@@ -37,8 +39,17 @@ function statusOf(r: Run): "ok" | "warn" | "err" {
 }
 
 export default function ListingsPage() {
+  return (
+    <Suspense fallback={null}>
+      <ListingsPageInner />
+    </Suspense>
+  );
+}
+
+function ListingsPageInner() {
+  const searchParams = useSearchParams();
   const [runs, setRuns] = useState<Run[] | null>(null);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(searchParams.get("q") ?? "");
   const [status, setStatus] = useState<StatusFilter>("all");
   const [sort, setSort] = useState<SortMode>("newest");
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -153,12 +164,13 @@ export default function ListingsPage() {
           ))}
         </div>
       ) : runs.length === 0 ? (
-        <div className="lj-empty">
-          <div className="lj-empty-ico"><IconList /></div>
-          <h3>No listings yet</h3>
-          <p>Generate your first batch and it will show up here, ready to review and export.</p>
-          <Link href="/tool" className="lj-btn lj-btn-primary">Generate listings</Link>
-        </div>
+        <EmptyState
+          icon={<IconList />}
+          title="No listings yet"
+          description="Generate your first batch and it will show up here, ready to review and export."
+          actionLabel="Generate listings"
+          actionHref="/tool"
+        />
       ) : (
         <>
           <div className="lj-toolbar">
@@ -201,7 +213,7 @@ export default function ListingsPage() {
             </span>
           </div>
 
-          {selected.size > 0 && (
+          {selected.size > 0 ? (
             <div className="lj-bulkbar">
               <strong>{selected.size} selected</strong>
               <button type="button" className="lj-btn lj-btn-outline lj-btn-sm" onClick={copyKeywords}>
@@ -210,14 +222,18 @@ export default function ListingsPage() {
               <span className="lj-toolbar-spacer" />
               <button type="button" className="lj-btn lj-btn-ghost lj-btn-sm" onClick={clearSelection}>Clear</button>
             </div>
+          ) : (
+            <p className="lj-caption" style={{ margin: "0 0 var(--lj-s2)" }}>
+              Click a row or its checkbox to select batches for bulk actions.
+            </p>
           )}
 
           {filtered.length === 0 ? (
-            <div className="lj-empty">
-              <div className="lj-empty-ico"><IconSearch /></div>
-              <h3>No matches</h3>
-              <p>Try a different search term or clear the status filter.</p>
-            </div>
+            <EmptyState
+              icon={<IconSearch />}
+              title="No matches"
+              description="Try a different search term or clear the status filter."
+            />
           ) : (
             <div className="lj-table-wrap">
               <div className="lj-table-scroll" onKeyDown={handleKeyDown}>
