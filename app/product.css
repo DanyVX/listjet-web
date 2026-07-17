@@ -827,14 +827,31 @@
 /* ── Embedded fee/profit calculator ── */
 .lj-calc {
   margin-top: var(--lj-s4);
-  padding: var(--lj-s4);
+  padding: var(--lj-s5, 24px);
   border: 1px solid var(--lj-border);
-  border-radius: 12px;
-  background: var(--lj-surface-2, rgba(127, 127, 127, 0.04));
+  border-radius: 14px;
+  background: var(--lj-surface);
 }
-.lj-calc-head { display: flex; flex-direction: column; gap: 2px; margin-bottom: var(--lj-s3); }
-.lj-calc-head h3 { margin: 0; font-size: 0.95rem; }
-.lj-calc-out { margin-top: var(--lj-s3); display: flex; flex-direction: column; gap: 2px; }
+.lj-calc-head { display: flex; flex-direction: column; gap: 2px; margin-bottom: var(--lj-s4); }
+.lj-calc-head h3 { margin: 0; font-size: 1.05rem; }
+.lj-calc .lj-form-row-4 { gap: var(--lj-s4) var(--lj-s3); }
+.lj-calc .lj-field-label {
+  text-align: center;
+  justify-content: center;
+  width: 100%;
+  font-size: var(--lj-fs-md);
+  font-weight: 500;
+  color: var(--lj-ink);
+}
+.lj-calc .lj-input,
+.lj-calc .lj-select {
+  height: 42px;
+  border-radius: 8px;
+  font-size: 1rem;
+  text-align: center;
+}
+.lj-calc .lj-select { text-align: left; }
+.lj-calc-out { margin-top: var(--lj-s4); display: flex; flex-direction: column; gap: 2px; }
 .lj-calc-line {
   display: flex;
   justify-content: space-between;
