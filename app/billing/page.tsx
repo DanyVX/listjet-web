@@ -213,8 +213,9 @@ export default function BillingPage() {
                       className={`lj-btn lj-btn-sm ${featured ? "lj-btn-primary" : "lj-btn-outline"}`}
                       disabled={!paddleReady}
                       onClick={() => openCheckout(p.id, userId, email)}
+                      title={paddleReady ? undefined : (paddleError || "Checkout is still connecting — try again in a moment")}
                     >
-                      {paddleReady ? `Choose ${PLAN_INFO[p.id].name}` : "Coming soon"}
+                      {paddleReady ? `Choose ${PLAN_INFO[p.id].name}` : paddleError ? "Unavailable" : "Connecting…"}
                     </button>
                   )}
                 </div>
