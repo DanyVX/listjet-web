@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import AppShell from "@/components/AppShell";
+import EmptyState from "@/components/EmptyState";
 import { IconDownload, IconSearch, IconPlus } from "@/components/Icons";
 
 type Run = {
@@ -145,12 +146,13 @@ export default function ExportsPage() {
           ))}
         </div>
       ) : runs.length === 0 ? (
-        <div className="lj-empty">
-          <div className="lj-empty-ico"><IconDownload /></div>
-          <h3>No exports yet</h3>
-          <p>Exports will appear here after your first listing run.</p>
-          <Link href="/tool" className="lj-btn lj-btn-primary">Start a run</Link>
-        </div>
+        <EmptyState
+          icon={<IconDownload />}
+          title="No exports yet"
+          description="Exports will appear here after your first listing run."
+          actionLabel="Start a run"
+          actionHref="/tool"
+        />
       ) : (
         <>
           <div className="lj-toolbar">
@@ -205,11 +207,11 @@ export default function ExportsPage() {
           )}
 
           {filtered.length === 0 ? (
-            <div className="lj-empty">
-              <div className="lj-empty-ico"><IconSearch /></div>
-              <h3>No matches</h3>
-              <p>Try a different search term or clear the status filter.</p>
-            </div>
+            <EmptyState
+              icon={<IconSearch />}
+              title="No matches"
+              description="Try a different search term or clear the status filter."
+            />
           ) : (
             <div className="lj-table-wrap">
               <div className="lj-table-scroll" onKeyDown={handleKeyDown}>
@@ -260,7 +262,7 @@ export default function ExportsPage() {
                         </td>
                         <td className="lj-cell-time" style={{ textAlign: "right" }}>{fmtDate(r.created_at)}</td>
                         <td style={{ textAlign: "right" }} onClick={(e) => e.stopPropagation()}>
-                          <Link href="/tool" className="lj-link-quiet" style={{ fontSize: "var(--lj-fs-sm)" }}>Re-run →</Link>
+                          <Link href={`/listings/${r.id}`} className="lj-link-quiet" style={{ fontSize: "var(--lj-fs-sm)" }}>View →</Link>
                         </td>
                       </tr>
                     ))}
