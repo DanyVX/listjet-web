@@ -76,8 +76,10 @@ function formatPriorListing(d: PriorListing): string {
 
 const DEFAULT_PRICING = {
   // "multiplier": price = source × multiplier (simple default: double it).
-  // "formula": eBay-calculator style — fees + target profit solve the price.
-  strategy: "multiplier" as "multiplier" | "formula",
+  // "formula": manual eBay-calculator style — fees + target profit solve the price.
+  // "auto": ListJet solves the price the same way as "formula", then shows
+  //         the real profit once the order is placed and the sale settles.
+  strategy: "multiplier" as "multiplier" | "formula" | "auto",
   multiplier: "2",
   source_buffer: "1.00",
   price_offset: "0.30",
@@ -213,7 +215,7 @@ export default function Tool() {
     setPricing((p) => ({ ...p, [k]: v }));
   }
 
-  function setStrategy(s: "multiplier" | "formula") {
+  function setStrategy(s: "multiplier" | "formula" | "auto") {
     setPricing((p) => ({ ...p, strategy: s }));
   }
 
@@ -223,6 +225,8 @@ export default function Tool() {
       if (Number.isNaN(m) || m <= 0) return "—";
       return (Math.ceil(src * m * 100) / 100).toFixed(2);
     }
+    // "formula" and "auto" both solve the listing price the same way —
+    // "auto" additionally reports real profit after the sale settles.
     const b = parseFloat(pricing.source_buffer) || 1;
     const o = parseFloat(pricing.price_offset) || 0;
     const div =
@@ -957,7 +961,7 @@ export default function Tool() {
                   <span className="lj-formula-arrow">→</span>
                   <strong>${previewPrice(10)}</strong>
                   <span className="lj-toolbar-spacer" />
-                  <div className="lj-seg" role="tablist" aria-label="Automatic pricing strategy">
+                  <div className="lj-seg" role="tablist" aria-label="Pricing strategy">
                     <button
                       type="button"
                       role="tab"
@@ -974,12 +978,21 @@ export default function Tool() {
                       className={`lj-seg-btn ${pricing.strategy === "formula" ? "active" : ""}`}
                       onClick={() => setStrategy("formula")}
                     >
-                      Fee calculator
+                      Manual calculator
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={pricing.strategy === "auto"}
+                      className={`lj-seg-btn ${pricing.strategy === "auto" ? "active" : ""}`}
+                      onClick={() => setStrategy("auto")}
+                    >
+                      Auto
                     </button>
                   </div>
                 </div>
 
-                {pricing.strategy === "multiplier" ? (
+                {pricing.strategy === "multiplier" && (
                   <>
                     <div className="lj-form-row lj-form-row-3">
                       <div className="lj-field">
@@ -1002,11 +1015,12 @@ export default function Tool() {
                     </div>
                     <p className="lj-caption">
                       Simple and predictable: every item lists at the source price
-                      × your multiplier. Switch to the fee calculator if you&apos;d
-                      rather work backwards from eBay&apos;s fees and a target profit.
+                      × your multiplier.
                     </p>
                   </>
-                ) : (
+                )}
+
+                {pricing.strategy === "formula" && (
                   <>
                     <div className="lj-form-row lj-form-row-3">
                       <div className="lj-field">
@@ -1078,74 +1092,87 @@ export default function Tool() {
                       every fee you keep exactly that margin. The preview above
                       updates live so nothing is a surprise later.
                     </p>
+
+                    {/* Forward calculator — plug in any sale price and see the
+                        fee/profit breakdown, using the rates configured above. */}
+                    <div className="lj-calc">
+                      <div className="lj-calc-head">
+                        <h3>eBay fee &amp; profit calculator</h3>
+                        <span className="lj-caption">
+                          Test any sale price against real eBay fees — no need to open eBay&apos;s calculator.
+                        </span>
+                      </div>
+                      <div className="lj-form-row lj-form-row-4">
+                        <div className="lj-field">
+                          <label className="lj-field-label">Sale price $</label>
+                          <input className="lj-input lj-mono" value={calc.price} inputMode="decimal"
+                            placeholder="0.00"
+                            onChange={(e) => setCalc((c) => ({ ...c, price: e.target.value }))} />
+                        </div>
+                        <div className="lj-field">
+                          <label className="lj-field-label">Shipping charged $</label>
+                          <input className="lj-input lj-mono" value={calc.shipCharged} inputMode="decimal"
+                            onChange={(e) => setCalc((c) => ({ ...c, shipCharged: e.target.value }))} />
+                        </div>
+                        <div className="lj-field">
+                          <label className="lj-field-label">Your item cost $</label>
+                          <input className="lj-input lj-mono" value={calc.itemCost} inputMode="decimal"
+                            placeholder="0.00"
+                            onChange={(e) => setCalc((c) => ({ ...c, itemCost: e.target.value }))} />
+                        </div>
+                        <div className="lj-field">
+                          <label className="lj-field-label">Your shipping cost $</label>
+                          <input className="lj-input lj-mono" value={calc.shipCost} inputMode="decimal"
+                            onChange={(e) => setCalc((c) => ({ ...c, shipCost: e.target.value }))} />
+                        </div>
+                      </div>
+                      {(() => {
+                        const r = computeFees();
+                        if (!r) return <p className="lj-caption">Enter a sale price to see the breakdown.</p>;
+                        const money = (n: number) => `$${n.toFixed(2)}`;
+                        return (
+                          <div className="lj-calc-out">
+                            <div className="lj-calc-line"><span>eBay fees {parseFloat(pricing.price_offset) ? `(incl. $${(parseFloat(pricing.price_offset) || 0).toFixed(2)} fixed)` : ""}</span><strong>−{money(r.ebayFee)}</strong></div>
+                            {r.adCost > 0 && <div className="lj-calc-line"><span>Promoted listings</span><strong>−{money(r.adCost)}</strong></div>}
+                            {r.otherCut > 0 && <div className="lj-calc-line"><span>Other deductions</span><strong>−{money(r.otherCut)}</strong></div>}
+                            {r.itemCost > 0 && <div className="lj-calc-line"><span>Item cost</span><strong>−{money(r.itemCost)}</strong></div>}
+                            {r.shipCost > 0 && <div className="lj-calc-line"><span>Shipping cost</span><strong>−{money(r.shipCost)}</strong></div>}
+                            <div className="lj-calc-line lj-calc-total">
+                              <span>Net profit</span>
+                              <strong className={r.netProfit >= 0 ? "pos" : "neg"}>{money(r.netProfit)}</strong>
+                            </div>
+                            <div className="lj-calc-meta">
+                              <span>Total fees {money(r.totalFees)}</span>
+                              <span>Margin {r.margin.toFixed(1)}%</span>
+                              {r.roi !== null && <span>ROI {r.roi.toFixed(1)}%</span>}
+                            </div>
+                          </div>
+                        );
+                      })()}
+                    </div>
                   </>
                 )}
 
-                {/* Embedded eBay fee/profit calculator — plug in a price and see
-                    fees + net profit without leaving ListJet. Shown regardless of
-                    pricing strategy (Multiplier or Fee calculator): it's a
-                    standalone "test any price" tool, not tied to either. */}
-                <div className="lj-calc">
-                  <div className="lj-calc-head">
-                    <h3>eBay fee &amp; profit calculator</h3>
-                    <span className="lj-caption">
-                      Test any sale price against real eBay fees — no need to open eBay&apos;s calculator.
-                    </span>
-                  </div>
-                  <div className="lj-form-row lj-form-row-4">
-                    <div className="lj-field">
-                      <label className="lj-field-label">Sale price $</label>
-                      <input className="lj-input lj-mono" value={calc.price} inputMode="decimal"
-                        placeholder="0.00"
-                        onChange={(e) => setCalc((c) => ({ ...c, price: e.target.value }))} />
+                {pricing.strategy === "auto" && (
+                  <div className="lj-calc">
+                    <div className="lj-calc-head">
+                      <h3>Automatic pricing <span className="lj-badge">Beta</span></h3>
+                      <span className="lj-caption">
+                        ListJet lists at the same fee-solved price as the manual
+                        calculator (13.25% eBay fee, $0.30 fixed fee, 15% target
+                        profit by default). Real profit — after the order is
+                        placed with your supplier and eBay pays out — will show
+                        here once order automation ships. No orders are placed
+                        or funds moved automatically yet.
+                      </span>
                     </div>
-                    <div className="lj-field">
-                      <label className="lj-field-label">Shipping charged $</label>
-                      <input className="lj-input lj-mono" value={calc.shipCharged} inputMode="decimal"
-                        onChange={(e) => setCalc((c) => ({ ...c, shipCharged: e.target.value }))} />
-                    </div>
-                    <div className="lj-field">
-                      <label className="lj-field-label">Your item cost $</label>
-                      <input className="lj-input lj-mono" value={calc.itemCost} inputMode="decimal"
-                        placeholder="0.00"
-                        onChange={(e) => setCalc((c) => ({ ...c, itemCost: e.target.value }))} />
-                    </div>
-                    <div className="lj-field">
-                      <label className="lj-field-label">Your shipping cost $</label>
-                      <input className="lj-input lj-mono" value={calc.shipCost} inputMode="decimal"
-                        onChange={(e) => setCalc((c) => ({ ...c, shipCost: e.target.value }))} />
-                    </div>
-                  </div>
-                  {pricing.strategy === "multiplier" && (
-                    <p className="lj-caption" style={{ marginTop: "var(--lj-s2)" }}>
-                      Using eBay&apos;s standard 13.25% final value fee and $0.30 per-order fee.
-                      Switch to &quot;Fee calculator&quot; above to fine-tune these rates.
+                    <p className="lj-caption">
+                      Want to fine-tune the fee rates ListJet uses? Switch to
+                      &quot;Manual calculator&quot; — your settings there carry
+                      over to Auto.
                     </p>
-                  )}
-                  {(() => {
-                    const r = computeFees();
-                    if (!r) return <p className="lj-caption">Enter a sale price to see the breakdown.</p>;
-                    const money = (n: number) => `$${n.toFixed(2)}`;
-                    return (
-                      <div className="lj-calc-out">
-                        <div className="lj-calc-line"><span>eBay fees {parseFloat(pricing.price_offset) ? `(incl. $${(parseFloat(pricing.price_offset) || 0).toFixed(2)} fixed)` : ""}</span><strong>−{money(r.ebayFee)}</strong></div>
-                        {r.adCost > 0 && <div className="lj-calc-line"><span>Promoted listings</span><strong>−{money(r.adCost)}</strong></div>}
-                        {r.otherCut > 0 && <div className="lj-calc-line"><span>Other deductions</span><strong>−{money(r.otherCut)}</strong></div>}
-                        {r.itemCost > 0 && <div className="lj-calc-line"><span>Item cost</span><strong>−{money(r.itemCost)}</strong></div>}
-                        {r.shipCost > 0 && <div className="lj-calc-line"><span>Shipping cost</span><strong>−{money(r.shipCost)}</strong></div>}
-                        <div className="lj-calc-line lj-calc-total">
-                          <span>Net profit</span>
-                          <strong className={r.netProfit >= 0 ? "pos" : "neg"}>{money(r.netProfit)}</strong>
-                        </div>
-                        <div className="lj-calc-meta">
-                          <span>Total fees {money(r.totalFees)}</span>
-                          <span>Margin {r.margin.toFixed(1)}%</span>
-                          {r.roi !== null && <span>ROI {r.roi.toFixed(1)}%</span>}
-                        </div>
-                      </div>
-                    );
-                  })()}
-                </div>
+                  </div>
+                )}
 
                 <PricingControls.BulkAdjustments bulk={bulk} onBulkChange={setBulk} />
               </div>
