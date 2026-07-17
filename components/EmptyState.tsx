@@ -24,7 +24,11 @@ export default function EmptyState({
       <h3>{title}</h3>
       <p>{description}</p>
       {actionLabel && (actionHref ? (
-        <a className="lj-btn lj-btn-primary" href={actionHref}>
+        <a
+          className="lj-btn lj-btn-primary"
+          href={actionHref}
+          {...(/^https?:\/\//.test(actionHref) ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+        >
           {actionLabel}
         </a>
       ) : onAction ? (
