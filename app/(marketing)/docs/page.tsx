@@ -174,9 +174,11 @@ export default function Docs() {
           <h2 id="troubleshooting">Troubleshooting</h2>
           <h3>Daily limit reached</h3>
           <p>
-            Each plan has a daily cap (5/day on Free, up to 300/day on
-            Business). Generation resumes at midnight UTC, or upgrade from{" "}
-            <a href="/billing">Billing & Usage</a> for a higher cap.
+            Your daily cap matches your plan&apos;s full monthly allowance, so
+            you can put an entire month&apos;s listings through in a single day
+            or a few large runs. If you hit it, it resets at midnight UTC — or
+            upgrade from <a href="/billing">Billing & Usage</a> for a higher
+            allowance.
           </p>
           <h3>Monthly limit reached</h3>
           <p>

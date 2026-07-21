@@ -76,25 +76,20 @@ function ModeSwitch({
 function BulkAdjustments({
   bulk,
   onBulkChange,
+  embedded = false,
 }: {
   bulk: BulkPricingSettings;
   onBulkChange: (b: BulkPricingSettings) => void;
+  // When embedded (e.g. inside its own tab) the fields render directly with
+  // no disclosure toggle; otherwise it's a collapsible "Optional" section.
+  embedded?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const activeCount =
     (bulk.bulkAdjustPct ? 1 : 0) + (bulk.round99 ? 1 : 0) + (bulk.priceFloor ? 1 : 0) + (bulk.priceCeiling ? 1 : 0);
 
-  return (
-    <div>
-      <button type="button" className="lj-disclosure" aria-expanded={open} onClick={() => setOpen(!open)}>
-        Bulk price adjustments
-        <span className="lj-disclosure-meta">
-          {activeCount > 0 ? `${activeCount} active` : "Optional"}
-          <span className="lj-chev"><IconChevronDown /></span>
-        </span>
-      </button>
-      {open && (
-        <div className="lj-composer-fields" style={{ marginTop: "var(--lj-s3)" }}>
+  const fields = (
+    <div className="lj-composer-fields" style={embedded ? undefined : { marginTop: "var(--lj-s3)" }}>
           <div className="lj-form-row lj-form-row-3">
             <div className="lj-field">
               <label className="lj-field-label">Adjust all prices %</label>
@@ -128,8 +123,21 @@ function BulkAdjustments({
             Applied on top of automatic or manual prices, after generation.
             Lock an item in the queue to exclude it from these adjustments.
           </p>
-        </div>
-      )}
+    </div>
+  );
+
+  if (embedded) return fields;
+
+  return (
+    <div>
+      <button type="button" className="lj-disclosure" aria-expanded={open} onClick={() => setOpen(!open)}>
+        Bulk price adjustments
+        <span className="lj-disclosure-meta">
+          {activeCount > 0 ? `${activeCount} active` : "Optional"}
+          <span className="lj-chev"><IconChevronDown /></span>
+        </span>
+      </button>
+      {open && fields}
     </div>
   );
 }

@@ -15,7 +15,7 @@ import SmartError from "@/components/pipeline/SmartError";
 import SuccessScreen from "@/components/pipeline/SuccessScreen";
 import ListingsTable from "@/components/pipeline/ListingsTable";
 import PricingControls, { DEFAULT_BULK, applyBulkPreview, type BulkPricingSettings } from "@/components/pipeline/PricingControls";
-import { IconCheck, IconChevronDown, IconLock, IconUnlock, IconX } from "@/components/Icons";
+import { IconCheck, IconLock, IconUnlock, IconX } from "@/components/Icons";
 
 // A prior-listing record from the dedupe registry — when/how an item was
 // listed before, so the seller sees it explicitly instead of a bare flag.
@@ -165,9 +165,10 @@ export default function Tool() {
   // seller plug in a sale price + shipping + cost and see fees / net profit
   // without leaving ListJet, using the same fee rates set above.
   const [calc, setCalc] = useState({ price: "", shipCharged: "0", shipCost: "0", itemCost: "" });
-  // The fee calculator is a secondary aid — collapsed by default so the
-  // Pricing tab stays focused on the strategy itself.
-  const [calcOpen, setCalcOpen] = useState(false);
+  // The Pricing tab is itself split into sub-tabs so each concern (the
+  // strategy, batch-wide adjustments, the fee calculator) is its own
+  // focused panel instead of one long scroll.
+  const [pricingTab, setPricingTab] = useState<"strategy" | "bulk" | "calculator">("strategy");
 
   const [error, setError] = useState("");
   const [focusedRow, setFocusedRow] = useState<number | null>(null);
@@ -590,6 +591,10 @@ export default function Tool() {
     : readyItems.length > 0 && checkingCount === 0;
   const detailsReady = location.trim().length > 0 && postal.trim().length > 0;
   const canGenerate = !state.running && sourceReady && detailsReady;
+  // How many batch-wide price rules are set — shown as a badge on the
+  // Bulk adjustments sub-tab so an active rule is never hidden behind a tab.
+  const bulkActiveCount =
+    (bulk.bulkAdjustPct ? 1 : 0) + (bulk.round99 ? 1 : 0) + (bulk.priceFloor ? 1 : 0) + (bulk.priceCeiling ? 1 : 0);
   const generateDisabled =
     state.running ||
     (mode === "items" && (readyItems.length === 0 || checkingCount > 0));
@@ -1135,42 +1140,67 @@ export default function Tool() {
                 />
               </div>
               <div className="lj-composer-fields">
+                {/* Live preview stays pinned above the sub-tabs so the effect
+                    of any pricing change is always visible. */}
                 <div className="lj-formula-preview">
                   <span>
                     A <strong>$10.00</strong> source item lists at
                   </span>
                   <span className="lj-formula-arrow">→</span>
                   <strong>${previewPrice(10)}</strong>
-                  <span className="lj-toolbar-spacer" />
-                  <div className="lj-seg" role="tablist" aria-label="Pricing strategy">
+                </div>
+
+                {/* Pricing split into three focused sub-tabs. */}
+                <div className="lj-subtabs" role="tablist" aria-label="Pricing settings">
+                  {([
+                    { id: "strategy", label: "Strategy", badge: 0 },
+                    { id: "bulk", label: "Bulk adjustments", badge: bulkActiveCount },
+                    { id: "calculator", label: "Fee calculator", badge: 0 },
+                  ] as const).map((st) => (
                     <button
+                      key={st.id}
                       type="button"
                       role="tab"
-                      aria-selected={pricing.strategy === "multiplier"}
-                      className={`lj-seg-btn ${pricing.strategy === "multiplier" ? "active" : ""}`}
-                      onClick={() => setStrategy("multiplier")}
+                      aria-selected={pricingTab === st.id}
+                      className={`lj-subtab ${pricingTab === st.id ? "active" : ""}`}
+                      onClick={() => setPricingTab(st.id)}
                     >
-                      Multiplier
+                      {st.label}
+                      {st.badge > 0 && <span className="lj-subtab-badge">{st.badge}</span>}
                     </button>
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={pricing.strategy === "formula"}
-                      className={`lj-seg-btn ${pricing.strategy === "formula" ? "active" : ""}`}
-                      onClick={() => setStrategy("formula")}
-                    >
-                      Manual calculator
-                    </button>
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={pricing.strategy === "auto"}
-                      className={`lj-seg-btn ${pricing.strategy === "auto" ? "active" : ""}`}
-                      onClick={() => setStrategy("auto")}
-                    >
-                      Auto
-                    </button>
-                  </div>
+                  ))}
+                </div>
+
+                {pricingTab === "strategy" && (
+                <div className="lj-subpanel">
+                <div className="lj-seg lj-seg-block" role="tablist" aria-label="Pricing strategy">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={pricing.strategy === "multiplier"}
+                    className={`lj-seg-btn ${pricing.strategy === "multiplier" ? "active" : ""}`}
+                    onClick={() => setStrategy("multiplier")}
+                  >
+                    Multiplier
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={pricing.strategy === "formula"}
+                    className={`lj-seg-btn ${pricing.strategy === "formula" ? "active" : ""}`}
+                    onClick={() => setStrategy("formula")}
+                  >
+                    Manual calculator
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={pricing.strategy === "auto"}
+                    className={`lj-seg-btn ${pricing.strategy === "auto" ? "active" : ""}`}
+                    onClick={() => setStrategy("auto")}
+                  >
+                    Auto
+                  </button>
                 </div>
 
                 {pricing.strategy === "multiplier" && (
@@ -1271,27 +1301,51 @@ export default function Tool() {
                       Works like eBay&apos;s own fee calculator: enter each cost and
                       your target profit, and the price is solved so that after
                       every fee you keep exactly that margin. The preview above
-                      updates live so nothing is a surprise later.
+                      updates live so nothing is a surprise later. Open the
+                      <strong> Fee calculator</strong> sub-tab to test any sale price.
                     </p>
+                  </>
+                )}
 
-                    {/* Forward calculator — collapsed by default to keep the
-                        Pricing tab uncluttered; open it to sanity-check any
-                        sale price against real eBay fees. */}
-                    <div className="lj-disclosure-block">
-                      <button
-                        type="button"
-                        className="lj-disclosure"
-                        aria-expanded={calcOpen}
-                        onClick={() => setCalcOpen(!calcOpen)}
-                      >
-                        eBay fee &amp; profit calculator
-                        <span className="lj-disclosure-meta">
-                          Optional
-                          <span className="lj-chev"><IconChevronDown /></span>
+                {pricing.strategy === "auto" && (
+                  <div className="lj-calc">
+                    <div className="lj-calc-head">
+                      <h3>Automatic pricing <span className="lj-badge">Beta</span></h3>
+                      <span className="lj-caption">
+                        ListJet lists at the same fee-solved price as the manual
+                        calculator (13.25% eBay fee, $0.30 fixed fee, 15% target
+                        profit by default). Real profit — after the order is
+                        placed with your supplier and eBay pays out — will show
+                        here once order automation ships. No orders are placed
+                        or funds moved automatically yet.
+                      </span>
+                    </div>
+                    <p className="lj-caption">
+                      Want to fine-tune the fee rates ListJet uses? Switch to
+                      &quot;Manual calculator&quot; — your settings there carry
+                      over to Auto.
+                    </p>
+                  </div>
+                )}
+                </div>
+                )}
+
+                {pricingTab === "bulk" && (
+                  <div className="lj-subpanel">
+                    <PricingControls.BulkAdjustments bulk={bulk} onBulkChange={setBulk} embedded />
+                  </div>
+                )}
+
+                {pricingTab === "calculator" && (
+                  <div className="lj-subpanel">
+                    <div className="lj-calc">
+                      <div className="lj-calc-head">
+                        <h3>eBay fee &amp; profit calculator</h3>
+                        <span className="lj-caption">
+                          Test any sale price against real eBay fees, using the fee
+                          rates from the Strategy tab — no need to open eBay&apos;s own calculator.
                         </span>
-                      </button>
-                      {calcOpen && (
-                      <div className="lj-calc" style={{ marginTop: "var(--lj-s3)" }}>
+                      </div>
                       <div className="lj-form-row lj-form-row-4">
                         <div className="lj-field">
                           <label className="lj-field-label">Sale price $</label>
@@ -1339,34 +1393,9 @@ export default function Tool() {
                           </div>
                         );
                       })()}
-                      </div>
-                      )}
                     </div>
-                  </>
-                )}
-
-                {pricing.strategy === "auto" && (
-                  <div className="lj-calc">
-                    <div className="lj-calc-head">
-                      <h3>Automatic pricing <span className="lj-badge">Beta</span></h3>
-                      <span className="lj-caption">
-                        ListJet lists at the same fee-solved price as the manual
-                        calculator (13.25% eBay fee, $0.30 fixed fee, 15% target
-                        profit by default). Real profit — after the order is
-                        placed with your supplier and eBay pays out — will show
-                        here once order automation ships. No orders are placed
-                        or funds moved automatically yet.
-                      </span>
-                    </div>
-                    <p className="lj-caption">
-                      Want to fine-tune the fee rates ListJet uses? Switch to
-                      &quot;Manual calculator&quot; — your settings there carry
-                      over to Auto.
-                    </p>
                   </div>
                 )}
-
-                <PricingControls.BulkAdjustments bulk={bulk} onBulkChange={setBulk} />
               </div>
             </section>
 
