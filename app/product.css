@@ -714,6 +714,8 @@
 
 /* ── Checkbox (native, tinted) ── */
 .lj-check { accent-color: var(--lj-ink); width: 14px; height: 14px; cursor: pointer; }
+/* Inline checkbox + text label, sized to align with adjacent inputs in a row */
+.lj-check-label { cursor: pointer; gap: var(--lj-s2); min-height: 34px; }
 
 /* ── Cards / panels ── */
 .lj-card {
