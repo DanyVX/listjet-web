@@ -1349,6 +1349,84 @@ a.lj-stat:hover { background: var(--lj-hover); }
   margin: 0 auto;
 }
 .lj-composer-card { overflow: visible; }
+
+/* ── Tabbed composer: the setup split into blocks so no one screen is
+     overwhelming. The rail sits on top; one panel shows at a time. ── */
+.lj-tabs {
+  display: flex;
+  gap: var(--lj-s1);
+  padding: var(--lj-s2) var(--lj-s3) 0;
+  border-bottom: 1px solid var(--lj-border-subtle);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.lj-tabs::-webkit-scrollbar { display: none; }
+.lj-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--lj-s2);
+  flex: 0 0 auto;
+  padding: var(--lj-s3) var(--lj-s3);
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  font-family: inherit;
+  font-size: var(--lj-fs-md);
+  font-weight: 500;
+  color: var(--lj-muted);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color var(--lj-t-fast) var(--lj-ease), border-color var(--lj-t-fast) var(--lj-ease);
+}
+.lj-tab:hover { color: var(--lj-ink); }
+.lj-tab.active { color: var(--lj-ink); border-bottom-color: var(--lj-gold); }
+.lj-tab-no {
+  font-family: var(--lj-font-mono);
+  font-size: var(--lj-fs-xs);
+  font-weight: 600;
+  color: var(--lj-faint);
+  border: 1px solid var(--lj-border);
+  border-radius: var(--lj-r-full);
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+}
+.lj-tab-no svg { width: 11px; height: 11px; }
+.lj-tab.active .lj-tab-no { border-color: var(--lj-border-strong); color: var(--lj-ink); }
+.lj-tab.done .lj-tab-no { background: var(--lj-gold-soft); border-color: transparent; color: var(--lj-gold-text); }
+
+.lj-tab-panel { padding: var(--lj-s5); }
+.lj-tab-panel[hidden] { display: none; }
+.lj-tab-panel-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--lj-s3);
+  margin-bottom: var(--lj-s4);
+}
+.lj-tab-panel-title { flex: 1; min-width: 0; }
+.lj-tab-panel-title h2 { font-size: var(--lj-fs-lg); font-weight: 600; color: var(--lj-ink); }
+.lj-tab-panel-title p { font-size: var(--lj-fs-sm); color: var(--lj-muted); margin-top: 2px; line-height: 1.45; }
+.lj-tab-panel-head .lj-seg { flex: 0 0 auto; }
+
+/* Small label that groups related fields inside a panel */
+.lj-subhead {
+  font-size: var(--lj-fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--lj-faint);
+  padding-top: var(--lj-s2);
+  border-top: 1px solid var(--lj-border-subtle);
+}
+
+/* Wrapper that separates a collapsible section from the fields above it */
+.lj-disclosure-block {
+  border-top: 1px solid var(--lj-border-subtle);
+  padding-top: var(--lj-s3);
+}
 .lj-composer-section { padding: var(--lj-s5); }
 .lj-composer-section + .lj-composer-section { border-top: 1px solid var(--lj-border-subtle); }
 .lj-composer-section-head {
