@@ -1481,6 +1481,25 @@ a.lj-stat:hover { background: var(--lj-hover); }
   gap: var(--lj-s3);
   margin-top: var(--lj-s4);
 }
+
+/* Plain one-line explanation that leads a pricing strategy */
+.lj-strategy-line {
+  font-size: var(--lj-fs-md);
+  color: var(--lj-text);
+  line-height: 1.5;
+}
+
+/* Input with a trailing unit adornment (e.g. a % sign) */
+.lj-input-suffix { position: relative; display: flex; align-items: center; }
+.lj-input-suffix .lj-input { width: 100%; padding-right: 26px; }
+.lj-input-suffix > span {
+  position: absolute;
+  right: 10px;
+  color: var(--lj-muted);
+  font-size: var(--lj-fs-sm);
+  font-family: var(--lj-font-mono);
+  pointer-events: none;
+}
 .lj-composer-section { padding: var(--lj-s5); }
 .lj-composer-section + .lj-composer-section { border-top: 1px solid var(--lj-border-subtle); }
 .lj-composer-section-head {
