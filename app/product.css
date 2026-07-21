@@ -1427,6 +1427,60 @@ a.lj-stat:hover { background: var(--lj-hover); }
   border-top: 1px solid var(--lj-border-subtle);
   padding-top: var(--lj-s3);
 }
+
+/* ── Sub-tabs: a lighter pill row nested inside a panel (used to split the
+     Pricing tab into Strategy / Bulk / Fee calculator). Deliberately a
+     different shape from the main underline tabs to read as secondary. ── */
+.lj-subtabs {
+  display: flex;
+  gap: var(--lj-s1);
+  padding: var(--lj-s1);
+  background: var(--lj-inset);
+  border-radius: var(--lj-r-md);
+}
+.lj-subtab {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--lj-s2);
+  padding: 7px 10px;
+  border: none;
+  border-radius: var(--lj-r-sm);
+  background: none;
+  font-family: inherit;
+  font-size: var(--lj-fs-md);
+  font-weight: 500;
+  color: var(--lj-muted);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--lj-t-fast) var(--lj-ease), color var(--lj-t-fast) var(--lj-ease);
+}
+.lj-subtab:hover { color: var(--lj-ink); }
+.lj-subtab.active {
+  background: var(--lj-surface);
+  color: var(--lj-ink);
+  box-shadow: 0 1px 2px rgba(23, 23, 21, 0.08), 0 0 0 1px var(--lj-border-subtle);
+}
+.lj-subtab-badge {
+  font-family: var(--lj-font-mono);
+  font-size: var(--lj-fs-xs);
+  font-weight: 600;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: var(--lj-r-full);
+  background: var(--lj-gold-soft);
+  color: var(--lj-gold-text);
+}
+.lj-subpanel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lj-s3);
+  margin-top: var(--lj-s4);
+}
 .lj-composer-section { padding: var(--lj-s5); }
 .lj-composer-section + .lj-composer-section { border-top: 1px solid var(--lj-border-subtle); }
 .lj-composer-section-head {
