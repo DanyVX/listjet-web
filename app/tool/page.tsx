@@ -15,7 +15,8 @@ import SmartError from "@/components/pipeline/SmartError";
 import SuccessScreen from "@/components/pipeline/SuccessScreen";
 import ListingsTable from "@/components/pipeline/ListingsTable";
 import PricingControls, { DEFAULT_BULK, applyBulkPreview, type BulkPricingSettings } from "@/components/pipeline/PricingControls";
-import { IconCheck, IconLock, IconUnlock, IconX } from "@/components/Icons";
+import { IconCheck, IconChevronDown, IconLock, IconUnlock, IconX } from "@/components/Icons";
+import { EBAY_CATEGORIES, STORE_TIERS, computeEbayFees, effectiveFvfPct } from "@/lib/ebayFees";
 
 // A prior-listing record from the dedupe registry — when/how an item was
 // listed before, so the seller sees it explicitly instead of a bare flag.
@@ -74,19 +75,26 @@ function formatPriorListing(d: PriorListing): string {
   return s;
 }
 
+// Fields whose UI value is a PERCENT but the backend expects a decimal
+// (e.g. the user sees "13.25", the API gets 0.1325). Everything else
+// (multiplier ×, source_buffer ×, price_offset $) is sent as typed.
+const PERCENT_FIELDS = ["marketplace_fee", "ad_rate", "other_deduction", "target_profit"] as const;
+
 const DEFAULT_PRICING = {
   // "multiplier": price = source × multiplier (simple default: double it).
   // "formula": manual eBay-calculator style — fees + target profit solve the price.
   // "auto": ListJet solves the price the same way as "formula", then shows
   //         the real profit once the order is placed and the sale settles.
+  // Rate fields below are stored as PERCENTS (see PERCENT_FIELDS) so the UI
+  // reads "13.25%" not "0.1325"; they're divided by 100 before the payload.
   strategy: "multiplier" as "multiplier" | "formula" | "auto",
   multiplier: "2",
   source_buffer: "1.00",
   price_offset: "0.30",
-  ad_rate: "0.00",
-  marketplace_fee: "0.1325",
-  other_deduction: "0.00",
-  target_profit: "0.15",
+  ad_rate: "0",
+  marketplace_fee: "13.25",
+  other_deduction: "0",
+  target_profit: "15",
 };
 
 const MAX_SESSION_ITEMS = 200;
@@ -164,11 +172,29 @@ export default function Tool() {
   // Embedded eBay fee/profit calculator (fee-calculator pricing tab). Lets a
   // seller plug in a sale price + shipping + cost and see fees / net profit
   // without leaving ListJet, using the same fee rates set above.
-  const [calc, setCalc] = useState({ price: "", shipCharged: "0", shipCost: "0", itemCost: "" });
+  // Self-contained state for the eBay fee & profit calculator sub-tab. Category
+  // + store tier drive the final value fee (so no raw decimals to type);
+  // international adds 1.65%. This is a scratchpad — none of it is sent with a
+  // generation, so it's deliberately not part of the autosave snapshot.
+  const [calc, setCalc] = useState({
+    price: "",
+    shipCharged: "0",
+    shipCost: "0",
+    itemCost: "",
+    category: "standard",
+    storeTier: "none",
+    international: false,
+    adRatePct: "0",
+    customFvf: "13.6",
+  });
   // The Pricing tab is itself split into sub-tabs so each concern (the
   // strategy, batch-wide adjustments, the fee calculator) is its own
   // focused panel instead of one long scroll.
   const [pricingTab, setPricingTab] = useState<"strategy" | "bulk" | "calculator">("strategy");
+  // Advanced fee inputs (promoted listings, other deductions, cost buffer,
+  // fixed fee) stay collapsed so the Profit mode leads with just the two
+  // numbers a seller actually thinks about.
+  const [advFeesOpen, setAdvFeesOpen] = useState(false);
 
   const [error, setError] = useState("");
   const [focusedRow, setFocusedRow] = useState<number | null>(null);
@@ -189,7 +215,9 @@ export default function Tool() {
   };
   // Per-user key + an "is this an untouched form?" test, so a saved draft only
   // ever belongs to the person who created it and empty forms are never saved.
-  const draftKey = `lj_tool_draft_${userId ?? "anon"}_v1`;
+  // v2: pricing rate fields are now stored as percents, not decimals — a
+  // fresh key stops an old-scale draft (0.15) restoring as "0.15%".
+  const draftKey = `lj_tool_draft_${userId ?? "anon"}_v2`;
   const { restored, restoredAt, clear: clearAutosave, dismissRestored } = useAutosave<FormSnapshot>(
     draftKey,
     snapshot,
@@ -246,6 +274,11 @@ export default function Tool() {
     setPricing((p) => ({ ...p, strategy: s }));
   }
 
+  // A percent-stored rate field as a decimal (13.25 → 0.1325).
+  function rate(field: (typeof PERCENT_FIELDS)[number]): number {
+    return (parseFloat(pricing[field]) || 0) / 100;
+  }
+
   function previewPrice(src: number): string {
     if (pricing.strategy === "multiplier") {
       const m = parseFloat(pricing.multiplier);
@@ -256,41 +289,26 @@ export default function Tool() {
     // "auto" additionally reports real profit after the sale settles.
     const b = parseFloat(pricing.source_buffer) || 1;
     const o = parseFloat(pricing.price_offset) || 0;
-    const div =
-      1 -
-      (parseFloat(pricing.ad_rate) || 0) -
-      (parseFloat(pricing.marketplace_fee) || 0) -
-      (parseFloat(pricing.other_deduction) || 0) -
-      (parseFloat(pricing.target_profit) || 0);
+    const div = 1 - rate("ad_rate") - rate("marketplace_fee") - rate("other_deduction") - rate("target_profit");
     if (div <= 0) return "—";
     return ((src * b + o) / div).toFixed(2);
   }
 
-  // Fee/profit breakdown for the embedded calculator, mirroring the backend
-  // pricing.py fee stack. eBay's final value fee and promoted-listings rate
-  // both apply to the total sale (item price + shipping charged).
-  function computeFees() {
-    const price = parseFloat(calc.price);
-    if (Number.isNaN(price) || price <= 0) return null;
-    const shipCharged = parseFloat(calc.shipCharged) || 0;
-    const shipCost = parseFloat(calc.shipCost) || 0;
-    const itemCost = parseFloat(calc.itemCost) || 0;
-    const fvfRate = parseFloat(pricing.marketplace_fee) || 0;
-    const adRate = parseFloat(pricing.ad_rate) || 0;
-    const otherRate = parseFloat(pricing.other_deduction) || 0;
-    const fixedFee = parseFloat(pricing.price_offset) || 0;
-
-    const gross = price + shipCharged;
-    const ebayFee = gross * fvfRate + fixedFee;
-    const adCost = gross * adRate;
-    const otherCut = gross * otherRate;
-    const totalFees = ebayFee + adCost + otherCut;
-    const totalCost = itemCost + shipCost;
-    const netProfit = gross - totalFees - totalCost;
-    const margin = gross > 0 ? (netProfit / gross) * 100 : 0;
-    const roi = totalCost > 0 ? (netProfit / totalCost) * 100 : null;
-    return { gross, ebayFee, adCost, otherCut, totalFees, shipCost, itemCost, totalCost, netProfit, margin, roi };
-  }
+  // The eBay category's fee minus any store-subscription discount — the
+  // effective rate the fee calculator applies (see lib/ebayFees.ts).
+  const calcCategory = EBAY_CATEGORIES.find((c) => c.id === calc.category) ?? EBAY_CATEGORIES[0];
+  const calcBaseFvf = calc.category === "custom" ? parseFloat(calc.customFvf) || 0 : calcCategory.fvfPct;
+  const calcStoreDiscount = STORE_TIERS.find((t) => t.id === calc.storeTier)?.fvfDiscountPct ?? 0;
+  const calcEffFvf = effectiveFvfPct(calcBaseFvf, calcStoreDiscount);
+  const calcResult = computeEbayFees({
+    price: parseFloat(calc.price) || 0,
+    shipCharged: parseFloat(calc.shipCharged) || 0,
+    itemCost: parseFloat(calc.itemCost) || 0,
+    shipCost: parseFloat(calc.shipCost) || 0,
+    fvfPct: calcEffFvf,
+    adRatePct: parseFloat(calc.adRatePct) || 0,
+    international: calc.international,
+  });
 
   async function getToken(): Promise<string | null> {
     const { data: sessionData } = await supabaseBrowser.auth.getSession();
@@ -445,10 +463,15 @@ export default function Tool() {
       site_id: siteId,
       pricing: {
         strategy: pricing.strategy,
+        // Percent-stored rate fields go back to decimals for the backend
+        // (13.25 → 0.1325); everything else is sent as typed.
         ...Object.fromEntries(
           Object.entries(pricing)
             .filter(([k]) => k !== "strategy")
-            .map(([k, v]) => [k, parseFloat(v as string) || 0])
+            .map(([k, v]) => {
+              const n = parseFloat(v as string) || 0;
+              return [k, (PERCENT_FIELDS as readonly string[]).includes(k) ? n / 100 : n];
+            })
         ),
       },
       pricing_mode: pricingMode,
@@ -1181,7 +1204,7 @@ export default function Tool() {
                     className={`lj-seg-btn ${pricing.strategy === "multiplier" ? "active" : ""}`}
                     onClick={() => setStrategy("multiplier")}
                   >
-                    Multiplier
+                    Markup
                   </button>
                   <button
                     type="button"
@@ -1190,7 +1213,7 @@ export default function Tool() {
                     className={`lj-seg-btn ${pricing.strategy === "formula" ? "active" : ""}`}
                     onClick={() => setStrategy("formula")}
                   >
-                    Manual calculator
+                    Profit
                   </button>
                   <button
                     type="button"
@@ -1205,14 +1228,17 @@ export default function Tool() {
 
                 {pricing.strategy === "multiplier" && (
                   <>
+                    <p className="lj-strategy-line">
+                      Every item lists at the source price times your markup — simple and predictable.
+                    </p>
                     <div className="lj-form-row lj-form-row-3">
                       <div className="lj-field">
                         <label className="lj-field-label">
-                          Multiply source price ×
-                          <Tooltip label="Price multiplier">
+                          Markup ×
+                          <Tooltip label="Markup">
                             Your listing price is the supplier&apos;s price times this
                             number. 2 doubles it (the default), 1.5 adds 50%, 3
-                            triples it — set whatever markup you want.
+                            triples it.
                           </Tooltip>
                         </label>
                         <input
@@ -1224,86 +1250,110 @@ export default function Tool() {
                         />
                       </div>
                     </div>
-                    <p className="lj-caption">
-                      Simple and predictable: every item lists at the source price
-                      × your multiplier.
-                    </p>
                   </>
                 )}
 
                 {pricing.strategy === "formula" && (
                   <>
-                    <div className="lj-form-row lj-form-row-3">
-                      <div className="lj-field">
-                        <label className="lj-field-label">
-                          Item cost buffer ×
-                          <Tooltip label="Item cost buffer">
-                            Multiplies the supplier price to cover costs you pay on
-                            top of it — e.g. 1.07 if your supplier charges 7% sales tax.
-                          </Tooltip>
-                        </label>
-                        <input className="lj-input lj-mono" value={pricing.source_buffer} onChange={(e) => setP("source_buffer", e.target.value)} inputMode="decimal" />
-                      </div>
-                      <div className="lj-field">
-                        <label className="lj-field-label">
-                          Fixed fees $
-                          <Tooltip label="Fixed fees">
-                            Flat per-order costs — eBay&apos;s $0.30 per-order fee,
-                            packaging, labels. Added to your cost before fees.
-                          </Tooltip>
-                        </label>
-                        <input className="lj-input lj-mono" value={pricing.price_offset} onChange={(e) => setP("price_offset", e.target.value)} inputMode="decimal" />
-                      </div>
-                      <div className="lj-field">
-                        <label className="lj-field-label">
-                          Target profit
-                          <Tooltip label="Target profit">
-                            The share of the final price you want to keep after every
-                            fee. 0.15 = 15 cents of every dollar sold.
-                          </Tooltip>
-                        </label>
-                        <input className="lj-input lj-mono" value={pricing.target_profit} onChange={(e) => setP("target_profit", e.target.value)} inputMode="decimal" />
-                      </div>
-                    </div>
-                    <div className="lj-form-row lj-form-row-3">
-                      <div className="lj-field">
-                        <label className="lj-field-label">
-                          eBay final value fee
-                          <Tooltip label="Final value fee">
-                            eBay&apos;s cut of each sale as a decimal — 0.1325 is the
-                            13.25% most categories pay. Check yours in Seller Hub.
-                          </Tooltip>
-                        </label>
-                        <input className="lj-input lj-mono" value={pricing.marketplace_fee} onChange={(e) => setP("marketplace_fee", e.target.value)} inputMode="decimal" />
-                      </div>
-                      <div className="lj-field">
-                        <label className="lj-field-label">
-                          Promoted listings rate
-                          <Tooltip label="Promoted listings">
-                            Your ad rate if you promote listings — 0.03 for 3%.
-                            Leave 0 if you don&apos;t run ads.
-                          </Tooltip>
-                        </label>
-                        <input className="lj-input lj-mono" value={pricing.ad_rate} onChange={(e) => setP("ad_rate", e.target.value)} inputMode="decimal" />
-                      </div>
-                      <div className="lj-field">
-                        <label className="lj-field-label">
-                          Other deductions
-                          <Tooltip label="Other deductions">
-                            Anything else taken out of each payout as a share of the
-                            price — financing repayments, extra overhead.
-                          </Tooltip>
-                        </label>
-                        <input className="lj-input lj-mono" value={pricing.other_deduction} onChange={(e) => setP("other_deduction", e.target.value)} inputMode="decimal" />
-                      </div>
-                    </div>
-                    <p className="lj-caption">
-                      Works like eBay&apos;s own fee calculator: enter each cost and
-                      your target profit, and the price is solved so that after
-                      every fee you keep exactly that margin. The preview above
-                      updates live so nothing is a surprise later. Open the
-                      <strong> Fee calculator</strong> sub-tab to test any sale price.
+                    <p className="lj-strategy-line">
+                      We solve each price so that, after eBay&apos;s fees, you keep the
+                      profit you set below. Just two numbers to start:
                     </p>
+                    <div className="lj-form-row">
+                      <div className="lj-field">
+                        <label className="lj-field-label">
+                          Profit you want to keep
+                          <Tooltip label="Target profit">
+                            The share of the sale price left in your pocket after every
+                            fee. 15% means you keep 15¢ of every dollar sold.
+                          </Tooltip>
+                        </label>
+                        <div className="lj-input-suffix">
+                          <input className="lj-input lj-mono" value={pricing.target_profit} onChange={(e) => setP("target_profit", e.target.value)} inputMode="decimal" />
+                          <span>%</span>
+                        </div>
+                      </div>
+                      <div className="lj-field">
+                        <label className="lj-field-label">
+                          eBay fee
+                          <Tooltip label="eBay fee">
+                            eBay&apos;s cut of each sale (final value fee). 13.25% is
+                            what most categories pay — check yours in Seller Hub.
+                          </Tooltip>
+                        </label>
+                        <div className="lj-input-suffix">
+                          <input className="lj-input lj-mono" value={pricing.marketplace_fee} onChange={(e) => setP("marketplace_fee", e.target.value)} inputMode="decimal" />
+                          <span>%</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* The rarely-touched fee inputs stay tucked away — sensible
+                        defaults mean most sellers never open this. */}
+                    <div className="lj-disclosure-block">
+                      <button
+                        type="button"
+                        className="lj-disclosure"
+                        aria-expanded={advFeesOpen}
+                        onClick={() => setAdvFeesOpen(!advFeesOpen)}
+                      >
+                        Advanced fees
+                        <span className="lj-disclosure-meta">
+                          Optional
+                          <span className="lj-chev"><IconChevronDown /></span>
+                        </span>
+                      </button>
+                      {advFeesOpen && (
+                        <div className="lj-form-row lj-form-row-4" style={{ marginTop: "var(--lj-s3)" }}>
+                          <div className="lj-field">
+                            <label className="lj-field-label">
+                              Promoted listings
+                              <Tooltip label="Promoted listings">
+                                Your ad rate if you promote listings — e.g. 3. Leave 0
+                                if you don&apos;t run ads.
+                              </Tooltip>
+                            </label>
+                            <div className="lj-input-suffix">
+                              <input className="lj-input lj-mono" value={pricing.ad_rate} onChange={(e) => setP("ad_rate", e.target.value)} inputMode="decimal" />
+                              <span>%</span>
+                            </div>
+                          </div>
+                          <div className="lj-field">
+                            <label className="lj-field-label">
+                              Other deductions
+                              <Tooltip label="Other deductions">
+                                Anything else taken out of each payout as a share of
+                                the price — financing repayments, extra overhead.
+                              </Tooltip>
+                            </label>
+                            <div className="lj-input-suffix">
+                              <input className="lj-input lj-mono" value={pricing.other_deduction} onChange={(e) => setP("other_deduction", e.target.value)} inputMode="decimal" />
+                              <span>%</span>
+                            </div>
+                          </div>
+                          <div className="lj-field">
+                            <label className="lj-field-label">
+                              Cost buffer ×
+                              <Tooltip label="Cost buffer">
+                                Multiplies the supplier price to cover costs you pay on
+                                top of it — e.g. 1.07 if your supplier charges 7% tax.
+                              </Tooltip>
+                            </label>
+                            <input className="lj-input lj-mono" value={pricing.source_buffer} onChange={(e) => setP("source_buffer", e.target.value)} inputMode="decimal" />
+                          </div>
+                          <div className="lj-field">
+                            <label className="lj-field-label">
+                              Fixed fee $
+                              <Tooltip label="Fixed fee">
+                                Flat per-order cost — eBay&apos;s $0.30 per-order fee,
+                                packaging, labels.
+                              </Tooltip>
+                            </label>
+                            <input className="lj-input lj-mono" value={pricing.price_offset} onChange={(e) => setP("price_offset", e.target.value)} inputMode="decimal" />
+                          </div>
+                        </div>
+                      )}
+                    </div>
                   </>
                 )}
 
@@ -1312,18 +1362,17 @@ export default function Tool() {
                     <div className="lj-calc-head">
                       <h3>Automatic pricing <span className="lj-badge">Beta</span></h3>
                       <span className="lj-caption">
-                        ListJet lists at the same fee-solved price as the manual
-                        calculator (13.25% eBay fee, $0.30 fixed fee, 15% target
-                        profit by default). Real profit — after the order is
-                        placed with your supplier and eBay pays out — will show
-                        here once order automation ships. No orders are placed
-                        or funds moved automatically yet.
+                        ListJet lists at the same fee-solved price as Profit mode
+                        (13.25% eBay fee, $0.30 fixed fee, 15% target profit by
+                        default). Real profit — after the order is placed with your
+                        supplier and eBay pays out — will show here once order
+                        automation ships. No orders are placed or funds moved
+                        automatically yet.
                       </span>
                     </div>
                     <p className="lj-caption">
                       Want to fine-tune the fee rates ListJet uses? Switch to
-                      &quot;Manual calculator&quot; — your settings there carry
-                      over to Auto.
+                      <strong> Profit</strong> — your settings there carry over to Auto.
                     </p>
                   </div>
                 )}
@@ -1342,10 +1391,91 @@ export default function Tool() {
                       <div className="lj-calc-head">
                         <h3>eBay fee &amp; profit calculator</h3>
                         <span className="lj-caption">
-                          Test any sale price against real eBay fees, using the fee
-                          rates from the Strategy tab — no need to open eBay&apos;s own calculator.
+                          Pick a category and eBay&apos;s real 2026 fees are applied for you —
+                          final value fee, the $0.30/$0.40 per-order fee, promoted listings and
+                          international — so you see true profit before you list.
                         </span>
                       </div>
+
+                      {/* Fee drivers — category & store set the rate; no raw decimals. */}
+                      <div className="lj-form-row lj-form-row-3">
+                        <div className="lj-field">
+                          <label className="lj-field-label">
+                            eBay category
+                            <Tooltip label="eBay category">
+                              Sets the final value fee. Most categories are ~13.6%; books &amp;
+                              media are higher, heavy equipment far lower. Pick “Custom rate” to
+                              type your own.
+                            </Tooltip>
+                          </label>
+                          <span className="lj-select-wrap">
+                            <select className="lj-select" value={calc.category}
+                              onChange={(e) => setCalc((c) => ({ ...c, category: e.target.value }))}>
+                              {EBAY_CATEGORIES.map((c) => (
+                                <option key={c.id} value={c.id}>{c.label}</option>
+                              ))}
+                            </select>
+                          </span>
+                        </div>
+                        <div className="lj-field">
+                          <label className="lj-field-label">
+                            Store subscription
+                            <Tooltip label="Store subscription">
+                              An eBay Store lowers the final value fee. The discount is
+                              approximate — eBay&apos;s exact reduction depends on the category.
+                            </Tooltip>
+                          </label>
+                          <span className="lj-select-wrap">
+                            <select className="lj-select" value={calc.storeTier}
+                              onChange={(e) => setCalc((c) => ({ ...c, storeTier: e.target.value }))}>
+                              {STORE_TIERS.map((t) => (
+                                <option key={t.id} value={t.id}>{t.label}</option>
+                              ))}
+                            </select>
+                          </span>
+                        </div>
+                        {calc.category === "custom" ? (
+                          <div className="lj-field">
+                            <label className="lj-field-label">Final value fee</label>
+                            <div className="lj-input-suffix">
+                              <input className="lj-input lj-mono" value={calc.customFvf} inputMode="decimal"
+                                onChange={(e) => setCalc((c) => ({ ...c, customFvf: e.target.value }))} />
+                              <span>%</span>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="lj-field">
+                            <label className="lj-field-label">Promoted listings</label>
+                            <div className="lj-input-suffix">
+                              <input className="lj-input lj-mono" value={calc.adRatePct} inputMode="decimal"
+                                onChange={(e) => setCalc((c) => ({ ...c, adRatePct: e.target.value }))} />
+                              <span>%</span>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="lj-form-row lj-form-row-3">
+                        {calc.category === "custom" && (
+                          <div className="lj-field">
+                            <label className="lj-field-label">Promoted listings</label>
+                            <div className="lj-input-suffix">
+                              <input className="lj-input lj-mono" value={calc.adRatePct} inputMode="decimal"
+                                onChange={(e) => setCalc((c) => ({ ...c, adRatePct: e.target.value }))} />
+                              <span>%</span>
+                            </div>
+                          </div>
+                        )}
+                        <div className="lj-field" style={{ justifyContent: "flex-end" }}>
+                          <label className="lj-field-label lj-check-label">
+                            <input type="checkbox" className="lj-check" checked={calc.international}
+                              onChange={(e) => setCalc((c) => ({ ...c, international: e.target.checked }))} />
+                            International sale (+1.65%)
+                          </label>
+                        </div>
+                      </div>
+
+                      {/* Sale + your costs */}
                       <div className="lj-form-row lj-form-row-4">
                         <div className="lj-field">
                           <label className="lj-field-label">Sale price $</label>
@@ -1370,29 +1500,36 @@ export default function Tool() {
                             onChange={(e) => setCalc((c) => ({ ...c, shipCost: e.target.value }))} />
                         </div>
                       </div>
+
                       {(() => {
-                        const r = computeFees();
+                        const r = calcResult;
                         if (!r) return <p className="lj-caption">Enter a sale price to see the breakdown.</p>;
                         const money = (n: number) => `$${n.toFixed(2)}`;
                         return (
                           <div className="lj-calc-out">
-                            <div className="lj-calc-line"><span>eBay fees {parseFloat(pricing.price_offset) ? `(incl. $${(parseFloat(pricing.price_offset) || 0).toFixed(2)} fixed)` : ""}</span><strong>−{money(r.ebayFee)}</strong></div>
-                            {r.adCost > 0 && <div className="lj-calc-line"><span>Promoted listings</span><strong>−{money(r.adCost)}</strong></div>}
-                            {r.otherCut > 0 && <div className="lj-calc-line"><span>Other deductions</span><strong>−{money(r.otherCut)}</strong></div>}
-                            {r.itemCost > 0 && <div className="lj-calc-line"><span>Item cost</span><strong>−{money(r.itemCost)}</strong></div>}
-                            {r.shipCost > 0 && <div className="lj-calc-line"><span>Shipping cost</span><strong>−{money(r.shipCost)}</strong></div>}
+                            <div className="lj-calc-line"><span>eBay final value fee ({calcEffFvf.toFixed(2)}%)</span><strong>−{money(r.fvf)}</strong></div>
+                            <div className="lj-calc-line"><span>Per-order fee</span><strong>−{money(r.perOrderFee)}</strong></div>
+                            {r.promoted > 0 && <div className="lj-calc-line"><span>Promoted listings</span><strong>−{money(r.promoted)}</strong></div>}
+                            {r.international > 0 && <div className="lj-calc-line"><span>International fee (1.65%)</span><strong>−{money(r.international)}</strong></div>}
+                            {parseFloat(calc.itemCost) > 0 && <div className="lj-calc-line"><span>Item cost</span><strong>−{money(parseFloat(calc.itemCost))}</strong></div>}
+                            {parseFloat(calc.shipCost) > 0 && <div className="lj-calc-line"><span>Shipping cost</span><strong>−{money(parseFloat(calc.shipCost))}</strong></div>}
                             <div className="lj-calc-line lj-calc-total">
                               <span>Net profit</span>
                               <strong className={r.netProfit >= 0 ? "pos" : "neg"}>{money(r.netProfit)}</strong>
                             </div>
                             <div className="lj-calc-meta">
                               <span>Total fees {money(r.totalFees)}</span>
-                              <span>Margin {r.margin.toFixed(1)}%</span>
-                              {r.roi !== null && <span>ROI {r.roi.toFixed(1)}%</span>}
+                              <span>Margin {r.marginPct.toFixed(1)}%</span>
+                              {r.roiPct !== null && <span>ROI {r.roiPct.toFixed(1)}%</span>}
+                              {r.breakEvenPrice !== null && <span>Break-even {money(r.breakEvenPrice)}</span>}
                             </div>
                           </div>
                         );
                       })()}
+                      <p className="lj-caption">
+                        Rates are approximate 2026 figures; some categories tier by sale price —
+                        confirm high-value items in eBay Seller Hub.
+                      </p>
                     </div>
                   </div>
                 )}
