@@ -103,6 +103,10 @@ type FormSnapshot = {
   location: string;
   postal: string;
   siteId: string;
+  dispatch: string;
+  returnsAccepted: boolean;
+  returnWithin: string;
+  returnPaidBy: "Seller" | "Buyer";
   pricing: typeof DEFAULT_PRICING;
   descTheme: "dark" | "light" | "slate";
   descAccent: string;
@@ -125,6 +129,18 @@ export default function Tool() {
   const [postal, setPostal] = useState("");
   const [siteId, setSiteId] = useState("US");
   const [pricing, setPricing] = useState(DEFAULT_PRICING);
+
+  // Fulfilment: how fast the seller dispatches (eBay handling time) and the
+  // return policy stamped on every listing in the batch.
+  const [dispatch, setDispatch] = useState("3");
+  const [returnsAccepted, setReturnsAccepted] = useState(true);
+  const [returnWithin, setReturnWithin] = useState("Days_30");
+  const [returnPaidBy, setReturnPaidBy] = useState<"Seller" | "Buyer">("Seller");
+
+  // Which composer tab is showing. The form is one long flow split into
+  // tabs so no single screen is overwhelming — all state persists across
+  // tabs and Generate works from any of them.
+  const [activeTab, setActiveTab] = useState<"source" | "fulfilment" | "pricing" | "design">("source");
 
   // single-item queue state
   const [queue, setQueue] = useState<QueueItem[]>([]);
@@ -149,6 +165,9 @@ export default function Tool() {
   // seller plug in a sale price + shipping + cost and see fees / net profit
   // without leaving ListJet, using the same fee rates set above.
   const [calc, setCalc] = useState({ price: "", shipCharged: "0", shipCost: "0", itemCost: "" });
+  // The fee calculator is a secondary aid — collapsed by default so the
+  // Pricing tab stays focused on the strategy itself.
+  const [calcOpen, setCalcOpen] = useState(false);
 
   const [error, setError] = useState("");
   const [focusedRow, setFocusedRow] = useState<number | null>(null);
@@ -163,7 +182,8 @@ export default function Tool() {
 
   // ── Autosave: form drafts survive a crashed tab / accidental refresh ──
   const snapshot: FormSnapshot = {
-    mode, seller, keyword, minPrice, maxPrice, condition, quantity, maxItems, location, postal, siteId, pricing,
+    mode, seller, keyword, minPrice, maxPrice, condition, quantity, maxItems, location, postal, siteId,
+    dispatch, returnsAccepted, returnWithin, returnPaidBy, pricing,
     descTheme, descAccent, descBg,
   };
   // Per-user key + an "is this an untouched form?" test, so a saved draft only
@@ -190,6 +210,12 @@ export default function Tool() {
     setLocation(restored.location);
     setPostal(restored.postal);
     setSiteId(restored.siteId);
+    // Guard each with a presence check so drafts saved before these fields
+    // existed still restore cleanly (keeping the current defaults).
+    if (restored.dispatch !== undefined) setDispatch(restored.dispatch);
+    if (restored.returnsAccepted !== undefined) setReturnsAccepted(restored.returnsAccepted);
+    if (restored.returnWithin !== undefined) setReturnWithin(restored.returnWithin);
+    if (restored.returnPaidBy !== undefined) setReturnPaidBy(restored.returnPaidBy);
     // Merge over the defaults so drafts saved before new pricing fields
     // existed (strategy, multiplier) still restore cleanly.
     setPricing({ ...DEFAULT_PRICING, ...restored.pricing });
@@ -380,6 +406,11 @@ export default function Tool() {
       problems.push("ZIP must be 5 digits.");
     if (problems.length) {
       setError(problems.join(" "));
+      // Jump to the tab holding the first unresolved field so the user can
+      // see what to fix instead of hunting for it across tabs.
+      if (mode === "search" && (!seller.trim() || !keyword.trim())) setActiveTab("source");
+      else if (mode === "items" && itemIds.length === 0) setActiveTab("source");
+      else setActiveTab("fulfilment");
       return;
     }
 
@@ -404,6 +435,12 @@ export default function Tool() {
       quantity: parseInt(quantity) || 1,
       location: location.trim(),
       postal: postal.trim(),
+      dispatch: parseInt(dispatch) || 3,
+      returns: {
+        accepted: returnsAccepted,
+        within: returnWithin,
+        paid_by: returnPaidBy,
+      },
       site_id: siteId,
       pricing: {
         strategy: pricing.strategy,
@@ -572,7 +609,7 @@ export default function Tool() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [inRunPhase, generateDisabled, mode, seller, keyword, minPrice, maxPrice, condition, quantity, maxItems, location, postal, siteId, pricing, pricingMode, bulk, queue, manualPrices, lockedItems]);
+  }, [inRunPhase, generateDisabled, mode, seller, keyword, minPrice, maxPrice, condition, quantity, maxItems, location, postal, siteId, dispatch, returnsAccepted, returnWithin, returnPaidBy, pricing, pricingMode, bulk, queue, manualPrices, lockedItems]);
 
   const runContextTitle = mode === "search"
     ? (keyword.trim() ? `“${keyword.trim()}”` : "Seller search")
@@ -723,11 +760,37 @@ export default function Tool() {
           )}
 
           <div className="lj-card lj-composer-card">
+            {/* ── Tab rail: the whole setup split into blocks so no single
+                 screen is overwhelming. Each tab shows a check once its
+                 required fields are satisfied. ── */}
+            <div className="lj-tabs" role="tablist" aria-label="Listing setup">
+              {([
+                { id: "source", label: "Source", n: 1, done: sourceReady },
+                { id: "fulfilment", label: "Shipping & returns", n: 2, done: detailsReady },
+                { id: "pricing", label: "Pricing", n: 3, done: null },
+                { id: "design", label: "Description", n: 4, done: null },
+              ] as const).map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === t.id}
+                  className={`lj-tab ${activeTab === t.id ? "active" : ""} ${t.done ? "done" : ""}`}
+                  onClick={() => setActiveTab(t.id)}
+                >
+                  <span className="lj-tab-no">{t.done ? <IconCheck /> : t.n}</span>
+                  <span className="lj-tab-label">{t.label}</span>
+                </button>
+              ))}
+            </div>
+
             {/* ── 1 · Source ── */}
-            <section className="lj-composer-section">
-              <div className={`lj-composer-section-head ${sourceReady ? "done" : ""}`}>
-                <span className="lj-step-no">{sourceReady ? <IconCheck /> : "1"}</span>
-                <h2>Source</h2>
+            <section className="lj-tab-panel" role="tabpanel" hidden={activeTab !== "source"}>
+              <div className="lj-tab-panel-head">
+                <div className="lj-tab-panel-title">
+                  <h2>Where do the items come from?</h2>
+                  <p>Search a supplier&apos;s store, or paste exact eBay item numbers.</p>
+                </div>
                 <div className="lj-seg" role="tablist" aria-label="Item source">
                   <button
                     type="button"
@@ -935,12 +998,13 @@ export default function Tool() {
               </div>
             </section>
 
-            {/* ── 2 · Listing details ── */}
-            <section className="lj-composer-section">
-              <div className={`lj-composer-section-head ${detailsReady ? "done" : ""}`}>
-                <span className="lj-step-no">{detailsReady ? <IconCheck /> : "2"}</span>
-                <h2>Listing details</h2>
-                <span className="lj-section-meta">Applied to every listing in the batch</span>
+            {/* ── 2 · Shipping & returns ── */}
+            <section className="lj-tab-panel" role="tabpanel" hidden={activeTab !== "fulfilment"}>
+              <div className="lj-tab-panel-head">
+                <div className="lj-tab-panel-title">
+                  <h2>Shipping &amp; returns</h2>
+                  <p>Location, handling time and return policy — applied to every listing in the batch.</p>
+                </div>
               </div>
               <div className="lj-composer-fields">
                 <div className="lj-form-row lj-form-row-3">
@@ -963,14 +1027,107 @@ export default function Tool() {
                     <input id="gen-qty" className="lj-input lj-mono" value={quantity} onChange={(e) => setQuantity(e.target.value)} inputMode="numeric" />
                   </div>
                 </div>
+
+                <div className="lj-subhead">Dispatch &amp; return policy</div>
+                <div className="lj-form-row lj-form-row-3">
+                  <div className="lj-field">
+                    <label className="lj-field-label" htmlFor="gen-dispatch">
+                      Dispatch time
+                      <Tooltip label="Dispatch time">
+                        Business days after payment before you dispatch (eBay handling
+                        time). Buyers see this as the estimated delivery window, so keep
+                        it realistic for your supplier.
+                      </Tooltip>
+                    </label>
+                    <span className="lj-select-wrap">
+                      <select id="gen-dispatch" className="lj-select" value={dispatch} onChange={(e) => setDispatch(e.target.value)}>
+                        <option value="0">Same business day</option>
+                        <option value="1">1 business day</option>
+                        <option value="2">2 business days</option>
+                        <option value="3">3 business days</option>
+                        <option value="5">5 business days</option>
+                        <option value="10">10 business days</option>
+                      </select>
+                    </span>
+                  </div>
+                  <div className="lj-field">
+                    <label className="lj-field-label" htmlFor="gen-returns">
+                      Returns
+                      <Tooltip label="Returns">
+                        Whether buyers can return items. eBay ranks listings that accept
+                        returns higher, but you can turn them off for final-sale items.
+                      </Tooltip>
+                    </label>
+                    <span className="lj-select-wrap">
+                      <select
+                        id="gen-returns"
+                        className="lj-select"
+                        value={returnsAccepted ? "yes" : "no"}
+                        onChange={(e) => setReturnsAccepted(e.target.value === "yes")}
+                      >
+                        <option value="yes">Accept returns</option>
+                        <option value="no">No returns</option>
+                      </select>
+                    </span>
+                  </div>
+                  <div className="lj-field">
+                    <label className="lj-field-label" htmlFor="gen-return-within">Return window</label>
+                    <span className="lj-select-wrap">
+                      <select
+                        id="gen-return-within"
+                        className="lj-select"
+                        value={returnWithin}
+                        onChange={(e) => setReturnWithin(e.target.value)}
+                        disabled={!returnsAccepted}
+                      >
+                        <option value="Days_14">14 days</option>
+                        <option value="Days_30">30 days</option>
+                        <option value="Days_60">60 days</option>
+                      </select>
+                    </span>
+                  </div>
+                </div>
+                <div className="lj-form-row lj-form-row-3">
+                  <div className="lj-field">
+                    <label className="lj-field-label" htmlFor="gen-return-paid">
+                      Return shipping paid by
+                      <Tooltip label="Return shipping">
+                        Who covers return postage. &quot;Seller&quot; shows as free
+                        returns and ranks best; &quot;Buyer&quot; keeps returns
+                        available without you paying the postage.
+                      </Tooltip>
+                    </label>
+                    <span className="lj-select-wrap">
+                      <select
+                        id="gen-return-paid"
+                        className="lj-select"
+                        value={returnPaidBy}
+                        onChange={(e) => setReturnPaidBy(e.target.value as "Seller" | "Buyer")}
+                        disabled={!returnsAccepted}
+                      >
+                        <option value="Seller">Seller (free returns)</option>
+                        <option value="Buyer">Buyer</option>
+                      </select>
+                    </span>
+                  </div>
+                  <div />
+                  <div />
+                </div>
+                <p className="lj-caption">
+                  {returnsAccepted
+                    ? `Buyers get ${returnWithin.replace("Days_", "")}-day returns, ${returnPaidBy === "Seller" ? "with you covering return postage (shown as free returns)" : "with the buyer covering return postage"}.`
+                    : "Listings are marked as no returns. Note that some categories rank return-friendly listings higher."}
+                </p>
               </div>
             </section>
 
             {/* ── 3 · Pricing ── */}
-            <section className="lj-composer-section">
-              <div className="lj-composer-section-head">
-                <span className="lj-step-no">3</span>
-                <h2>Pricing</h2>
+            <section className="lj-tab-panel" role="tabpanel" hidden={activeTab !== "pricing"}>
+              <div className="lj-tab-panel-head">
+                <div className="lj-tab-panel-title">
+                  <h2>Pricing</h2>
+                  <p>Pick how each listing price is worked out from the source price.</p>
+                </div>
                 <PricingControls.ModeSwitch
                   pricingMode={pricingMode}
                   onPricingModeChange={setPricingMode}
@@ -1117,15 +1274,24 @@ export default function Tool() {
                       updates live so nothing is a surprise later.
                     </p>
 
-                    {/* Forward calculator — plug in any sale price and see the
-                        fee/profit breakdown, using the rates configured above. */}
-                    <div className="lj-calc">
-                      <div className="lj-calc-head">
-                        <h3>eBay fee &amp; profit calculator</h3>
-                        <span className="lj-caption">
-                          Test any sale price against real eBay fees — no need to open eBay&apos;s calculator.
+                    {/* Forward calculator — collapsed by default to keep the
+                        Pricing tab uncluttered; open it to sanity-check any
+                        sale price against real eBay fees. */}
+                    <div className="lj-disclosure-block">
+                      <button
+                        type="button"
+                        className="lj-disclosure"
+                        aria-expanded={calcOpen}
+                        onClick={() => setCalcOpen(!calcOpen)}
+                      >
+                        eBay fee &amp; profit calculator
+                        <span className="lj-disclosure-meta">
+                          Optional
+                          <span className="lj-chev"><IconChevronDown /></span>
                         </span>
-                      </div>
+                      </button>
+                      {calcOpen && (
+                      <div className="lj-calc" style={{ marginTop: "var(--lj-s3)" }}>
                       <div className="lj-form-row lj-form-row-4">
                         <div className="lj-field">
                           <label className="lj-field-label">Sale price $</label>
@@ -1173,6 +1339,8 @@ export default function Tool() {
                           </div>
                         );
                       })()}
+                      </div>
+                      )}
                     </div>
                   </>
                 )}
@@ -1202,11 +1370,13 @@ export default function Tool() {
               </div>
             </section>
 
-            {/* ── Description design ── */}
-            <section className="lj-composer-section">
-              <div className="lj-composer-section-head">
-                <span className="lj-step-no">4</span>
-                <h2>Description design</h2>
+            {/* ── 4 · Description design ── */}
+            <section className="lj-tab-panel" role="tabpanel" hidden={activeTab !== "design"}>
+              <div className="lj-tab-panel-head">
+                <div className="lj-tab-panel-title">
+                  <h2>Description design</h2>
+                  <p>The look of the HTML description on every listing.</p>
+                </div>
                 <div className="lj-seg" role="tablist" aria-label="Description theme">
                   {(["dark", "light", "slate"] as const).map((t) => (
                     <button
