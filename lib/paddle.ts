@@ -27,3 +27,15 @@ export const PADDLE_ENV =
     | "production";
 
 export const PADDLE_CLIENT_TOKEN = process.env.NEXT_PUBLIC_PADDLE_CLIENT_TOKEN ?? "";
+
+/**
+ * Paddle Billing REST API host. Server-side routes (billing portal
+ * sessions, transaction/invoice lookups, subscription cancellation) call
+ * this host with `Authorization: Bearer ${process.env.PADDLE_API_KEY}`.
+ * That key is read directly from `process.env` in each server route
+ * (never exported from here) so it can never end up in a client bundle.
+ */
+export const PADDLE_API_HOST =
+  process.env.NEXT_PUBLIC_PADDLE_ENV === "production"
+    ? "https://api.paddle.com"
+    : "https://sandbox-api.paddle.com";

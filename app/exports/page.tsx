@@ -16,10 +16,13 @@ type Run = {
   critical_count: number;
   csv_size_bytes: number | null;
   created_at: string;
+  ebay_csv_path: string | null;
 };
 
 type StatusFilter = "all" | "clean" | "issues";
 type SortMode = "newest" | "oldest" | "rows" | "size";
+
+const PAGE_SIZE = 50;
 
 function fmtBytes(bytes: number | null): string {
   if (!bytes) return "—";
@@ -39,20 +42,45 @@ export default function ExportsPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [activeId, setActiveId] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [page, setPage] = useState(0);
+  const [total, setTotal] = useState(0);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
   useEffect(() => {
     async function load() {
       const { data: s } = await supabaseBrowser.auth.getSession();
       if (!s.session) { setRuns([]); return; }
-      const { data } = await supabaseBrowser
+      const offset = page * PAGE_SIZE;
+      const { data, count } = await supabaseBrowser
         .from("generation_runs")
-        .select("id, keyword, supplier, rows, warning_count, critical_count, csv_size_bytes, created_at")
+        .select("id, keyword, supplier, rows, warning_count, critical_count, csv_size_bytes, created_at, ebay_csv_path", { count: "exact" })
         .order("created_at", { ascending: false })
-        .limit(50);
+        .range(offset, offset + PAGE_SIZE - 1);
       setRuns((data as Run[]) ?? []);
+      setTotal(count ?? 0);
     }
     load();
-  }, []);
+  }, [page]);
+
+  // Filters operate on the query, so a change should take the user back to
+  // page 1 rather than leaving them on a page that may no longer exist.
+  useEffect(() => {
+    setPage(0);
+  }, [query, status]);
+
+  async function downloadCsv(run: Run) {
+    if (!run.ebay_csv_path) return;
+    setDownloadingId(run.id);
+    try {
+      const { data, error } = await supabaseBrowser.storage
+        .from("run-exports")
+        .createSignedUrl(run.ebay_csv_path, 60);
+      if (error || !data?.signedUrl) return;
+      window.open(data.signedUrl, "_blank", "noopener,noreferrer");
+    } finally {
+      setDownloadingId(null);
+    }
+  }
 
   const filtered = useMemo(() => {
     if (!runs) return [];
@@ -261,7 +289,17 @@ export default function ExportsPage() {
                           )}
                         </td>
                         <td className="lj-cell-time" style={{ textAlign: "right" }}>{fmtDate(r.created_at)}</td>
-                        <td style={{ textAlign: "right" }} onClick={(e) => e.stopPropagation()}>
+                        <td style={{ textAlign: "right", whiteSpace: "nowrap" }} onClick={(e) => e.stopPropagation()}>
+                          <button
+                            type="button"
+                            className="lj-btn lj-btn-outline lj-btn-sm"
+                            style={{ marginRight: "var(--lj-s2)" }}
+                            disabled={!r.ebay_csv_path || downloadingId === r.id}
+                            title={r.ebay_csv_path ? "Download the eBay CSV for this batch" : "No stored CSV for this batch — re-run it to generate a fresh, downloadable file"}
+                            onClick={() => downloadCsv(r)}
+                          >
+                            <IconDownload /> {downloadingId === r.id ? "…" : "Download"}
+                          </button>
                           <Link href={`/listings/${r.id}`} className="lj-link-quiet" style={{ fontSize: "var(--lj-fs-sm)" }}>View →</Link>
                         </td>
                       </tr>
@@ -271,6 +309,32 @@ export default function ExportsPage() {
               </div>
             </div>
           )}
+
+          <div className="lj-toolbar" style={{ justifyContent: "space-between" }}>
+            <span className="lj-caption">
+              {total > 0
+                ? `Showing ${page * PAGE_SIZE + 1}–${Math.min(total, page * PAGE_SIZE + PAGE_SIZE)} of ${total}`
+                : "No exports"}
+            </span>
+            <div style={{ display: "flex", gap: "var(--lj-s2)" }}>
+              <button
+                type="button"
+                className="lj-btn lj-btn-outline lj-btn-sm"
+                disabled={page === 0}
+                onClick={() => setPage((p) => Math.max(0, p - 1))}
+              >
+                Previous
+              </button>
+              <button
+                type="button"
+                className="lj-btn lj-btn-outline lj-btn-sm"
+                disabled={(page + 1) * PAGE_SIZE >= total}
+                onClick={() => setPage((p) => p + 1)}
+              >
+                Next
+              </button>
+            </div>
+          </div>
         </>
       )}
     </AppShell>

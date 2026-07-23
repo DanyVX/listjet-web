@@ -581,6 +581,32 @@ export default function Tool() {
           }))
         );
       }
+      // Upload the CSV bytes to Storage so the Exports / run-detail pages can
+      // offer a real re-download later — /generate only ever returns the
+      // content once, in-memory, so this is the only durable copy.
+      if (run?.id) {
+        const csvPathUpdates: Record<string, string> = {};
+        if (result.ebay_csv?.content) {
+          const path = `${userId}/${run.id}/ebay.csv`;
+          const { error } = await supabaseBrowser.storage
+            .from("run-exports")
+            .upload(path, new Blob([result.ebay_csv.content], { type: "text/csv" }));
+          if (!error) csvPathUpdates.ebay_csv_path = path;
+        }
+        if (result.tracking_csv?.content) {
+          const path = `${userId}/${run.id}/tracking.csv`;
+          const { error } = await supabaseBrowser.storage
+            .from("run-exports")
+            .upload(path, new Blob([result.tracking_csv.content], { type: "text/csv" }));
+          if (!error) csvPathUpdates.tracking_csv_path = path;
+        }
+        if (Object.keys(csvPathUpdates).length > 0) {
+          await supabaseBrowser
+            .from("generation_runs")
+            .update(csvPathUpdates)
+            .eq("id", run.id);
+        }
+      }
     } catch {
       // Best-effort — history is a convenience, not load-bearing for the
       // export itself, so a failed write here shouldn't interrupt the user.

@@ -22,6 +22,8 @@ type Run = {
 type StatusFilter = "all" | "ok" | "warn" | "err";
 type SortMode = "newest" | "oldest" | "rows" | "value";
 
+const PAGE_SIZE = 50;
+
 function timeAgo(iso: string): string {
   const ms = Date.now() - new Date(iso).getTime();
   const mins = Math.round(ms / 60000);
@@ -55,20 +57,30 @@ function ListingsPageInner() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [activeId, setActiveId] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [page, setPage] = useState(0);
+  const [total, setTotal] = useState(0);
 
   useEffect(() => {
     async function load() {
       const { data: s } = await supabaseBrowser.auth.getSession();
       if (!s.session) { setRuns([]); return; }
-      const { data } = await supabaseBrowser
+      const offset = page * PAGE_SIZE;
+      const { data, count } = await supabaseBrowser
         .from("generation_runs")
-        .select("id, keyword, supplier, rows, warning_count, critical_count, total_value, created_at")
+        .select("id, keyword, supplier, rows, warning_count, critical_count, total_value, created_at", { count: "exact" })
         .order("created_at", { ascending: false })
-        .limit(50);
+        .range(offset, offset + PAGE_SIZE - 1);
       setRuns((data as Run[]) ?? []);
+      setTotal(count ?? 0);
     }
     load();
-  }, []);
+  }, [page]);
+
+  // Filters operate on the query, so a change should take the user back to
+  // page 1 rather than leaving them on a page that may no longer exist.
+  useEffect(() => {
+    setPage(0);
+  }, [query, status]);
 
   const filtered = useMemo(() => {
     if (!runs) return [];
@@ -292,6 +304,32 @@ function ListingsPageInner() {
               </div>
             </div>
           )}
+
+          <div className="lj-toolbar" style={{ justifyContent: "space-between" }}>
+            <span className="lj-caption">
+              {total > 0
+                ? `Showing ${page * PAGE_SIZE + 1}–${Math.min(total, page * PAGE_SIZE + PAGE_SIZE)} of ${total}`
+                : "No listings"}
+            </span>
+            <div style={{ display: "flex", gap: "var(--lj-s2)" }}>
+              <button
+                type="button"
+                className="lj-btn lj-btn-outline lj-btn-sm"
+                disabled={page === 0}
+                onClick={() => setPage((p) => Math.max(0, p - 1))}
+              >
+                Previous
+              </button>
+              <button
+                type="button"
+                className="lj-btn lj-btn-outline lj-btn-sm"
+                disabled={(page + 1) * PAGE_SIZE >= total}
+                onClick={() => setPage((p) => p + 1)}
+              >
+                Next
+              </button>
+            </div>
+          </div>
         </>
       )}
     </AppShell>

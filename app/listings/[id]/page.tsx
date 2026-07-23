@@ -6,7 +6,7 @@ import Link from "next/link";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import AppShell from "@/components/AppShell";
 import EmptyState from "@/components/EmptyState";
-import { IconList } from "@/components/Icons";
+import { IconList, IconDownload } from "@/components/Icons";
 
 type Run = {
   id: string;
@@ -17,6 +17,7 @@ type Run = {
   critical_count: number;
   total_value: number | null;
   created_at: string;
+  ebay_csv_path: string | null;
 };
 
 type RunItem = {
@@ -39,6 +40,7 @@ export default function RunDetailPage() {
   const params = useParams<{ id: string }>();
   const [run, setRun] = useState<Run | null | undefined>(undefined);
   const [items, setItems] = useState<RunItem[] | null>(null);
+  const [downloading, setDownloading] = useState(false);
 
   useEffect(() => {
     async function load() {
@@ -46,7 +48,7 @@ export default function RunDetailPage() {
       if (!s.session) { setRun(null); return; }
       const { data: runRow } = await supabaseBrowser
         .from("generation_runs")
-        .select("id, keyword, supplier, rows, warning_count, critical_count, total_value, created_at")
+        .select("id, keyword, supplier, rows, warning_count, critical_count, total_value, created_at, ebay_csv_path")
         .eq("id", params.id)
         .single();
       setRun((runRow as Run) ?? null);
@@ -66,10 +68,39 @@ export default function RunDetailPage() {
 
   const title = run === undefined ? "Loading…" : run?.keyword || "Untitled batch";
 
+  async function downloadCsv() {
+    if (!run?.ebay_csv_path) return;
+    setDownloading(true);
+    try {
+      const { data, error } = await supabaseBrowser.storage
+        .from("run-exports")
+        .createSignedUrl(run.ebay_csv_path, 60);
+      if (error || !data?.signedUrl) return;
+      window.open(data.signedUrl, "_blank", "noopener,noreferrer");
+    } finally {
+      setDownloading(false);
+    }
+  }
+
   return (
     <AppShell
       title={title}
-      actions={<Link href="/listings" className="lj-link-quiet" style={{ fontSize: "var(--lj-fs-sm)" }}>← Back to listings</Link>}
+      actions={
+        <div style={{ display: "flex", alignItems: "center", gap: "var(--lj-s3)" }}>
+          {run && (
+            <button
+              type="button"
+              className="lj-btn lj-btn-outline lj-btn-sm"
+              disabled={!run.ebay_csv_path || downloading}
+              title={run.ebay_csv_path ? "Download the eBay CSV for this batch" : "No stored CSV for this batch — re-run it to generate a fresh, downloadable file"}
+              onClick={downloadCsv}
+            >
+              <IconDownload /> {downloading ? "…" : "Download CSV"}
+            </button>
+          )}
+          <Link href="/listings" className="lj-link-quiet" style={{ fontSize: "var(--lj-fs-sm)" }}>← Back to listings</Link>
+        </div>
+      }
     >
       {run === undefined ? (
         <div className="lj-table-wrap" style={{ padding: "var(--lj-s4)" }}>
