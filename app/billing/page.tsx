@@ -8,6 +8,7 @@ import AppShell from "@/components/AppShell";
 import UsageBar from "@/components/UsageBar";
 import { usePaddle } from "@/lib/usePaddle";
 import { showToast } from "@/components/ToastHost";
+import { IconDownload } from "@/components/Icons";
 
 type Row = {
   plan: PlanId;
@@ -16,6 +17,28 @@ type Row = {
   created_at: string;
   stripe_subscription_status: string | null;
 };
+
+type Invoice = {
+  id: string;
+  date: string;
+  status: string;
+  amount: string | null;
+  invoiceUrl: string | null;
+};
+
+function invoiceBadgeClass(status: string): string {
+  switch (status) {
+    case "paid":
+    case "completed":
+      return "lj-badge-ok";
+    case "past_due":
+      return "lj-badge-warn";
+    case "canceled":
+      return "lj-badge-err";
+    default:
+      return "lj-badge-neutral";
+  }
+}
 
 const PLANS: { id: Exclude<PlanId, "none">; tagline: string }[] = [
   { id: "starter", tagline: "Getting started with dropshipping" },
@@ -30,6 +53,9 @@ export default function BillingPage() {
   const [email, setEmail] = useState("");
   const [canceling, setCanceling] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [portalLoading, setPortalLoading] = useState(false);
+  const [invoices, setInvoices] = useState<Invoice[] | null>(null);
+  const [invoicesError, setInvoicesError] = useState("");
   const { ready: paddleReady, error: paddleError, openCheckout } = usePaddle();
 
   async function load() {
@@ -46,8 +72,33 @@ export default function BillingPage() {
     setLoading(false);
   }
 
+  async function loadInvoices() {
+    const { data: sessionData } = await supabaseBrowser.auth.getSession();
+    const token = sessionData.session?.access_token;
+    if (!token) {
+      setInvoices([]);
+      return;
+    }
+    try {
+      const res = await fetch("/api/billing/transactions", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setInvoicesError(data.error || "Couldn't load your billing history.");
+        setInvoices([]);
+        return;
+      }
+      setInvoices((data.transactions as Invoice[]) ?? []);
+    } catch {
+      setInvoicesError("Couldn't reach the server.");
+      setInvoices([]);
+    }
+  }
+
   useEffect(() => {
     load();
+    loadInvoices();
 
     // Returning from a successful Paddle checkout
     if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("checkout") === "success") {
@@ -58,6 +109,32 @@ export default function BillingPage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  async function managePaymentMethod() {
+    setPortalLoading(true);
+    try {
+      const { data: sessionData } = await supabaseBrowser.auth.getSession();
+      const token = sessionData.session?.access_token;
+      if (!token) {
+        showToast("Your session expired — please log in again.", "error");
+        return;
+      }
+      const res = await fetch("/api/billing/portal-session", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      if (!res.ok || !data.url) {
+        showToast(data.error || "Couldn't open the payment portal.", "error");
+        return;
+      }
+      window.open(data.url, "_blank", "noopener,noreferrer");
+    } catch {
+      showToast("Couldn't reach the server. Please try again.", "error");
+    } finally {
+      setPortalLoading(false);
+    }
+  }
 
   async function cancelSubscription() {
     setCanceling(true);
@@ -145,6 +222,17 @@ export default function BillingPage() {
                   <div className="lj-detail-line"><span className="k">Member since</span><span className="v">{new Date(row!.created_at).toLocaleDateString(undefined, { month: "long", year: "numeric" })}</span></div>
                 </div>
 
+                {!onFree && (
+                  <div style={{ marginTop: "var(--lj-s4)" }}>
+                    <button className="lj-btn lj-btn-outline lj-btn-sm" onClick={managePaymentMethod} disabled={portalLoading}>
+                      {portalLoading ? (<><span className="lj-spinner" />Opening…</>) : "Manage payment method"}
+                    </button>
+                    <p className="lj-caption" style={{ marginTop: "var(--lj-s2)" }}>
+                      Opens Paddle&apos;s secure portal to update or replace the card on file.
+                    </p>
+                  </div>
+                )}
+
                 {!pendingCancel && !onFree && (
                   <div style={{ marginTop: "var(--lj-s4)" }}>
                     {!confirmCancel ? (
@@ -177,11 +265,50 @@ export default function BillingPage() {
                 <h2 className="lj-h2">Invoices</h2>
               </div>
               <div className="lj-card-section">
-                <p className="lj-caption">
-                  {onFree
-                    ? "No invoices yet — you're on the Free plan. Upgrade to start a billing history here."
-                    : `Your next invoice will appear here after it's issued. Paddle also emails a receipt to ${email || "your account email"} for every payment.`}
-                </p>
+                {invoices === null ? (
+                  <>
+                    <div className="lj-skel" style={{ height: 14, width: "80%", marginBottom: "var(--lj-s3)" }} />
+                    <div className="lj-skel" style={{ height: 14, width: "60%" }} />
+                  </>
+                ) : invoicesError ? (
+                  <p className="lj-caption">
+                    {invoicesError} Paddle also emails a receipt to {email || "your account email"} for every payment.
+                  </p>
+                ) : invoices.length === 0 ? (
+                  <p className="lj-caption">
+                    {onFree
+                      ? "No invoices yet — you're on the Free plan. Upgrade to start a billing history here."
+                      : `No invoices yet. Paddle also emails a receipt to ${email || "your account email"} for every payment.`}
+                  </p>
+                ) : (
+                  <div className="lj-detail-list">
+                    {invoices.map((inv) => (
+                      <div className="lj-detail-line" key={inv.id}>
+                        <span className="k">
+                          {inv.date
+                            ? new Date(inv.date).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })
+                            : "—"}
+                        </span>
+                        <span className="v" style={{ display: "flex", alignItems: "center", gap: "var(--lj-s2)" }}>
+                          <span className="lj-mono">{inv.amount ?? "—"}</span>
+                          <span className={`lj-badge ${invoiceBadgeClass(inv.status)}`}>{inv.status.replace("_", " ")}</span>
+                          {inv.invoiceUrl && (
+                            <a
+                              href={inv.invoiceUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="lj-link-quiet"
+                              title="Download invoice PDF"
+                              aria-label="Download invoice PDF"
+                            >
+                              <IconDownload />
+                            </a>
+                          )}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           </div>

@@ -127,10 +127,10 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
                 type="password"
                 autoComplete={mode === "login" ? "current-password" : "new-password"}
                 required
-                minLength={6}
+                minLength={mode === "signup" ? 8 : undefined}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="At least 6 characters"
+                placeholder={mode === "signup" ? "At least 8 characters" : "Your password"}
               />
             </div>
 

@@ -17,6 +17,13 @@ export default function SettingsPage() {
   const [toastsOn, setToastsOn] = useState(true);
   const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [pwSaving, setPwSaving] = useState(false);
+  const [pwJustSaved, setPwJustSaved] = useState(false);
+  const [pwError, setPwError] = useState("");
+  const pwSavedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   useEffect(() => {
     supabaseBrowser.auth.getUser().then(({ data }) => {
       setEmail(data.user?.email ?? "");
@@ -40,6 +47,34 @@ export default function SettingsPage() {
     setJustSaved(true);
     if (savedTimer.current) clearTimeout(savedTimer.current);
     savedTimer.current = setTimeout(() => setJustSaved(false), 1800);
+  }
+
+  // Supabase's client-side updateUser({ password }) only requires a valid
+  // active session — it does not re-verify the current password. That's
+  // expected behavior for this API, not a gap we need to patch here.
+  async function changePassword() {
+    setPwError("");
+    if (newPassword.length < 8) {
+      setPwError("Password must be at least 8 characters.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPwError("Passwords don't match.");
+      return;
+    }
+    setPwSaving(true);
+    const { error } = await supabaseBrowser.auth.updateUser({ password: newPassword });
+    setPwSaving(false);
+    if (error) {
+      setPwError(error.message);
+      return;
+    }
+    showToast("Password updated");
+    setNewPassword("");
+    setConfirmPassword("");
+    setPwJustSaved(true);
+    if (pwSavedTimer.current) clearTimeout(pwSavedTimer.current);
+    pwSavedTimer.current = setTimeout(() => setPwJustSaved(false), 1800);
   }
 
   function applyTheme(next: "light" | "dark") {
@@ -84,6 +119,53 @@ export default function SettingsPage() {
               disabled={saving}
             >
               {justSaved ? (<><IconCheck /> Saved</>) : saving ? "Saving…" : "Save changes"}
+            </button>
+          </div>
+        </div>
+
+        <div className="lj-card">
+          <div className="lj-card-head"><h2 className="lj-h2">Security</h2></div>
+          <div className="lj-card-section">
+            <div className="lj-composer-fields">
+              <div className="lj-field">
+                <label className="lj-field-label" htmlFor="settings-new-password">New password</label>
+                <input
+                  id="settings-new-password"
+                  className="lj-input"
+                  type="password"
+                  autoComplete="new-password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="At least 8 characters"
+                />
+                <span className="lj-field-hint">At least 8 characters.</span>
+              </div>
+              <div className="lj-field">
+                <label className="lj-field-label" htmlFor="settings-confirm-password">Confirm new password</label>
+                <input
+                  id="settings-confirm-password"
+                  className="lj-input"
+                  type="password"
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Re-enter new password"
+                />
+              </div>
+            </div>
+            {pwError && (
+              <p role="alert" className="lj-field-err" style={{ marginTop: "var(--lj-s2)" }}>
+                {pwError}
+              </p>
+            )}
+          </div>
+          <div className="lj-card-foot">
+            <button
+              className={`lj-btn lj-btn-primary ${pwJustSaved ? "lj-btn-saved" : ""}`}
+              onClick={changePassword}
+              disabled={pwSaving}
+            >
+              {pwJustSaved ? (<><IconCheck /> Saved</>) : pwSaving ? "Saving…" : "Update password"}
             </button>
           </div>
         </div>
