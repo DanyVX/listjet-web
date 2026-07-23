@@ -40,6 +40,11 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
             <a href="https://x.com/listjet" target="_blank" rel="noopener noreferrer">Twitter / X</a>
           </div>
           <div className="footer-col">
+            <h4>Contact</h4>
+            <a href="https://wa.me/14195737201" target="_blank" rel="noopener noreferrer">WhatsApp: +1 (419) 573-7201</a>
+            <a href="mailto:danyworks948@gmail.com">danyworks948@gmail.com</a>
+          </div>
+          <div className="footer-col">
             <h4>Legal</h4>
             <Link href="/privacy">Privacy</Link>
             <Link href="/terms">Terms</Link>
