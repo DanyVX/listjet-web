@@ -11,9 +11,9 @@ export default function RoadmapPage() {
         <EmptyState
           icon={<IconMap />}
           title="Roadmap is coming soon"
-          description="We're putting together a public roadmap so you can see what's shipping next and vote on it. Got something you want prioritized in the meantime?"
-          actionLabel="Message @listjet on X"
-          actionHref="https://x.com/listjet"
+          description="We're putting together a public roadmap so you can see what's shipping next and vote on it. Got something you want prioritized in the meantime? Message us on WhatsApp — or find us at @listjet on X."
+          actionLabel="WhatsApp us"
+          actionHref="https://wa.me/14195737201"
         />
       </div>
     </AppShell>

@@ -10,22 +10,30 @@ export const metadata = pageMetadata({
 // user-facing. Add new releases to the top.
 const releases: { date: string; title: string; items: string[] }[] = [
   {
+    date: "July 21, 2026",
+    title: "Daily caps now match your monthly allowance",
+    items: [
+      "Every plan's daily generation cap now equals its full monthly allowance — run an entire month's listings in a single day if you want, instead of waiting on a lower daily ceiling",
+      "Applies automatically to every plan, no action needed",
+    ],
+  },
+  {
     date: "July 13, 2026",
     title: "Rebalanced plan limits",
     items: [
-      "Plan allowances rebalanced ahead of launch: Free 25/mo (5/day), Starter 600/mo (60/day), Professional 1,600/mo (160/day), Business 3,000/mo (300/day)",
+      "Every plan now lists a clear monthly allowance and daily cap: Free 25/mo (5/day), Starter 600/mo (60/day), Professional 1,600/mo (160/day), Business 3,000/mo (300/day)",
       "Prices unchanged — from $19/mo you get 2× the listings of any comparable tool at the same price",
-      "Existing subscribers keep their current price; new limits apply to all future generations",
+      "Existing subscribers keep their current price; the new limits applied automatically, no action needed",
     ],
   },
   {
     date: "July 10, 2026",
     title: "New pricing with a free plan",
     items: [
-      "Free plan: 100 listings/month (10/day), no card required — every account starts here",
-      "New paid tiers: Starter $19 (5,000/mo), Professional $49 (25,000/mo), Business $99 (50,000/mo)",
+      "New Free plan: 100 listings/month (10/day), no card required — every account starts here",
+      "New paid tiers: Starter $19/mo (5,000 listings), Professional $49/mo (25,000 listings), Business $99/mo (50,000 listings)",
       "Enterprise plans from $249/mo with custom limits — contact us",
-      "Daily generation caps per plan, resetting at midnight UTC",
+      "Every plan now includes a daily generation cap, resetting at midnight UTC",
     ],
   },
   {
@@ -36,7 +44,7 @@ const releases: { date: string; title: string; items: string[] }[] = [
       "Forgot password? link on the login form",
       "FAQ now also on the homepage, reordered to answer account-safety questions first",
       "Downloadable sample CSV so you can see the output before signing up",
-      "Per-page SEO metadata, canonical tags, and structured data across the site",
+      "Improved search visibility with per-page SEO metadata, canonical tags, and structured data across the site",
       "Clearer docs: ZIP field, source buffer explained, common eBay upload errors",
     ],
   },
@@ -47,19 +55,19 @@ const releases: { date: string; title: string; items: string[] }[] = [
       "ListJet now asks for your name at signup and greets you with it across the app",
       "New ListJet logo in the favicon, sidebar, and navigation",
       "Live system status indicator in the app",
-      "Collapsible sidebar navigation groups and refreshed dashboard density",
-      "Fixed error toasts showing a success checkmark",
-      "Fixed billing page button sizing and active-plan badge overlap",
+      "Collapsible sidebar navigation groups and a cleaner, more compact dashboard layout",
+      "Error messages now show the correct icon instead of a success checkmark",
+      "Fixed button sizing and layout overlap on the Billing & Usage page",
     ],
   },
   {
     date: "July 7, 2026",
     title: "Launch-readiness hardening",
     items: [
-      "Fixed a row-level security gap and tightened webhook idempotency",
-      "Working subscription cancellation flow from Billing & Usage",
-      "Accessibility pass: skip link, reduced-motion support",
-      "Search-engine groundwork: sitemap, robots rules, structured data, OG image",
+      "Reliability and security hardening across account data and billing",
+      "Subscription cancellation from Billing & Usage now works as expected",
+      "Improved accessibility with a skip-to-content link and support for reduced motion",
+      "Improved search-engine visibility with a sitemap, robots rules, structured data, and social preview images",
     ],
   },
   {

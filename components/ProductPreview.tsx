@@ -116,9 +116,9 @@ export default function ProductPreview() {
               <div className="mini-grid">
                 <div className="mini-card"><div className="n">Starter</div><div className="l">Current plan</div></div>
                 <div className="mini-card"><div className="n">312</div><div className="l">Listings this month</div></div>
-                <div className="mini-card"><div className="n">9,688</div><div className="l">Remaining</div></div>
+                <div className="mini-card"><div className="n">288</div><div className="l">Remaining</div></div>
               </div>
-              <div className="mini-row"><span>Monthly usage</span><span>3.1%</span></div>
+              <div className="mini-row"><span>Monthly usage</span><span>52%</span></div>
               <div className="mini-bar"><span style={{ width: "52%" }} /></div>
             </div>
           </div>

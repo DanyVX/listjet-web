@@ -188,9 +188,9 @@ export default function SettingsPage() {
             {confirmDelete && (
               <div style={{ marginTop: "var(--lj-s3)", background: "var(--lj-inset)", borderRadius: "var(--lj-r-md)", padding: "var(--lj-s3)" }}>
                 <p className="lj-caption" style={{ marginBottom: "var(--lj-s3)" }}>
-                  While ListJet is in early access, deletions are handled manually. Message{" "}
-                  <a href="https://x.com/listjet" target="_blank" rel="noopener noreferrer" className="lj-link">@listjet on X</a>{" "}
-                  from this account&apos;s email and your account and data will be removed within 48 hours.
+                  While ListJet is in early access, deletions are handled manually. To delete your account, message us on{" "}
+                  <a href="https://wa.me/14195737201" target="_blank" rel="noopener noreferrer" className="lj-link">WhatsApp</a>{" "}
+                  with the email address on this account. We&apos;ll confirm and process the deletion — permanently, with all your data removed — within 2 business days.
                 </p>
                 <button className="lj-btn lj-btn-outline lj-btn-sm" onClick={() => setConfirmDelete(false)}>
                   Never mind

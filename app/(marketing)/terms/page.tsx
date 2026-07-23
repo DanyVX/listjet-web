@@ -100,7 +100,8 @@ export default function Terms() {
 
         <h2>10. Contact</h2>
         <p>
-          Questions about these terms: <a href="mailto:danyworks948@gmail.com">danyworks948@gmail.com</a>
+          Questions about these terms: <a href="mailto:danyworks948@gmail.com">danyworks948@gmail.com</a> or{" "}
+          <a href="https://wa.me/14195737201">WhatsApp: +1 (419) 573-7201</a>
         </p>
       </div>
     </main>
