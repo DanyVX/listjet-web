@@ -75,8 +75,8 @@ export default function Docs() {
 
           <h2 id="plan">2. Choose a plan</h2>
           <p>
-            Every account starts on the <strong>Free plan</strong> — 100
-            listings a month, 10 a day, no card required — so you can
+            Every account starts on the <strong>Free plan</strong> — 25
+            listings a month, 25 a day, no card required — so you can
             generate right away. When you need more volume, open{" "}
             <a href="/billing">Billing & Usage</a> in your dashboard and
             upgrade to Starter, Professional, or Business. Your plan

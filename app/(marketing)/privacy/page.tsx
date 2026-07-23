@@ -62,7 +62,8 @@ export default function Privacy() {
         <p>
           You can request a copy of your data or ask us to delete your
           account at any time by emailing{" "}
-          <a href="mailto:danyworks948@gmail.com">danyworks948@gmail.com</a>.
+          <a href="mailto:danyworks948@gmail.com">danyworks948@gmail.com</a> or messaging us on{" "}
+          <a href="https://wa.me/14195737201">WhatsApp: +1 (419) 573-7201</a>.
         </p>
 
         <h2>Changes to this policy</h2>
@@ -73,7 +74,8 @@ export default function Privacy() {
 
         <h2>Contact</h2>
         <p>
-          Questions about your data: <a href="mailto:danyworks948@gmail.com">danyworks948@gmail.com</a>
+          Questions about your data: <a href="mailto:danyworks948@gmail.com">danyworks948@gmail.com</a> or{" "}
+          <a href="https://wa.me/14195737201">WhatsApp: +1 (419) 573-7201</a>
         </p>
       </div>
     </main>

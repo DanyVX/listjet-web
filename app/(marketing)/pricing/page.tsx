@@ -3,6 +3,7 @@ import Reveal from "@/components/Reveal";
 import Faq from "@/components/Faq";
 import { faqs } from "@/lib/faqs";
 import { pageMetadata } from "@/lib/site";
+import { PLAN_INFO } from "@/lib/plans";
 
 export const metadata = pageMetadata({
   title: "Pricing — ListJet",
@@ -50,7 +51,7 @@ export default function Pricing() {
                 <p className="price-desc">Try ListJet, no card required</p>
                 <ul className="price-feat">
                   <li>25 listings / month</li>
-                  <li>5 listings / day</li>
+                  <li>{PLAN_INFO.none.daily.toLocaleString()} listings / day (matches your monthly cap)</li>
                   <li>Any eBay seller as source</li>
                   <li>Custom pricing formula</li>
                   <li>CSV export</li>
@@ -69,7 +70,7 @@ export default function Pricing() {
                 <p className="price-desc">Getting started with dropshipping</p>
                 <ul className="price-feat">
                   <li>600 listings / month</li>
-                  <li>60 listings / day</li>
+                  <li>{PLAN_INFO.starter.daily.toLocaleString()} listings / day (matches your monthly cap)</li>
                   <li>Everything in Free</li>
                   <li>Duplicate protection</li>
                   <li>eBay Motors + general</li>
@@ -89,7 +90,7 @@ export default function Pricing() {
                 <p className="price-desc">Running a steady eBay store</p>
                 <ul className="price-feat">
                   <li>1,600 listings / month</li>
-                  <li>160 listings / day</li>
+                  <li>{PLAN_INFO.professional.daily.toLocaleString()} listings / day (matches your monthly cap)</li>
                   <li>Everything in Starter</li>
                   <li>Faster generation during peak hours</li>
                 </ul>
@@ -107,7 +108,7 @@ export default function Pricing() {
                 <p className="price-desc">Your full-time operation</p>
                 <ul className="price-feat">
                   <li>3,000 listings / month</li>
-                  <li>300 listings / day</li>
+                  <li>{PLAN_INFO.business.daily.toLocaleString()} listings / day (matches your monthly cap)</li>
                   <li>Everything in Professional</li>
                   <li>Built for daily bulk runs</li>
                 </ul>
@@ -141,12 +142,17 @@ export default function Pricing() {
                   Custom monthly and daily limits, custom onboarding, and priority support for large operations.
                 </p>
               </div>
-              <a
-                href="mailto:danyworks948@gmail.com?subject=ListJet%20Enterprise"
-                className="btn btn-secondary btn-lg"
-              >
-                Contact us
-              </a>
+              <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "0.5rem" }}>
+                <a
+                  href="mailto:danyworks948@gmail.com?subject=ListJet%20Enterprise"
+                  className="btn btn-secondary btn-lg"
+                >
+                  Contact us
+                </a>
+                <a href="https://wa.me/14195737201" style={{ fontSize: "0.85rem", color: "var(--text-secondary)" }}>
+                  or WhatsApp: +1 (419) 573-7201
+                </a>
+              </div>
             </div>
           </Reveal>
 
