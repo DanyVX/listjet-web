@@ -3,7 +3,6 @@ import Reveal from "@/components/Reveal";
 import Faq from "@/components/Faq";
 import { faqs } from "@/lib/faqs";
 import { pageMetadata } from "@/lib/site";
-import { PLAN_INFO } from "@/lib/plans";
 
 export const metadata = pageMetadata({
   title: "Pricing — ListJet",
@@ -50,8 +49,7 @@ export default function Pricing() {
                 <div className="price-num">$0<span style={{ fontSize: "1rem", color: "var(--text-secondary)", fontWeight: 400 }}>/mo</span></div>
                 <p className="price-desc">Try ListJet, no card required</p>
                 <ul className="price-feat">
-                  <li>25 listings / month</li>
-                  <li>{PLAN_INFO.none.daily.toLocaleString()} listings / day (matches your monthly cap)</li>
+                  <li>25 listings / month (no separate daily cap)</li>
                   <li>Any eBay seller as source</li>
                   <li>Custom pricing formula</li>
                   <li>CSV export</li>
@@ -69,8 +67,7 @@ export default function Pricing() {
                 <div className="price-num">$19<span style={{ fontSize: "1rem", color: "var(--text-secondary)", fontWeight: 400 }}>/mo</span></div>
                 <p className="price-desc">Getting started with dropshipping</p>
                 <ul className="price-feat">
-                  <li>600 listings / month</li>
-                  <li>{PLAN_INFO.starter.daily.toLocaleString()} listings / day (matches your monthly cap)</li>
+                  <li>600 listings / month (no separate daily cap)</li>
                   <li>Everything in Free</li>
                   <li>Duplicate protection</li>
                   <li>eBay Motors + general</li>
@@ -89,8 +86,7 @@ export default function Pricing() {
                 <div className="price-num">$49<span style={{ fontSize: "1rem", color: "var(--text-secondary)", fontWeight: 400 }}>/mo</span></div>
                 <p className="price-desc">Running a steady eBay store</p>
                 <ul className="price-feat">
-                  <li>1,600 listings / month</li>
-                  <li>{PLAN_INFO.professional.daily.toLocaleString()} listings / day (matches your monthly cap)</li>
+                  <li>1,600 listings / month (no separate daily cap)</li>
                   <li>Everything in Starter</li>
                   <li>Faster generation during peak hours</li>
                 </ul>
@@ -107,10 +103,9 @@ export default function Pricing() {
                 <div className="price-num">$99<span style={{ fontSize: "1rem", color: "var(--text-secondary)", fontWeight: 400 }}>/mo</span></div>
                 <p className="price-desc">Your full-time operation</p>
                 <ul className="price-feat">
-                  <li>3,000 listings / month</li>
-                  <li>{PLAN_INFO.business.daily.toLocaleString()} listings / day (matches your monthly cap)</li>
+                  <li>3,000 listings / month (no separate daily cap)</li>
                   <li>Everything in Professional</li>
-                  <li>Built for daily bulk runs</li>
+                  <li>Built for large single-day runs</li>
                 </ul>
                 <p className="price-example">≈ 3¢ per listing at full-time scale</p>
                 <Link href="/signup" className="btn btn-secondary btn-lg" style={{ width: "100%", textAlign: "center" }}>
@@ -139,7 +134,7 @@ export default function Pricing() {
                   Enterprise — from $249/mo
                 </h3>
                 <p style={{ color: "var(--text-secondary)", fontSize: "0.9rem" }}>
-                  Custom monthly and daily limits, custom onboarding, and priority support for large operations.
+                  Custom volume limits, custom onboarding, and priority support for large operations.
                 </p>
               </div>
               <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "0.5rem" }}>
