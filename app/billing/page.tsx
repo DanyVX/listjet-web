@@ -121,7 +121,7 @@ export default function BillingPage() {
                 </div>
                 {onFree && (
                   <p className="lj-caption" style={{ marginBottom: "var(--lj-s3)" }}>
-                    {PLAN_INFO.none.listings} listings/month, {PLAN_INFO.none.daily}/day.
+                    {PLAN_INFO.none.listings} listings/month.
                     Upgrade below for more volume.
                   </p>
                 )}
@@ -141,7 +141,6 @@ export default function BillingPage() {
                 <UsageBar pct={pct} />
                 <div className="lj-detail-list" style={{ marginTop: "var(--lj-s4)" }}>
                   <div className="lj-detail-line"><span className="k">Listings</span><span className="v lj-mono">{used.toLocaleString()} / {limit.toLocaleString()}</span></div>
-                  <div className="lj-detail-line"><span className="k">Daily limit</span><span className="v lj-mono">{PLAN_INFO[plan].daily.toLocaleString()}</span></div>
                   <div className="lj-detail-line"><span className="k">{pendingCancel ? "Ends" : onFree ? "Usage resets" : "Renews"}</span><span className="v">{new Date(row!.usage_reset_at).toLocaleDateString(undefined, { month: "long", day: "numeric" })}</span></div>
                   <div className="lj-detail-line"><span className="k">Member since</span><span className="v">{new Date(row!.created_at).toLocaleDateString(undefined, { month: "long", year: "numeric" })}</span></div>
                 </div>
@@ -203,7 +202,7 @@ export default function BillingPage() {
                     <div className="lj-plan-desc">{p.tagline}</div>
                   </div>
                   <div className="lj-plan-quota">
-                    {PLAN_INFO[p.id].listings.toLocaleString()}/mo · {PLAN_INFO[p.id].daily.toLocaleString()}/day
+                    {PLAN_INFO[p.id].listings.toLocaleString()}/mo
                   </div>
                   <div className="lj-plan-price">${PLAN_INFO[p.id].price}<small>/mo</small></div>
                   {active ? (
@@ -224,7 +223,7 @@ export default function BillingPage() {
             <div className="lj-plan-row">
               <div>
                 <div className="lj-plan-name">{ENTERPRISE.name}</div>
-                <div className="lj-plan-desc">Custom monthly and daily limits for large operations.</div>
+                <div className="lj-plan-desc">Custom limits for large operations.</div>
               </div>
               <div className="lj-plan-quota">Custom limits</div>
               <div className="lj-plan-price">{ENTERPRISE.priceLabel}<small>/mo</small></div>
