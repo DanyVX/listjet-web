@@ -613,21 +613,48 @@ export default function Tool() {
       // actually in this run later — the CSV itself is still download-only
       // (not re-fetchable), but this lightweight index survives.
       if (run?.id && result.listings && result.listings.length > 0) {
-        await supabaseBrowser.from("generation_run_items").insert(
-          result.listings.map((l) => ({
-            run_id: run.id,
-            user_id: userId,
-            row_index: l.row,
-            item_id: l.item_id,
-            sku: l.sku,
-            title: l.title,
-            price: l.price,
-            source_price: l.source_price,
-            category: l.category,
-            category_name: l.category_name ?? null,
-            image: l.image,
-          }))
-        );
+        const { data: insertedItems } = await supabaseBrowser
+          .from("generation_run_items")
+          .insert(
+            result.listings.map((l) => ({
+              run_id: run.id,
+              user_id: userId,
+              row_index: l.row,
+              item_id: l.item_id,
+              sku: l.sku,
+              title: l.title,
+              price: l.price,
+              source_price: l.source_price,
+              category: l.category,
+              category_name: l.category_name ?? null,
+              image: l.image,
+            }))
+          )
+          .select("id, row_index");
+
+        // Seed the live, editable inventory from this run too —
+        // inventory_items is separate from generation_run_items (which
+        // stays a write-once historical snapshot) so status/price/etc.
+        // can be edited later without touching that immutable record.
+        if (currentStore?.id && insertedItems && insertedItems.length > 0) {
+          const runItemIdByRow = new Map(insertedItems.map((r) => [r.row_index, r.id]));
+          await supabaseBrowser.from("inventory_items").insert(
+            result.listings.map((l) => ({
+              store_id: currentStore.id,
+              user_id: userId,
+              source: "listjet",
+              run_item_id: runItemIdByRow.get(l.row) ?? null,
+              sku: l.sku,
+              title: l.title,
+              price: l.price,
+              quantity: parseInt(quantity) || 1,
+              category: l.category,
+              category_name: l.category_name ?? null,
+              image: l.image,
+              status: "active",
+            }))
+          );
+        }
       }
       // Upload the CSV bytes to Storage so the Exports / run-detail pages can
       // offer a real re-download later — /generate only ever returns the

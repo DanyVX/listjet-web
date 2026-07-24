@@ -1,0 +1,392 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import AppShell from "@/components/AppShell";
+import EmptyState from "@/components/EmptyState";
+import { showToast } from "@/components/ToastHost";
+import { useStore } from "@/lib/StoreContext";
+import { supabaseBrowser } from "@/lib/supabase-browser";
+import CsvEditTable from "@/components/inventory/CsvEditTable";
+import { IconLayers, IconPlus, IconSearch, IconFile } from "@/components/Icons";
+
+type InventoryItem = {
+  id: string;
+  store_id: string;
+  source: "listjet" | "manual";
+  run_item_id: string | null;
+  sku: string | null;
+  title: string;
+  price: number | null;
+  quantity: number;
+  category: string | null;
+  category_name: string | null;
+  image: string | null;
+  status: "active" | "sold" | "ended";
+  notes: string | null;
+  created_at: string;
+};
+
+type StatusFilter = "all" | "active" | "sold" | "ended";
+type SourceFilter = "all" | "listjet" | "manual";
+
+async function authedFetch(path: string, init: RequestInit = {}) {
+  const { data } = await supabaseBrowser.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw new Error("Your session expired — please log in again.");
+  const res = await fetch(path, {
+    ...init,
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, ...(init.headers ?? {}) },
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || "Something went wrong. Please try again.");
+  return body;
+}
+
+export default function InventoryPage() {
+  const { currentStore, loading: storeLoading } = useStore();
+  const [items, setItems] = useState<InventoryItem[] | null>(null);
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [sourceFilter, setSourceFilter] = useState<SourceFilter>("all");
+  const [query, setQuery] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState({ title: "", sku: "", price: "", quantity: "1", category: "", notes: "" });
+  const [editingCsvFor, setEditingCsvFor] = useState<InventoryItem | null>(null);
+
+  async function load() {
+    if (!currentStore) {
+      setItems([]);
+      return;
+    }
+    const { data } = await supabaseBrowser
+      .from("inventory_items")
+      .select("*")
+      .eq("store_id", currentStore.id)
+      .order("created_at", { ascending: false });
+    setItems((data as InventoryItem[]) ?? []);
+  }
+
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentStore?.id]);
+
+  const filtered = useMemo(() => {
+    if (!items) return [];
+    const q = query.trim().toLowerCase();
+    return items.filter((it) => {
+      if (statusFilter !== "all" && it.status !== statusFilter) return false;
+      if (sourceFilter !== "all" && it.source !== sourceFilter) return false;
+      if (!q) return true;
+      return (it.title || "").toLowerCase().includes(q) || (it.sku || "").toLowerCase().includes(q);
+    });
+  }, [items, statusFilter, sourceFilter, query]);
+
+  const counts = useMemo(() => {
+    const base = { all: items?.length ?? 0, active: 0, sold: 0, ended: 0 };
+    items?.forEach((it) => { base[it.status]++; });
+    return base;
+  }, [items]);
+
+  async function addManualListing() {
+    if (!currentStore) return;
+    if (!form.title.trim()) {
+      showToast("Title is required.", "error");
+      return;
+    }
+    setSaving(true);
+    try {
+      const { data: s } = await supabaseBrowser.auth.getSession();
+      const userId = s.session?.user.id;
+      if (!userId) throw new Error("Your session expired — please log in again.");
+      const { error } = await supabaseBrowser.from("inventory_items").insert({
+        store_id: currentStore.id,
+        user_id: userId,
+        source: "manual",
+        title: form.title.trim(),
+        sku: form.sku.trim() || null,
+        price: form.price ? parseFloat(form.price) : null,
+        quantity: parseInt(form.quantity, 10) || 1,
+        category_name: form.category.trim() || null,
+        notes: form.notes.trim() || null,
+        status: "active",
+      });
+      if (error) throw new Error(error.message);
+      showToast("Listing added");
+      setForm({ title: "", sku: "", price: "", quantity: "1", category: "", notes: "" });
+      setAdding(false);
+      await load();
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : "Could not add the listing.", "error");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function setStatus(item: InventoryItem, status: InventoryItem["status"]) {
+    // Optimistic — this table is meant to be edited freely, and a failed
+    // write here is rare enough not to be worth a loading state per row.
+    setItems((prev) => prev?.map((it) => (it.id === item.id ? { ...it, status } : it)) ?? prev);
+    const { error } = await supabaseBrowser.from("inventory_items").update({ status }).eq("id", item.id);
+    if (error) {
+      showToast("Could not update status.", "error");
+      await load();
+    }
+  }
+
+  const noStore = !storeLoading && !currentStore;
+
+  return (
+    <AppShell
+      title="Inventory"
+      actions={
+        currentStore ? (
+          <button className="lj-btn lj-btn-primary lj-btn-sm" onClick={() => setAdding((v) => !v)}>
+            <IconPlus /> Add listing
+          </button>
+        ) : undefined
+      }
+    >
+      <p className="lj-page-intro">
+        Everything in <strong>{currentStore?.name ?? "this store"}</strong> — listings ListJet generated, plus
+        anything you add yourself, so this reflects your whole store, not just what came through ListJet.
+      </p>
+
+      {noStore ? (
+        <EmptyState
+          icon={<IconLayers />}
+          title="No store selected"
+          description="Create or select a store to see its inventory."
+          actionLabel="Go to Stores"
+          actionHref="/stores"
+        />
+      ) : (
+        <>
+          {adding && (
+            <div className="lj-card" style={{ marginBottom: "var(--lj-s4)" }}>
+              <div className="lj-card-head"><h2 className="lj-h2">Add a listing manually</h2></div>
+              <div className="lj-card-section">
+                <div className="lj-composer-fields">
+                  <div className="lj-field">
+                    <label className="lj-field-label" htmlFor="inv-title">Title</label>
+                    <input
+                      id="inv-title"
+                      className="lj-input"
+                      value={form.title}
+                      onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
+                      maxLength={200}
+                      autoFocus
+                    />
+                  </div>
+                  <div className="lj-field">
+                    <label className="lj-field-label" htmlFor="inv-sku">SKU (optional)</label>
+                    <input
+                      id="inv-sku"
+                      className="lj-input"
+                      value={form.sku}
+                      onChange={(e) => setForm((f) => ({ ...f, sku: e.target.value }))}
+                      maxLength={80}
+                    />
+                  </div>
+                  <div className="lj-field">
+                    <label className="lj-field-label" htmlFor="inv-price">Price</label>
+                    <input
+                      id="inv-price"
+                      className="lj-input"
+                      value={form.price}
+                      onChange={(e) => setForm((f) => ({ ...f, price: e.target.value }))}
+                      inputMode="decimal"
+                      placeholder="19.99"
+                    />
+                  </div>
+                  <div className="lj-field">
+                    <label className="lj-field-label" htmlFor="inv-qty">Quantity</label>
+                    <input
+                      id="inv-qty"
+                      className="lj-input"
+                      value={form.quantity}
+                      onChange={(e) => setForm((f) => ({ ...f, quantity: e.target.value }))}
+                      inputMode="numeric"
+                    />
+                  </div>
+                  <div className="lj-field">
+                    <label className="lj-field-label" htmlFor="inv-cat">Category (optional)</label>
+                    <input
+                      id="inv-cat"
+                      className="lj-input"
+                      value={form.category}
+                      onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
+                      maxLength={120}
+                    />
+                  </div>
+                  <div className="lj-field">
+                    <label className="lj-field-label" htmlFor="inv-notes">Notes (optional)</label>
+                    <input
+                      id="inv-notes"
+                      className="lj-input"
+                      value={form.notes}
+                      onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
+                      maxLength={280}
+                    />
+                  </div>
+                </div>
+              </div>
+              <div className="lj-card-foot">
+                <button className="lj-btn lj-btn-primary" onClick={addManualListing} disabled={saving}>
+                  {saving ? "Adding…" : "Add listing"}
+                </button>
+                <button className="lj-btn lj-btn-outline" onClick={() => setAdding(false)} disabled={saving}>
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+
+          {items === null ? (
+            <div className="lj-table-wrap" style={{ padding: "var(--lj-s4)" }}>
+              {[0, 1, 2].map((i) => (
+                <div className="lj-skel" key={i} style={{ height: 16, margin: "var(--lj-s3) 0" }} />
+              ))}
+            </div>
+          ) : items.length === 0 ? (
+            <EmptyState
+              icon={<IconLayers />}
+              title="No inventory yet"
+              description="Generate listings for this store, or add one manually, and it'll show up here."
+              actionLabel="Generate listings"
+              actionHref="/tool"
+            />
+          ) : (
+            <>
+              <div className="lj-toolbar">
+                <label style={{ position: "relative", display: "inline-flex", alignItems: "center" }}>
+                  <span style={{ position: "absolute", left: 8, display: "grid", placeItems: "center", color: "var(--lj-faint)" }}>
+                    <IconSearch />
+                  </span>
+                  <input
+                    type="text"
+                    className="lj-input"
+                    style={{ width: 220, paddingLeft: 30 }}
+                    placeholder="Search title or SKU…"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    aria-label="Search inventory"
+                  />
+                </label>
+                <div className="lj-seg" role="tablist" aria-label="Filter by status">
+                  {([
+                    { key: "all", label: "All", count: counts.all },
+                    { key: "active", label: "Active", count: counts.active },
+                    { key: "sold", label: "Sold", count: counts.sold },
+                    { key: "ended", label: "Ended", count: counts.ended },
+                  ] as const).map((f) => (
+                    <button
+                      key={f.key}
+                      type="button"
+                      role="tab"
+                      aria-selected={statusFilter === f.key}
+                      className={`lj-seg-btn ${statusFilter === f.key ? "active" : ""}`}
+                      onClick={() => setStatusFilter(f.key)}
+                    >
+                      {f.label} <span className="lj-seg-count">{f.count}</span>
+                    </button>
+                  ))}
+                </div>
+                <span className="lj-toolbar-spacer" />
+                <span className="lj-select-wrap">
+                  <select
+                    className="lj-select"
+                    style={{ width: "auto", height: 28, fontSize: "var(--lj-fs-sm)" }}
+                    value={sourceFilter}
+                    onChange={(e) => setSourceFilter(e.target.value as SourceFilter)}
+                    aria-label="Filter by source"
+                  >
+                    <option value="all">All sources</option>
+                    <option value="listjet">ListJet-generated</option>
+                    <option value="manual">Added manually</option>
+                  </select>
+                </span>
+              </div>
+
+              {filtered.length === 0 ? (
+                <EmptyState icon={<IconSearch />} title="No matches" description="Try a different search or filter." />
+              ) : (
+                <div className="lj-table-wrap">
+                  <div className="lj-table-scroll">
+                    <table className="lj-table">
+                      <thead>
+                        <tr>
+                          <th>Listing</th>
+                          <th className="num">Price</th>
+                          <th className="num">Qty</th>
+                          <th>Source</th>
+                          <th>Status</th>
+                          <th />
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filtered.map((it) => (
+                          <tr key={it.id}>
+                            <td>
+                              <div className="lj-cell-main">{it.title}</div>
+                              <div className="lj-cell-sub">{it.sku || "—"} {it.category_name ? `· ${it.category_name}` : ""}</div>
+                            </td>
+                            <td className="num">{it.price != null ? it.price.toFixed(2) : "—"}</td>
+                            <td className="num">{it.quantity}</td>
+                            <td>
+                              <span className="lj-badge lj-badge-neutral plain">
+                                {it.source === "listjet" ? "ListJet" : "Manual"}
+                              </span>
+                            </td>
+                            <td>
+                              <span className="lj-select-wrap">
+                                <select
+                                  className="lj-select"
+                                  style={{ width: "auto", height: 28, fontSize: "var(--lj-fs-sm)" }}
+                                  value={it.status}
+                                  onChange={(e) => setStatus(it, e.target.value as InventoryItem["status"])}
+                                  aria-label={`Status for ${it.title}`}
+                                >
+                                  <option value="active">Active</option>
+                                  <option value="sold">Sold</option>
+                                  <option value="ended">Ended</option>
+                                </select>
+                              </span>
+                            </td>
+                            <td style={{ textAlign: "right" }}>
+                              {it.source === "listjet" && it.run_item_id && (
+                                <button
+                                  type="button"
+                                  className="lj-link-quiet"
+                                  style={{ fontSize: "var(--lj-fs-sm)" }}
+                                  onClick={() => setEditingCsvFor(it)}
+                                >
+                                  <IconFile /> Edit via CSV
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </>
+      )}
+
+      {editingCsvFor && (
+        <CsvEditTable
+          item={editingCsvFor}
+          onClose={() => setEditingCsvFor(null)}
+          onSaved={() => {
+            setEditingCsvFor(null);
+            load();
+          }}
+        />
+      )}
+    </AppShell>
+  );
+}
