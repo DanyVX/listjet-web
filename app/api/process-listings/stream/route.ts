@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
 import { PLAN_LIMITS, PLAN_DAILY_LIMITS, type PlanId } from "@/lib/plans";
+import { resolveOwnedStore } from "@/lib/stores-server";
 
 export const maxDuration = 300;
 
@@ -70,7 +71,7 @@ export async function POST(req: NextRequest) {
 
   const { data: userRow, error: userError } = await admin
     .from("users")
-    .select("plan")
+    .select("plan, store_limit")
     .eq("id", userId)
     .single();
 
@@ -79,8 +80,11 @@ export async function POST(req: NextRequest) {
   }
 
   const plan = (userRow.plan as PlanId) in PLAN_LIMITS ? (userRow.plan as PlanId) : "none";
-  const limit = PLAN_LIMITS[plan];
-  const dailyLimit = PLAN_DAILY_LIMITS[plan];
+  // Quota scales with how many stores the account is entitled to — see the
+  // matching comment in /api/process-listings/route.ts.
+  const storeMultiplier = userRow.store_limit ?? 1;
+  const limit = PLAN_LIMITS[plan] * storeMultiplier;
+  const dailyLimit = PLAN_DAILY_LIMITS[plan] * storeMultiplier;
 
   let body: Record<string, unknown>;
   try {
@@ -88,6 +92,10 @@ export async function POST(req: NextRequest) {
   } catch {
     return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
   }
+
+  const storeResolution = await resolveOwnedStore(admin, userId, body.store_id);
+  if ("error" in storeResolution) return storeResolution.error;
+  const { store } = storeResolution;
 
   const itemIds = Array.isArray(body.item_ids)
     ? [...new Set(body.item_ids.map((v) => String(v).trim()).filter((v) => /^\d{9,19}$/.test(v)))]
@@ -162,7 +170,10 @@ export async function POST(req: NextRequest) {
   if (itemIds.length > 0) {
     body.item_ids = itemIds.slice(0, granted);
   }
-  body.account_id = userId;
+  // As of multi-store, this is the STORE's id (not the user's) — see the
+  // matching comment in /api/process-listings/route.ts. Ownership was
+  // already verified above via resolveOwnedStore.
+  body.account_id = store.id;
 
   let upstream: Response;
   try {

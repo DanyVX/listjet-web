@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
 import { PLAN_LIMITS, PLAN_DAILY_LIMITS, type PlanId } from "@/lib/plans";
+import { resolveOwnedStore } from "@/lib/stores-server";
 
 export const maxDuration = 300; // allow long generations (Vercel Pro; hobby caps lower)
 
@@ -80,7 +81,7 @@ export async function POST(req: NextRequest) {
 
   const { data: userRow, error: userError } = await admin
     .from("users")
-    .select("plan")
+    .select("plan, store_limit")
     .eq("id", userId)
     .single();
 
@@ -92,8 +93,12 @@ export async function POST(req: NextRequest) {
   }
 
   const plan = (userRow.plan as PlanId) in PLAN_LIMITS ? (userRow.plan as PlanId) : "none";
-  const limit = PLAN_LIMITS[plan];
-  const dailyLimit = PLAN_DAILY_LIMITS[plan];
+  // Quota scales with how many stores the account is entitled to (not how
+  // many it's actually created) — predictable, and matches "billing scales
+  // by store count" without a separate quota table.
+  const storeMultiplier = userRow.store_limit ?? 1;
+  const limit = PLAN_LIMITS[plan] * storeMultiplier;
+  const dailyLimit = PLAN_DAILY_LIMITS[plan] * storeMultiplier;
 
   let body: Record<string, unknown>;
   try {
@@ -101,6 +106,10 @@ export async function POST(req: NextRequest) {
   } catch {
     return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
   }
+
+  const storeResolution = await resolveOwnedStore(admin, userId, body.store_id);
+  if ("error" in storeResolution) return storeResolution.error;
+  const { store } = storeResolution;
 
   // Direct-listing mode: the user supplies exact eBay item numbers instead
   // of a supplier+keyword search. Quota is reserved per item number.
@@ -195,10 +204,11 @@ export async function POST(req: NextRequest) {
     // than the whole request failing.
     body.item_ids = itemIds.slice(0, granted);
   }
-  // The Python API scopes its "already seen" dedupe registry by this id so
-  // one customer's search doesn't mark items unavailable for another
-  // customer sourcing the same supplier/keyword.
-  body.account_id = userId;
+  // The Python API scopes its "already seen" dedupe registry by this id —
+  // as of multi-store, it's the STORE's id (not the user's), so dedupe and
+  // the single-flight concurrency guard are isolated per store instead of
+  // per customer. Ownership was already verified above via resolveOwnedStore.
+  body.account_id = store.id;
 
   try {
     const upstream = await fetch(`${apiUrl.replace(/\/$/, "")}/generate`, {

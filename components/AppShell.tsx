@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { PLAN_INFO, PLAN_LIMITS, type PlanId } from "@/lib/plans";
+import { useStore } from "@/lib/StoreContext";
 import ThemeToggle from "./ThemeToggle";
 import CommandPalette from "./CommandPalette";
 import NotificationsPanel from "./NotificationsPanel";
@@ -12,7 +13,7 @@ import ToastHost from "./ToastHost";
 import {
   IconGrid, IconList, IconDownload, IconCard, IconBook, IconMap,
   IconGear, IconChat, IconUser, IconLogout, IconMenu, IconBell,
-  IconSearch, IconTag,
+  IconSearch, IconTag, IconStore, IconChevronDown, IconPlus, IconCheck,
 } from "./Icons";
 
 const NAV_GROUPS: {
@@ -25,6 +26,7 @@ const NAV_GROUPS: {
     label: null,
     items: [
       { href: "/dashboard", label: "Overview", icon: <IconGrid /> },
+      { href: "/stores", label: "Stores", icon: <IconStore /> },
       { href: "/tool", label: "Generate", icon: <IconTag /> },
       { href: "/listings", label: "Listings", icon: <IconList /> },
       { href: "/exports", label: "Exports", icon: <IconDownload /> },
@@ -80,6 +82,8 @@ export default function AppShell({
   const [displayName, setDisplayName] = useState<string>("");
   const [plan, setPlan] = useState<PlanId>("none");
   const [used, setUsed] = useState<number | null>(null);
+  const { stores, currentStore, setCurrentStore, loading: storesLoading } = useStore();
+  const [storeMenuOpen, setStoreMenuOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [cmdkOpen, setCmdkOpen] = useState(false);
@@ -143,6 +147,7 @@ export default function AppShell({
         setNotifOpen(false);
         setSidebarOpen(false);
         setStatusOpen(false);
+        setStoreMenuOpen(false);
       }
     }
     window.addEventListener("keydown", onKey);
@@ -224,6 +229,50 @@ export default function AppShell({
           <img src="/logo-mark.png" alt="" width={20} height={20} />
           ListJet
           <span className="lj-brand-ver">v2</span>
+        </div>
+
+        <div style={{ position: "relative", padding: "0 var(--lj-s3)", marginBottom: "var(--lj-s2)" }}>
+          <button
+            type="button"
+            className="lj-side-item"
+            style={{ width: "100%", justifyContent: "space-between" }}
+            onClick={() => setStoreMenuOpen((v) => !v)}
+            aria-expanded={storeMenuOpen}
+            aria-haspopup="menu"
+          >
+            <span style={{ display: "flex", alignItems: "center", gap: "var(--lj-s2)", overflow: "hidden" }}>
+              <IconStore />
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                {currentStore?.name ?? (storesLoading ? "Loading…" : "No store yet")}
+              </span>
+            </span>
+            <IconChevronDown />
+          </button>
+          {storeMenuOpen && (
+            <>
+              <div className="lj-layer-scrim" onClick={() => setStoreMenuOpen(false)} />
+              <div className="lj-pop" role="menu" style={{ top: "calc(100% + 4px)", left: 0, right: 0 }}>
+                {stores.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    className="lj-menu-item"
+                    role="menuitem"
+                    onClick={() => { setCurrentStore(s); setStoreMenuOpen(false); }}
+                  >
+                    <IconStore />
+                    <span style={{ flex: 1, textAlign: "left", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {s.name}
+                    </span>
+                    {currentStore?.id === s.id && <IconCheck />}
+                  </button>
+                ))}
+                <Link href="/stores" className="lj-menu-item" role="menuitem" onClick={() => setStoreMenuOpen(false)}>
+                  <IconPlus /> Manage stores
+                </Link>
+              </div>
+            </>
+          )}
         </div>
 
         <nav className="lj-side-nav">

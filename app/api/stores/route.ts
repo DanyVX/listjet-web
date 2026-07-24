@@ -1,0 +1,154 @@
+import { NextRequest, NextResponse } from "next/server";
+import { supabaseAdmin } from "@/lib/supabase";
+
+/*
+ * /api/stores
+ * -----------
+ * Store management for multi-store accounts. Creation goes through the
+ * create_store_if_within_limit() Postgres function (see
+ * supabase-migration-stores.sql) so the customer's paid store limit is
+ * enforced atomically — `stores` deliberately has no insert policy for
+ * `authenticated`, so a direct client-side insert can't bypass the limit.
+ */
+
+async function getAuthedUser(req: NextRequest) {
+  const authHeader = req.headers.get("authorization") ?? "";
+  const token = authHeader.replace(/^Bearer\s+/i, "");
+  if (!token) {
+    return { error: NextResponse.json({ error: "Please log in." }, { status: 401 }) } as const;
+  }
+
+  const admin = supabaseAdmin();
+  const { data: authData, error: authError } = await admin.auth.getUser(token);
+  if (authError || !authData.user) {
+    return {
+      error: NextResponse.json({ error: "Your session expired — please log in again." }, { status: 401 }),
+    } as const;
+  }
+  return { admin, userId: authData.user.id } as const;
+}
+
+export async function POST(req: NextRequest) {
+  const auth = await getAuthedUser(req);
+  if ("error" in auth) return auth.error;
+  const { admin, userId } = auth;
+
+  let body: Record<string, unknown>;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
+  }
+
+  const name = typeof body.name === "string" ? body.name.trim().slice(0, 80) : "";
+  const ebaySellerUsername =
+    typeof body.ebay_seller_username === "string" ? body.ebay_seller_username.trim().slice(0, 80) : "";
+
+  // Only EBAY_US is buildable end-to-end today — see supabase-migration-stores.sql.
+  // Once UK support lands this route (and the stores CHECK constraint) widen together.
+  const { data, error } = await admin.rpc("create_store_if_within_limit", {
+    p_user_id: userId,
+    p_name: name || "My Store",
+    p_marketplace: "EBAY_US",
+    p_country: "US",
+    p_currency: "USD",
+    p_site_id: "US",
+  });
+
+  if (error) {
+    console.error("create_store_if_within_limit failed", error);
+    return NextResponse.json({ error: "Could not create the store. Please try again." }, { status: 500 });
+  }
+
+  const result = Array.isArray(data) ? data[0] : data;
+  if (!result?.granted) {
+    return NextResponse.json(
+      {
+        error: `You've used all ${result?.store_limit ?? 1} store(s) included in your plan. Add more from the Billing page.`,
+        store_count: result?.store_count ?? 0,
+        store_limit: result?.store_limit ?? 1,
+      },
+      { status: 403 }
+    );
+  }
+
+  if (ebaySellerUsername) {
+    await admin.from("stores").update({ ebay_seller_username: ebaySellerUsername }).eq("id", result.store_id);
+  }
+
+  return NextResponse.json({
+    store_id: result.store_id,
+    store_count: result.store_count,
+    store_limit: result.store_limit,
+  });
+}
+
+export async function PATCH(req: NextRequest) {
+  const auth = await getAuthedUser(req);
+  if ("error" in auth) return auth.error;
+  const { admin, userId } = auth;
+
+  let body: Record<string, unknown>;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
+  }
+
+  const storeId = typeof body.store_id === "string" ? body.store_id : "";
+  if (!storeId) {
+    return NextResponse.json({ error: "store_id is required." }, { status: 400 });
+  }
+
+  const { data: store, error: fetchError } = await admin
+    .from("stores")
+    .select("id, user_id, status")
+    .eq("id", storeId)
+    .single();
+
+  if (fetchError || !store || store.user_id !== userId) {
+    return NextResponse.json({ error: "Store not found." }, { status: 404 });
+  }
+
+  const updates: Record<string, unknown> = {};
+  if (typeof body.name === "string" && body.name.trim()) {
+    updates.name = body.name.trim().slice(0, 80);
+  }
+  if (typeof body.ebay_seller_username === "string") {
+    updates.ebay_seller_username = body.ebay_seller_username.trim().slice(0, 80) || null;
+  }
+  if (body.status === "active" || body.status === "archived") {
+    if (body.status === "active" && store.status === "archived") {
+      // Reactivating a previously-archived store still competes for the
+      // customer's paid store limit. Best-effort check (not the atomic
+      // FOR UPDATE guard store creation uses) — reactivation is a rare,
+      // low-contention action, so a plain check-then-update is enough.
+      const { count } = await admin
+        .from("stores")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", userId)
+        .eq("status", "active");
+      const { data: userRow } = await admin.from("users").select("store_limit").eq("id", userId).single();
+      const limit = userRow?.store_limit ?? 1;
+      if ((count ?? 0) >= limit) {
+        return NextResponse.json(
+          { error: `You're already using all ${limit} store(s) included in your plan.` },
+          { status: 403 }
+        );
+      }
+    }
+    updates.status = body.status;
+  }
+
+  if (Object.keys(updates).length === 0) {
+    return NextResponse.json({ error: "Nothing to update." }, { status: 400 });
+  }
+
+  const { error: updateError } = await admin.from("stores").update(updates).eq("id", storeId);
+  if (updateError) {
+    console.error("store update failed", updateError);
+    return NextResponse.json({ error: "Could not update the store." }, { status: 500 });
+  }
+
+  return NextResponse.json({ ok: true });
+}

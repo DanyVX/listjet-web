@@ -63,7 +63,7 @@ export async function POST(req: NextRequest) {
       status?: string;
       customer_id?: string;
       custom_data?: { userId?: string } | null;
-      items?: { price?: { id?: string } }[];
+      items?: { price?: { id?: string }; quantity?: number }[];
     };
   };
   try {
@@ -119,12 +119,18 @@ export async function POST(req: NextRequest) {
     const priceId = data.items?.[0]?.price?.id ?? "";
     const plan = planFromPriceId(priceId);
     const status = data.status ?? "";
+    // The store count purchased rides as the line item's quantity — see
+    // lib/usePaddle.ts. Defaults to 1 if Paddle omits it (shouldn't happen,
+    // but every existing customer already effectively has exactly 1 store).
+    const rawQuantity = data.items?.[0]?.quantity;
+    const storeLimit = typeof rawQuantity === "number" && rawQuantity >= 1 ? Math.floor(rawQuantity) : 1;
 
     if (status === "active" && plan) {
       const { error } = await supabase
         .from("users")
         .update({
           plan,
+          store_limit: storeLimit,
           stripe_customer_id: data.customer_id ?? null,
           stripe_subscription_id: data.id ?? null,
           stripe_subscription_status: status,
@@ -135,9 +141,14 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "DB update failed" }, { status: 500 });
       }
     } else if (["paused", "past_due", "canceled"].includes(status)) {
+      // Drop back to the Free tier's single-store allowance. Existing
+      // stores beyond that are left intact (not deleted) — process-listings
+      // and the store-creation limit both key off store_limit going
+      // forward, so this only blocks NEW generations/stores until the
+      // customer archives down or re-subscribes.
       await supabase
         .from("users")
-        .update({ plan: "none", stripe_subscription_status: status })
+        .update({ plan: "none", store_limit: 1, stripe_subscription_status: status })
         .eq("id", userId);
     }
   }
@@ -145,7 +156,7 @@ export async function POST(req: NextRequest) {
   if (type === "subscription.canceled") {
     await supabase
       .from("users")
-      .update({ plan: "none", stripe_subscription_status: "canceled" })
+      .update({ plan: "none", store_limit: 1, stripe_subscription_status: "canceled" })
       .eq("id", userId);
   }
 
