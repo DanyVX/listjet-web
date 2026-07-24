@@ -662,6 +662,9 @@ export default function Tool() {
               category_name: l.category_name ?? null,
               image: l.image,
               status: "active",
+              // Powers the "Check supplier" stock/price watch on /inventory.
+              source_item_id: l.item_id ?? null,
+              source_price: l.source_price ?? null,
             }))
           );
         }

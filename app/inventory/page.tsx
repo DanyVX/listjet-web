@@ -24,6 +24,11 @@ type InventoryItem = {
   status: "active" | "sold" | "ended";
   notes: string | null;
   created_at: string;
+  source_item_id: string | null;
+  source_price: number | null;
+  last_checked_at: string | null;
+  supplier_available: boolean | null;
+  supplier_price: number | null;
 };
 
 type StatusFilter = "all" | "active" | "sold" | "ended";
@@ -59,6 +64,8 @@ export default function InventoryPage() {
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [page, setPage] = useState(0);
   const [total, setTotal] = useState(0);
+  const [checkingId, setCheckingId] = useState<string | null>(null);
+  const [bulkChecking, setBulkChecking] = useState(false);
 
   async function load() {
     if (!currentStore) {
@@ -201,6 +208,56 @@ export default function InventoryPage() {
       showToast("Could not update status.", "error");
       await load();
     }
+  }
+
+  // Re-checks a listing's ORIGINAL supplier item (not the customer's own
+  // eBay account — same read-only Browse API lookup /tool already uses).
+  // Manual-trigger only, never a background poll. Returns the outcome so
+  // checkAllSuppliers() can summarize without re-reading (possibly stale,
+  // within the same closure) React state.
+  async function checkSupplier(item: InventoryItem): Promise<"available" | "unavailable" | "error"> {
+    if (!currentStore || !item.source_item_id) return "error";
+    setCheckingId(item.id);
+    try {
+      const data = await authedFetch("/api/preview-item", {
+        method: "POST",
+        body: JSON.stringify({ item_id: item.source_item_id, store_id: currentStore.id }),
+      });
+      const patch = data.ok
+        ? { last_checked_at: new Date().toISOString(), supplier_available: true, supplier_price: data.price ?? null }
+        : { last_checked_at: new Date().toISOString(), supplier_available: false, supplier_price: null };
+      const { error } = await supabaseBrowser.from("inventory_items").update(patch).eq("id", item.id);
+      if (error) throw new Error(error.message);
+      setItems((prev) => prev?.map((it) => (it.id === item.id ? { ...it, ...patch } : it)) ?? prev);
+      return data.ok ? "available" : "unavailable";
+    } catch (e) {
+      // Transient failure (rate limit, eBay unavailable, etc.) — leave the
+      // stored availability alone rather than recording a false "gone".
+      showToast(e instanceof Error ? e.message : "Couldn't reach the supplier lookup.", "error");
+      return "error";
+    } finally {
+      setCheckingId(null);
+    }
+  }
+
+  async function checkAllSuppliers() {
+    const eligible = filtered.filter((it) => it.source === "listjet" && it.source_item_id);
+    if (eligible.length === 0) return;
+    setBulkChecking(true);
+    let unavailableCount = 0;
+    for (const it of eligible) {
+      const result = await checkSupplier(it);
+      if (result === "unavailable") unavailableCount++;
+      // /api/preview-item is rate-limited to 60/min/IP — a short gap between
+      // calls keeps a full-page bulk check comfortably under that.
+      await new Promise((r) => setTimeout(r, 1100));
+    }
+    setBulkChecking(false);
+    showToast(
+      unavailableCount > 0
+        ? `Checked ${eligible.length} listing${eligible.length === 1 ? "" : "s"} — ${unavailableCount} no longer available.`
+        : `Checked ${eligible.length} listing${eligible.length === 1 ? "" : "s"} — all still available.`
+    );
   }
 
   const noStore = !storeLoading && !currentStore;
@@ -375,6 +432,15 @@ export default function InventoryPage() {
                     <option value="manual">Added manually</option>
                   </select>
                 </span>
+                <button
+                  type="button"
+                  className="lj-btn lj-btn-outline lj-btn-sm"
+                  disabled={bulkChecking || filtered.filter((it) => it.source === "listjet" && it.source_item_id).length === 0}
+                  onClick={checkAllSuppliers}
+                  title="Re-check the supplier listing behind every ListJet-sourced item on this page"
+                >
+                  {bulkChecking ? (<><span className="lj-spinner" />Checking…</>) : "Check suppliers"}
+                </button>
               </div>
 
               {filtered.length === 0 ? (
@@ -390,6 +456,7 @@ export default function InventoryPage() {
                           <th className="num">Qty</th>
                           <th>Source</th>
                           <th>Status</th>
+                          <th>Supplier</th>
                           <th />
                         </tr>
                       </thead>
@@ -421,6 +488,43 @@ export default function InventoryPage() {
                                   <option value="ended">Ended</option>
                                 </select>
                               </span>
+                            </td>
+                            <td>
+                              {it.source === "listjet" && it.source_item_id ? (
+                                <div style={{ display: "flex", alignItems: "center", gap: "var(--lj-s2)" }}>
+                                  <span
+                                    title={
+                                      it.last_checked_at
+                                        ? `Checked ${new Date(it.last_checked_at).toLocaleString()}${it.supplier_price != null ? ` — supplier price ${it.supplier_price.toFixed(2)}` : ""}`
+                                        : undefined
+                                    }
+                                  >
+                                    {!it.last_checked_at ? (
+                                      <span className="lj-caption">Not checked</span>
+                                    ) : it.supplier_available === false ? (
+                                      <span className="lj-badge lj-badge-err">Unavailable</span>
+                                    ) : it.supplier_price != null && it.source_price != null &&
+                                      Math.abs(it.supplier_price - it.source_price) >= 0.01 ? (
+                                      <span className="lj-badge lj-badge-warn">
+                                        {it.supplier_price > it.source_price ? "Price up" : "Price down"}
+                                      </span>
+                                    ) : (
+                                      <span className="lj-badge lj-badge-ok">OK</span>
+                                    )}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    className="lj-link-quiet"
+                                    style={{ fontSize: "var(--lj-fs-sm)" }}
+                                    onClick={() => checkSupplier(it)}
+                                    disabled={checkingId === it.id || bulkChecking}
+                                  >
+                                    {checkingId === it.id ? "…" : "Check"}
+                                  </button>
+                                </div>
+                              ) : (
+                                <span className="lj-caption">—</span>
+                              )}
                             </td>
                             <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                               {it.source === "listjet" && it.run_item_id && (
