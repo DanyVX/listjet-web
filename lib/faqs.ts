@@ -35,4 +35,12 @@ export const faqs: FaqEntry[] = [
     q: "Can I change plans later?",
     a: "Yes, upgrade or downgrade any time from your dashboard. Changes take effect on your next billing cycle.",
   },
+  {
+    q: "Can I run more than one eBay store?",
+    a: "Yes — add as many stores as you need from your dashboard. Each store is fully isolated (its own supplier, pricing, and dedupe history), and each additional store costs the same as your plan's base price, multiplied by how many you add.",
+  },
+  {
+    q: "Does ListJet support eBay UK?",
+    a: "Yes — choose UK when you create a store and ListJet generates listings with UK categories, GBP pricing, and postcode validation, alongside any US stores on the same account.",
+  },
 ];
