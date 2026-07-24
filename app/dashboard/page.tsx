@@ -112,6 +112,13 @@ export default function DashboardPage() {
             <div className="lj-hero-step"><b>2</b> ListJet prices every item and checks it for eBay compliance</div>
             <div className="lj-hero-step"><b>3</b> Download the CSV and upload it through eBay Seller Hub</div>
           </div>
+          <p className="lj-caption">
+            ListJet also checks every item against your own listing history, so you
+            never generate the same item twice by accident. Every run is saved —
+            find past batches under <b>Listings</b>, and re-download any file under{" "}
+            <b>Exports</b>. Your monthly allowance resets automatically; see what&apos;s
+            left any time in <b>Billing &amp; usage</b>.
+          </p>
           <div className="lj-hero-actions">
             <Link href="/tool" className="lj-btn lj-btn-primary lj-btn-lg">
               Generate your first batch <IconArrowRight />
