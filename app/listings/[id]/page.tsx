@@ -18,6 +18,12 @@ type Run = {
   total_value: number | null;
   created_at: string;
   ebay_csv_path: string | null;
+  // Embedded via the store_id FK — a to-one relation, so Supabase returns
+  // an object here (not an array). This run may belong to a store other
+  // than the one currently selected in the store switcher, which is fine:
+  // a direct link shouldn't 404 just because the switcher points elsewhere,
+  // it just needs to be clear which store's data this is.
+  stores: { name: string } | null;
 };
 
 type RunItem = {
@@ -48,10 +54,14 @@ export default function RunDetailPage() {
       if (!s.session) { setRun(null); return; }
       const { data: runRow } = await supabaseBrowser
         .from("generation_runs")
-        .select("id, keyword, supplier, rows, warning_count, critical_count, total_value, created_at, ebay_csv_path")
+        .select("id, keyword, supplier, rows, warning_count, critical_count, total_value, created_at, ebay_csv_path, stores(name)")
         .eq("id", params.id)
         .single();
-      setRun((runRow as Run) ?? null);
+      // supabase-js infers embedded relations as arrays (it can't see FK
+      // cardinality without generated DB types) even though store_id is a
+      // to-one FK and PostgREST returns a single object at runtime — cast
+      // through unknown to bridge the mismatched inferred type.
+      setRun((runRow as unknown as Run) ?? null);
       if (runRow) {
         const { data: itemRows } = await supabaseBrowser
           .from("generation_run_items")
@@ -119,6 +129,10 @@ export default function RunDetailPage() {
       ) : (
         <>
           <div className="lj-stat-band" style={{ marginBottom: "var(--lj-s5)" }}>
+            <div className="lj-stat">
+              <span className="lj-stat-label">Store</span>
+              <span className="lj-stat-value" style={{ fontFamily: "inherit", fontSize: "var(--lj-fs-lg)" }}>{run.stores?.name || "—"}</span>
+            </div>
             <div className="lj-stat">
               <span className="lj-stat-label">Supplier</span>
               <span className="lj-stat-value" style={{ fontFamily: "inherit", fontSize: "var(--lj-fs-lg)" }}>{run.supplier || "—"}</span>

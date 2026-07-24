@@ -210,6 +210,16 @@ export async function POST(req: NextRequest) {
   // per customer. Ownership was already verified above via resolveOwnedStore.
   body.account_id = store.id;
 
+  // Category-mapping rules the seller has saved for this store — resolved
+  // server-side (not trusted from the client) same as the store itself.
+  const { data: categoryRules } = await admin
+    .from("store_category_rules")
+    .select("keyword, category_id")
+    .eq("store_id", store.id);
+  if (categoryRules && categoryRules.length > 0) {
+    body.category_map = Object.fromEntries(categoryRules.map((r) => [r.keyword, r.category_id]));
+  }
+
   try {
     const upstream = await fetch(`${apiUrl.replace(/\/$/, "")}/generate`, {
       method: "POST",

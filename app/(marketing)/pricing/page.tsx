@@ -151,6 +151,28 @@ export default function Pricing() {
             </div>
           </Reveal>
 
+          <Reveal delay={340}>
+            <div
+              className="card card-bordered"
+              style={{
+                marginTop: "1.5rem",
+                padding: "1.5rem 2rem",
+                textAlign: "left",
+              }}
+            >
+              <h3 style={{ fontSize: "1.05rem", fontWeight: 700, marginBottom: "0.25rem" }}>
+                Running more than one store?
+              </h3>
+              <p style={{ color: "var(--text-secondary)", fontSize: "0.9rem" }}>
+                Every plan includes one store. Add more any time from your dashboard —
+                each additional store costs the same as your plan&apos;s base price (an
+                extra store on Professional, for example, is another $49/mo), and each
+                one gets its own supplier, pricing, and dedupe history, fully separate
+                from your others. Available on eBay US and eBay UK.
+              </p>
+            </div>
+          </Reveal>
+
           <p style={{ color: "var(--text-secondary)", fontSize: "0.85rem", marginTop: "2rem" }}>
             Paid plans billed monthly. Cancel any time from your dashboard.
             Charged in error? <Link href="/refund-policy" style={{ color: "var(--accent)" }}>14-day refund window</Link>.

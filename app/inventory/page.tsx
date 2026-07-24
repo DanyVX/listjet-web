@@ -1,13 +1,22 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import Papa from "papaparse";
 import AppShell from "@/components/AppShell";
 import EmptyState from "@/components/EmptyState";
 import { showToast } from "@/components/ToastHost";
 import { useStore } from "@/lib/StoreContext";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import CsvEditTable from "@/components/inventory/CsvEditTable";
-import { IconLayers, IconPlus, IconSearch, IconFile } from "@/components/Icons";
+import { IconLayers, IconPlus, IconSearch, IconFile, IconUpload, IconX } from "@/components/Icons";
+
+type ImportRow = { title: string; sku: string; price: string; quantity: string; category: string; notes: string };
+
+function parsePrice(raw: string): number | null {
+  if (!raw) return null;
+  const n = parseFloat(raw.replace(/[^0-9.-]/g, ""));
+  return Number.isFinite(n) ? n : null;
+}
 
 type InventoryItem = {
   id: string;
@@ -24,10 +33,17 @@ type InventoryItem = {
   status: "active" | "sold" | "ended";
   notes: string | null;
   created_at: string;
+  source_item_id: string | null;
+  source_price: number | null;
+  last_checked_at: string | null;
+  supplier_available: boolean | null;
+  supplier_price: number | null;
 };
 
 type StatusFilter = "all" | "active" | "sold" | "ended";
 type SourceFilter = "all" | "listjet" | "manual";
+
+const PAGE_SIZE = 50;
 
 async function authedFetch(path: string, init: RequestInit = {}) {
   const { data } = await supabaseBrowser.auth.getSession();
@@ -52,24 +68,45 @@ export default function InventoryPage() {
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({ title: "", sku: "", price: "", quantity: "1", category: "", notes: "" });
   const [editingCsvFor, setEditingCsvFor] = useState<InventoryItem | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [page, setPage] = useState(0);
+  const [total, setTotal] = useState(0);
+  const [checkingId, setCheckingId] = useState<string | null>(null);
+  const [bulkChecking, setBulkChecking] = useState(false);
+  const [importRows, setImportRows] = useState<ImportRow[] | null>(null);
+  const [importing, setImporting] = useState(false);
+  const importInputRef = useRef<HTMLInputElement>(null);
 
   async function load() {
     if (!currentStore) {
       setItems([]);
+      setTotal(0);
       return;
     }
-    const { data } = await supabaseBrowser
+    const offset = page * PAGE_SIZE;
+    const { data, count } = await supabaseBrowser
       .from("inventory_items")
-      .select("*")
+      .select("*", { count: "exact" })
       .eq("store_id", currentStore.id)
-      .order("created_at", { ascending: false });
+      .order("created_at", { ascending: false })
+      .range(offset, offset + PAGE_SIZE - 1);
     setItems((data as InventoryItem[]) ?? []);
+    setTotal(count ?? 0);
   }
 
   useEffect(() => {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentStore?.id]);
+  }, [currentStore?.id, page]);
+
+  // Filters (and switching stores) operate on the query, so a change should
+  // take the user back to page 1 rather than leaving them on a page that
+  // may no longer exist.
+  useEffect(() => {
+    setPage(0);
+  }, [statusFilter, sourceFilter, query, currentStore?.id]);
 
   const filtered = useMemo(() => {
     if (!items) return [];
@@ -88,7 +125,35 @@ export default function InventoryPage() {
     return base;
   }, [items]);
 
-  async function addManualListing() {
+  function resetForm() {
+    setForm({ title: "", sku: "", price: "", quantity: "1", category: "", notes: "" });
+    setAdding(false);
+    setEditingId(null);
+  }
+
+  function toggleAddForm() {
+    if (adding) {
+      resetForm();
+    } else {
+      setEditingId(null);
+      setAdding(true);
+    }
+  }
+
+  function startEdit(item: InventoryItem) {
+    setForm({
+      title: item.title,
+      sku: item.sku ?? "",
+      price: item.price != null ? String(item.price) : "",
+      quantity: String(item.quantity),
+      category: item.category_name ?? "",
+      notes: item.notes ?? "",
+    });
+    setEditingId(item.id);
+    setAdding(true);
+  }
+
+  async function saveManualListing() {
     if (!currentStore) return;
     if (!form.title.trim()) {
       showToast("Title is required.", "error");
@@ -96,30 +161,53 @@ export default function InventoryPage() {
     }
     setSaving(true);
     try {
-      const { data: s } = await supabaseBrowser.auth.getSession();
-      const userId = s.session?.user.id;
-      if (!userId) throw new Error("Your session expired — please log in again.");
-      const { error } = await supabaseBrowser.from("inventory_items").insert({
-        store_id: currentStore.id,
-        user_id: userId,
-        source: "manual",
+      const payload = {
         title: form.title.trim(),
         sku: form.sku.trim() || null,
         price: form.price ? parseFloat(form.price) : null,
         quantity: parseInt(form.quantity, 10) || 1,
         category_name: form.category.trim() || null,
         notes: form.notes.trim() || null,
-        status: "active",
-      });
-      if (error) throw new Error(error.message);
-      showToast("Listing added");
-      setForm({ title: "", sku: "", price: "", quantity: "1", category: "", notes: "" });
-      setAdding(false);
+      };
+      if (editingId) {
+        const { error } = await supabaseBrowser.from("inventory_items").update(payload).eq("id", editingId);
+        if (error) throw new Error(error.message);
+        showToast("Listing updated");
+      } else {
+        const { data: s } = await supabaseBrowser.auth.getSession();
+        const userId = s.session?.user.id;
+        if (!userId) throw new Error("Your session expired — please log in again.");
+        const { error } = await supabaseBrowser.from("inventory_items").insert({
+          store_id: currentStore.id,
+          user_id: userId,
+          source: "manual",
+          status: "active",
+          ...payload,
+        });
+        if (error) throw new Error(error.message);
+        showToast("Listing added");
+      }
+      resetForm();
       await load();
     } catch (e) {
-      showToast(e instanceof Error ? e.message : "Could not add the listing.", "error");
+      showToast(e instanceof Error ? e.message : "Could not save the listing.", "error");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function deleteItem(item: InventoryItem) {
+    setDeletingId(item.id);
+    // Optimistic — matches setStatus()'s existing pattern in this file.
+    setItems((prev) => prev?.filter((it) => it.id !== item.id) ?? prev);
+    const { error } = await supabaseBrowser.from("inventory_items").delete().eq("id", item.id);
+    setConfirmDeleteId(null);
+    setDeletingId(null);
+    if (error) {
+      showToast("Could not delete the listing.", "error");
+      await load();
+    } else {
+      showToast("Listing deleted");
     }
   }
 
@@ -134,6 +222,121 @@ export default function InventoryPage() {
     }
   }
 
+  // Re-checks a listing's ORIGINAL supplier item (not the customer's own
+  // eBay account — same read-only Browse API lookup /tool already uses).
+  // Manual-trigger only, never a background poll. Returns the outcome so
+  // checkAllSuppliers() can summarize without re-reading (possibly stale,
+  // within the same closure) React state.
+  async function checkSupplier(item: InventoryItem): Promise<"available" | "unavailable" | "error"> {
+    if (!currentStore || !item.source_item_id) return "error";
+    setCheckingId(item.id);
+    try {
+      const data = await authedFetch("/api/preview-item", {
+        method: "POST",
+        body: JSON.stringify({ item_id: item.source_item_id, store_id: currentStore.id }),
+      });
+      const patch = data.ok
+        ? { last_checked_at: new Date().toISOString(), supplier_available: true, supplier_price: data.price ?? null }
+        : { last_checked_at: new Date().toISOString(), supplier_available: false, supplier_price: null };
+      const { error } = await supabaseBrowser.from("inventory_items").update(patch).eq("id", item.id);
+      if (error) throw new Error(error.message);
+      setItems((prev) => prev?.map((it) => (it.id === item.id ? { ...it, ...patch } : it)) ?? prev);
+      return data.ok ? "available" : "unavailable";
+    } catch (e) {
+      // Transient failure (rate limit, eBay unavailable, etc.) — leave the
+      // stored availability alone rather than recording a false "gone".
+      showToast(e instanceof Error ? e.message : "Couldn't reach the supplier lookup.", "error");
+      return "error";
+    } finally {
+      setCheckingId(null);
+    }
+  }
+
+  async function checkAllSuppliers() {
+    const eligible = filtered.filter((it) => it.source === "listjet" && it.source_item_id);
+    if (eligible.length === 0) return;
+    setBulkChecking(true);
+    let unavailableCount = 0;
+    for (const it of eligible) {
+      const result = await checkSupplier(it);
+      if (result === "unavailable") unavailableCount++;
+      // /api/preview-item is rate-limited to 60/min/IP — a short gap between
+      // calls keeps a full-page bulk check comfortably under that.
+      await new Promise((r) => setTimeout(r, 1100));
+    }
+    setBulkChecking(false);
+    showToast(
+      unavailableCount > 0
+        ? `Checked ${eligible.length} listing${eligible.length === 1 ? "" : "s"} — ${unavailableCount} no longer available.`
+        : `Checked ${eligible.length} listing${eligible.length === 1 ? "" : "s"} — all still available.`
+    );
+  }
+
+  function handleImportFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = ""; // clear so re-selecting the same file re-fires onChange
+    if (!file) return;
+    Papa.parse<Record<string, string>>(file, {
+      header: true,
+      skipEmptyLines: true,
+      transformHeader: (h) => h.trim().toLowerCase(),
+      complete: (results) => {
+        const rows: ImportRow[] = results.data.map((r) => ({
+          title: (r.title || "").trim(),
+          sku: (r.sku || "").trim(),
+          price: (r.price || "").trim(),
+          quantity: (r.quantity || "").trim(),
+          category: (r.category || "").trim(),
+          notes: (r.notes || "").trim(),
+        }));
+        if (rows.length === 0) {
+          showToast("That CSV didn't have any rows.", "error");
+          return;
+        }
+        setImportRows(rows);
+      },
+      error: () => showToast("Couldn't read that file — make sure it's a CSV.", "error"),
+    });
+  }
+
+  async function confirmImport() {
+    if (!currentStore || !importRows) return;
+    const valid = importRows.filter((r) => r.title);
+    if (valid.length === 0) return;
+    setImporting(true);
+    try {
+      const { data: s } = await supabaseBrowser.auth.getSession();
+      const userId = s.session?.user.id;
+      if (!userId) throw new Error("Your session expired — please log in again.");
+      const payload = valid.map((r) => ({
+        store_id: currentStore.id,
+        user_id: userId,
+        source: "manual" as const,
+        status: "active" as const,
+        title: r.title,
+        sku: r.sku || null,
+        price: parsePrice(r.price),
+        quantity: parseInt(r.quantity, 10) || 1,
+        category_name: r.category || null,
+        notes: r.notes || null,
+      }));
+      // Chunked so a large catalog import doesn't ride on one oversized request.
+      const CHUNK = 500;
+      for (let i = 0; i < payload.length; i += CHUNK) {
+        const { error } = await supabaseBrowser.from("inventory_items").insert(payload.slice(i, i + CHUNK));
+        if (error) throw new Error(error.message);
+      }
+      showToast(`Imported ${valid.length} listing${valid.length === 1 ? "" : "s"}.`);
+      setImportRows(null);
+      await load();
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : "Import failed — rows already inserted were kept.", "error");
+      await load();
+    } finally {
+      setImporting(false);
+    }
+  }
+
   const noStore = !storeLoading && !currentStore;
 
   return (
@@ -141,9 +344,27 @@ export default function InventoryPage() {
       title="Inventory"
       actions={
         currentStore ? (
-          <button className="lj-btn lj-btn-primary lj-btn-sm" onClick={() => setAdding((v) => !v)}>
-            <IconPlus /> Add listing
-          </button>
+          <div style={{ display: "flex", gap: "var(--lj-s2)" }}>
+            <button
+              className="lj-btn lj-btn-outline lj-btn-sm"
+              onClick={() => importInputRef.current?.click()}
+              title="Columns: Title (required), SKU, Price, Quantity, Category, Notes — any order, header names case-insensitive"
+            >
+              <IconUpload /> Import CSV
+            </button>
+            <input
+              ref={importInputRef}
+              type="file"
+              accept=".csv,text/csv"
+              onChange={handleImportFile}
+              style={{ display: "none" }}
+              aria-hidden="true"
+              tabIndex={-1}
+            />
+            <button className="lj-btn lj-btn-primary lj-btn-sm" onClick={toggleAddForm}>
+              <IconPlus /> Add listing
+            </button>
+          </div>
         ) : undefined
       }
     >
@@ -164,7 +385,7 @@ export default function InventoryPage() {
         <>
           {adding && (
             <div className="lj-card" style={{ marginBottom: "var(--lj-s4)" }}>
-              <div className="lj-card-head"><h2 className="lj-h2">Add a listing manually</h2></div>
+              <div className="lj-card-head"><h2 className="lj-h2">{editingId ? "Edit listing" : "Add a listing manually"}</h2></div>
               <div className="lj-card-section">
                 <div className="lj-composer-fields">
                   <div className="lj-field">
@@ -232,10 +453,10 @@ export default function InventoryPage() {
                 </div>
               </div>
               <div className="lj-card-foot">
-                <button className="lj-btn lj-btn-primary" onClick={addManualListing} disabled={saving}>
-                  {saving ? "Adding…" : "Add listing"}
+                <button className="lj-btn lj-btn-primary" onClick={saveManualListing} disabled={saving}>
+                  {saving ? "Saving…" : editingId ? "Save changes" : "Add listing"}
                 </button>
-                <button className="lj-btn lj-btn-outline" onClick={() => setAdding(false)} disabled={saving}>
+                <button className="lj-btn lj-btn-outline" onClick={resetForm} disabled={saving}>
                   Cancel
                 </button>
               </div>
@@ -306,6 +527,15 @@ export default function InventoryPage() {
                     <option value="manual">Added manually</option>
                   </select>
                 </span>
+                <button
+                  type="button"
+                  className="lj-btn lj-btn-outline lj-btn-sm"
+                  disabled={bulkChecking || filtered.filter((it) => it.source === "listjet" && it.source_item_id).length === 0}
+                  onClick={checkAllSuppliers}
+                  title="Re-check the supplier listing behind every ListJet-sourced item on this page"
+                >
+                  {bulkChecking ? (<><span className="lj-spinner" />Checking…</>) : "Check suppliers"}
+                </button>
               </div>
 
               {filtered.length === 0 ? (
@@ -321,13 +551,14 @@ export default function InventoryPage() {
                           <th className="num">Qty</th>
                           <th>Source</th>
                           <th>Status</th>
+                          <th>Supplier</th>
                           <th />
                         </tr>
                       </thead>
                       <tbody>
                         {filtered.map((it) => (
                           <tr key={it.id}>
-                            <td>
+                            <td title={it.notes || undefined}>
                               <div className="lj-cell-main">{it.title}</div>
                               <div className="lj-cell-sub">{it.sku || "—"} {it.category_name ? `· ${it.category_name}` : ""}</div>
                             </td>
@@ -353,7 +584,44 @@ export default function InventoryPage() {
                                 </select>
                               </span>
                             </td>
-                            <td style={{ textAlign: "right" }}>
+                            <td>
+                              {it.source === "listjet" && it.source_item_id ? (
+                                <div style={{ display: "flex", alignItems: "center", gap: "var(--lj-s2)" }}>
+                                  <span
+                                    title={
+                                      it.last_checked_at
+                                        ? `Checked ${new Date(it.last_checked_at).toLocaleString()}${it.supplier_price != null ? ` — supplier price ${it.supplier_price.toFixed(2)}` : ""}`
+                                        : undefined
+                                    }
+                                  >
+                                    {!it.last_checked_at ? (
+                                      <span className="lj-caption">Not checked</span>
+                                    ) : it.supplier_available === false ? (
+                                      <span className="lj-badge lj-badge-err">Unavailable</span>
+                                    ) : it.supplier_price != null && it.source_price != null &&
+                                      Math.abs(it.supplier_price - it.source_price) >= 0.01 ? (
+                                      <span className="lj-badge lj-badge-warn">
+                                        {it.supplier_price > it.source_price ? "Price up" : "Price down"}
+                                      </span>
+                                    ) : (
+                                      <span className="lj-badge lj-badge-ok">OK</span>
+                                    )}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    className="lj-link-quiet"
+                                    style={{ fontSize: "var(--lj-fs-sm)" }}
+                                    onClick={() => checkSupplier(it)}
+                                    disabled={checkingId === it.id || bulkChecking}
+                                  >
+                                    {checkingId === it.id ? "…" : "Check"}
+                                  </button>
+                                </div>
+                              ) : (
+                                <span className="lj-caption">—</span>
+                              )}
+                            </td>
+                            <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                               {it.source === "listjet" && it.run_item_id && (
                                 <button
                                   type="button"
@@ -364,6 +632,48 @@ export default function InventoryPage() {
                                   <IconFile /> Edit via CSV
                                 </button>
                               )}
+                              {it.source === "manual" && confirmDeleteId !== it.id && (
+                                <>
+                                  <button
+                                    type="button"
+                                    className="lj-link-quiet"
+                                    style={{ fontSize: "var(--lj-fs-sm)", marginRight: "var(--lj-s3)" }}
+                                    onClick={() => startEdit(it)}
+                                  >
+                                    Edit
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="lj-link-quiet"
+                                    style={{ fontSize: "var(--lj-fs-sm)" }}
+                                    onClick={() => setConfirmDeleteId(it.id)}
+                                  >
+                                    Delete
+                                  </button>
+                                </>
+                              )}
+                              {it.source === "manual" && confirmDeleteId === it.id && (
+                                <span style={{ fontSize: "var(--lj-fs-sm)" }}>
+                                  Delete?{" "}
+                                  <button
+                                    type="button"
+                                    className="lj-link-quiet"
+                                    style={{ fontSize: "var(--lj-fs-sm)", color: "var(--lj-err)" }}
+                                    onClick={() => deleteItem(it)}
+                                    disabled={deletingId === it.id}
+                                  >
+                                    {deletingId === it.id ? "…" : "Yes"}
+                                  </button>{" "}
+                                  <button
+                                    type="button"
+                                    className="lj-link-quiet"
+                                    style={{ fontSize: "var(--lj-fs-sm)" }}
+                                    onClick={() => setConfirmDeleteId(null)}
+                                  >
+                                    No
+                                  </button>
+                                </span>
+                              )}
                             </td>
                           </tr>
                         ))}
@@ -372,6 +682,32 @@ export default function InventoryPage() {
                   </div>
                 </div>
               )}
+
+              <div className="lj-toolbar" style={{ justifyContent: "space-between" }}>
+                <span className="lj-caption">
+                  {total > 0
+                    ? `Showing ${page * PAGE_SIZE + 1}–${Math.min(total, page * PAGE_SIZE + PAGE_SIZE)} of ${total}`
+                    : "No inventory"}
+                </span>
+                <div style={{ display: "flex", gap: "var(--lj-s2)" }}>
+                  <button
+                    type="button"
+                    className="lj-btn lj-btn-outline lj-btn-sm"
+                    disabled={page === 0}
+                    onClick={() => setPage((p) => Math.max(0, p - 1))}
+                  >
+                    Previous
+                  </button>
+                  <button
+                    type="button"
+                    className="lj-btn lj-btn-outline lj-btn-sm"
+                    disabled={(page + 1) * PAGE_SIZE >= total}
+                    onClick={() => setPage((p) => p + 1)}
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
             </>
           )}
         </>
@@ -387,6 +723,77 @@ export default function InventoryPage() {
           }}
         />
       )}
+
+      {importRows && (() => {
+        const missingTitle = importRows.filter((r) => !r.title).length;
+        const validCount = importRows.length - missingTitle;
+        return (
+          <div
+            className="lj-layer-scrim"
+            onClick={() => !importing && setImportRows(null)}
+            style={{ display: "grid", placeItems: "center", zIndex: 50 }}
+          >
+            <div
+              className="lj-card"
+              style={{ width: "min(680px, 92vw)", maxHeight: "85vh", overflow: "auto" }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="lj-card-head">
+                <h2 className="lj-h2">Import preview</h2>
+                <button type="button" className="lj-icon-btn" aria-label="Close" onClick={() => setImportRows(null)} disabled={importing}>
+                  <IconX />
+                </button>
+              </div>
+              <div className="lj-card-section">
+                <p className="lj-caption">
+                  {importRows.length} row{importRows.length === 1 ? "" : "s"} found — {validCount} will be imported
+                  {missingTitle > 0 ? `, ${missingTitle} skipped (missing a title)` : ""}.
+                  New rows are added as manual listings; nothing existing is changed.
+                </p>
+                <div className="lj-table-wrap" style={{ marginTop: "var(--lj-s3)" }}>
+                  <div className="lj-table-scroll" style={{ maxHeight: 280 }}>
+                    <table className="lj-table">
+                      <thead>
+                        <tr>
+                          <th>Title</th>
+                          <th>SKU</th>
+                          <th className="num">Price</th>
+                          <th className="num">Qty</th>
+                          <th>Category</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {importRows.slice(0, 20).map((r, i) => (
+                          <tr key={i} style={!r.title ? { opacity: 0.5 } : undefined}>
+                            <td>{r.title || <em>missing title — skipped</em>}</td>
+                            <td>{r.sku || "—"}</td>
+                            <td className="num">{r.price || "—"}</td>
+                            <td className="num">{r.quantity || "1"}</td>
+                            <td>{r.category || "—"}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+                {importRows.length > 20 && (
+                  <p className="lj-caption" style={{ marginTop: "var(--lj-s2)" }}>
+                    + {importRows.length - 20} more row{importRows.length - 20 === 1 ? "" : "s"} not shown, but included in the import.
+                  </p>
+                )}
+              </div>
+              <div className="lj-card-foot">
+                <button className="lj-btn lj-btn-primary" onClick={confirmImport} disabled={importing || validCount === 0}>
+                  {importing ? "Importing…" : `Import ${validCount} listing${validCount === 1 ? "" : "s"}`}
+                </button>
+                <button className="lj-btn lj-btn-outline" onClick={() => setImportRows(null)} disabled={importing}>
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </AppShell>
   );
 }

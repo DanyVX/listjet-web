@@ -12,12 +12,28 @@ import { IconLock, IconX } from "@/components/Icons";
 // C:* item specifics). The backend enforces this independently; this list
 // only controls what the UI renders as editable.
 const LOCKED_FIELDS = ["CustomLabel", "Category", "Format", "Duration", "ConditionID"];
-const EDITABLE_FIELDS: { key: string; label: string; multiline?: boolean }[] = [
+const EDITABLE_FIELDS: { key: string; label: string; multiline?: boolean; options?: string[] }[] = [
   { key: "Title", label: "Title" },
   { key: "StartPrice", label: "Price" },
   { key: "Quantity", label: "Quantity" },
   { key: "PicURL", label: "Photo URL(s) — separate multiple with |" },
   { key: "Description", label: "Description (HTML)", multiline: true },
+  // Shipping, returns, and location — real eBay columns (see core/build.py),
+  // not locked server-side, but previously not exposed here at all.
+  // ShippingType/ShippingService-1:Priority/RefundOption are left out: the
+  // engine always writes a single fixed value for those (config-wide, not
+  // per-listing), so exposing them here would just invite a value eBay's
+  // own upload would reject.
+  { key: "Location", label: "Location" },
+  { key: "Country", label: "Country" },
+  { key: "PostalCode", label: "Postal code" },
+  { key: "DispatchTimeMax", label: "Handling time (days)" },
+  { key: "ShippingService-1:Option", label: "Shipping service" },
+  { key: "ShippingService-1:Cost", label: "Shipping cost" },
+  { key: "ShippingService-1:AdditionalCost", label: "Additional item shipping cost" },
+  { key: "ReturnsAcceptedOption", label: "Returns accepted", options: ["ReturnsAccepted", "ReturnsNotAccepted"] },
+  { key: "ReturnsWithinOption", label: "Return window", options: ["Days_14", "Days_30", "Days_60"] },
+  { key: "ShippingCostPaidByOption", label: "Return shipping paid by", options: ["Seller", "Buyer"] },
 ];
 
 export type CsvEditableItem = {
@@ -216,7 +232,20 @@ export default function CsvEditTable({
               {EDITABLE_FIELDS.filter((f) => originalRow?.[f.key] !== undefined).map((f) => (
                 <div className="lj-field" key={f.key}>
                   <label className="lj-field-label" htmlFor={`revise-${f.key}`}>{f.label}</label>
-                  {f.multiline ? (
+                  {f.options ? (
+                    <span className="lj-select-wrap">
+                      <select
+                        id={`revise-${f.key}`}
+                        className="lj-select"
+                        value={edits[f.key] ?? originalRow?.[f.key] ?? ""}
+                        onChange={(e) => setField(f.key, e.target.value)}
+                      >
+                        {f.options.map((opt) => (
+                          <option key={opt} value={opt}>{opt}</option>
+                        ))}
+                      </select>
+                    </span>
+                  ) : f.multiline ? (
                     <textarea
                       id={`revise-${f.key}`}
                       className="lj-input"

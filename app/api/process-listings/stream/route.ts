@@ -175,6 +175,16 @@ export async function POST(req: NextRequest) {
   // already verified above via resolveOwnedStore.
   body.account_id = store.id;
 
+  // Category-mapping rules the seller has saved for this store — see the
+  // matching comment in /api/process-listings/route.ts.
+  const { data: categoryRules } = await admin
+    .from("store_category_rules")
+    .select("keyword, category_id")
+    .eq("store_id", store.id);
+  if (categoryRules && categoryRules.length > 0) {
+    body.category_map = Object.fromEntries(categoryRules.map((r) => [r.keyword, r.category_id]));
+  }
+
   let upstream: Response;
   try {
     upstream = await fetch(`${apiUrl.replace(/\/$/, "")}/generate/stream`, {

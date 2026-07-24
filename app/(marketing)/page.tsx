@@ -27,7 +27,7 @@ const structuredData = {
   applicationCategory: "BusinessApplication",
   operatingSystem: "Web",
   description:
-    "Bulk eBay listing generation. Search any eBay seller, auto-price every item with your own formula, and export upload-ready eBay CSVs in minutes.",
+    "Bulk eBay listing generation for eBay US and eBay UK. Search any eBay seller, auto-price every item with your own formula, and export upload-ready eBay CSVs in minutes.",
   url: SITE_URL,
   offers: [
     { "@type": "Offer", name: "Free", price: "0", priceCurrency: "USD" },

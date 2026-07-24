@@ -10,6 +10,17 @@ export const metadata = pageMetadata({
 // user-facing. Add new releases to the top.
 const releases: { date: string; title: string; items: string[] }[] = [
   {
+    date: "July 24, 2026",
+    title: "Multi-store support, UK marketplace, and live inventory",
+    items: [
+      "Run multiple eBay stores from one account — each store keeps its own supplier, pricing, and dedupe history, so nothing mixes between them; billing scales with how many stores you add",
+      "List on eBay UK alongside eBay US, with UK categories, GBP pricing, and postcode validation built in",
+      "New Inventory page for every store: listings ListJet generated, plus anything you've added yourself",
+      "Edit a live listing's price, quantity, photos, shipping, returns, and location, then download a ready-to-upload Revise CSV — fields eBay treats as fixed (identity, category, format, condition) stay locked",
+      "As always: ListJet never connects to or logs into your eBay account — everything is CSV in, CSV out",
+    ],
+  },
+  {
     date: "July 21, 2026",
     title: "Daily caps now match your monthly allowance",
     items: [

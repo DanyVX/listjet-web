@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { PLAN_INFO, PLAN_LIMITS, type PlanId } from "@/lib/plans";
+import { useStore } from "@/lib/StoreContext";
 import AppShell from "@/components/AppShell";
 import EmptyState from "@/components/EmptyState";
 import Tooltip from "@/components/Tooltip";
@@ -16,6 +17,7 @@ type UserRow = {
   listings_used_this_month: number;
   usage_reset_at: string;
   created_at: string;
+  store_limit: number;
 };
 
 type Run = {
@@ -45,6 +47,7 @@ function runStatus(r: Run): { cls: string; label: string } {
 
 export default function DashboardPage() {
   const router = useRouter();
+  const { currentStore } = useStore();
   const [user, setUser] = useState<UserRow | null>(null);
   const [displayName, setDisplayName] = useState("");
   const [loading, setLoading] = useState(true);
@@ -57,24 +60,37 @@ export default function DashboardPage() {
       setDisplayName((s.session.user.user_metadata?.display_name as string) ?? "");
       const { data } = await supabaseBrowser
         .from("users")
-        .select("email, plan, listings_used_this_month, usage_reset_at, created_at")
+        .select("email, plan, listings_used_this_month, usage_reset_at, created_at, store_limit")
         .eq("id", s.session.user.id)
         .single();
       if (data) setUser(data as UserRow);
       setLoading(false);
-      const { data: runData } = await supabaseBrowser
-        .from("generation_runs")
-        .select("id, keyword, supplier, rows, warning_count, critical_count, created_at")
-        .order("created_at", { ascending: false })
-        .limit(8);
-      setRuns((runData as Run[]) ?? []);
     }
     load();
   }, []);
 
+  // Separate from the profile load above so switching stores doesn't
+  // re-fetch the account row — only the store-scoped runs need to refresh.
+  useEffect(() => {
+    async function loadRuns() {
+      if (!currentStore) {
+        setRuns([]);
+        return;
+      }
+      const { data: runData } = await supabaseBrowser
+        .from("generation_runs")
+        .select("id, keyword, supplier, rows, warning_count, critical_count, created_at")
+        .eq("store_id", currentStore.id)
+        .order("created_at", { ascending: false })
+        .limit(8);
+      setRuns((runData as Run[]) ?? []);
+    }
+    loadRuns();
+  }, [currentStore?.id]);
+
   const needsAttention = runs?.find((r) => r.critical_count > 0);
   const plan: PlanId = user?.plan && user.plan in PLAN_LIMITS ? user.plan : "none";
-  const limit = PLAN_LIMITS[plan];
+  const limit = PLAN_LIMITS[plan] * (user?.store_limit ?? 1);
   const used = user?.listings_used_this_month ?? 0;
   const remaining = Math.max(0, limit - used);
   const pct = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0;
