@@ -3,6 +3,9 @@
 import { useEffect } from "react";
 import type { ListingSummary } from "@/lib/useGenerationStream";
 import { IconX } from "@/components/Icons";
+import { useStore } from "@/lib/StoreContext";
+
+const CURRENCY_SYMBOLS: Record<string, string> = { USD: "US $", GBP: "£" };
 
 /**
  * eBay-style preview of a generated listing, so the user can see roughly
@@ -20,6 +23,9 @@ export default function ListingPreview({
   quantity?: number;
   onClose: () => void;
 }) {
+  const { currentStore } = useStore();
+  const currencySymbol = CURRENCY_SYMBOLS[currentStore?.currency ?? "USD"] ?? `${currentStore?.currency ?? "USD"} `;
+
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") onClose();
@@ -72,7 +78,7 @@ export default function ListingPreview({
             <h2 style={{ fontSize: "1.05rem", lineHeight: 1.35, marginBottom: "var(--lj-s3)" }}>{listing.title}</h2>
 
             <div style={{ fontSize: "1.5rem", fontWeight: 700, marginBottom: "var(--lj-s2)" }}>
-              US ${listing.price.toFixed(2)}
+              {currencySymbol}{listing.price.toFixed(2)}
               {listing.price_source === "manual" && (
                 <span className="lj-badge lj-badge-gold plain" style={{ marginLeft: 8, verticalAlign: "middle" }}>manual price</span>
               )}
@@ -80,7 +86,7 @@ export default function ListingPreview({
 
             <dl style={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: "4px 12px", fontSize: "0.85rem" }}>
               <dt style={{ color: "var(--lj-muted)" }}>Source price</dt>
-              <dd className="lj-mono">${listing.source_price.toFixed(2)}</dd>
+              <dd className="lj-mono">{currencySymbol}{listing.source_price.toFixed(2)}</dd>
               <dt style={{ color: "var(--lj-muted)" }}>Category</dt>
               <dd>
                 {listing.category_name

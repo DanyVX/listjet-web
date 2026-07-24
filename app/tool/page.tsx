@@ -16,7 +16,7 @@ import SuccessScreen from "@/components/pipeline/SuccessScreen";
 import ListingsTable from "@/components/pipeline/ListingsTable";
 import PricingControls, { DEFAULT_BULK, applyBulkPreview, type BulkPricingSettings } from "@/components/pipeline/PricingControls";
 import { IconCheck, IconChevronDown, IconLock, IconUnlock, IconX } from "@/components/Icons";
-import { EBAY_CATEGORIES, STORE_TIERS, computeEbayFees, effectiveFvfPct } from "@/lib/ebayFees";
+import { STORE_TIERS, categoriesFor, computeEbayFees, effectiveFvfPct } from "@/lib/ebayFees";
 import { PLAN_LIMITS, type PlanId } from "@/lib/plans";
 import { useStore } from "@/lib/StoreContext";
 
@@ -323,7 +323,8 @@ export default function Tool() {
 
   // The eBay category's fee minus any store-subscription discount — the
   // effective rate the fee calculator applies (see lib/ebayFees.ts).
-  const calcCategory = EBAY_CATEGORIES.find((c) => c.id === calc.category) ?? EBAY_CATEGORIES[0];
+  const calcCategoryList = categoriesFor(currentStore?.country);
+  const calcCategory = calcCategoryList.find((c) => c.id === calc.category) ?? calcCategoryList[0];
   const calcBaseFvf = calc.category === "custom" ? parseFloat(calc.customFvf) || 0 : calcCategory.fvfPct;
   const calcStoreDiscount = STORE_TIERS.find((t) => t.id === calc.storeTier)?.fvfDiscountPct ?? 0;
   const calcEffFvf = effectiveFvfPct(calcBaseFvf, calcStoreDiscount);
@@ -454,10 +455,16 @@ export default function Tool() {
     } else {
       if (itemIds.length === 0) problems.push("Add at least one valid item number first.");
     }
-    if (!/^[^,]+,\s*[A-Za-z]{2}$/.test(location.trim()))
-      problems.push('Location must be "City,ST" — e.g. Miami,FL');
-    if (!/^\d{5}$/.test(postal.trim()))
-      problems.push("ZIP must be 5 digits.");
+    if (currentStore && currentStore.country !== "US") {
+      if (!location.trim()) problems.push("Location is required.");
+      if (!/^[A-Za-z]{1,2}\d[A-Za-z\d]?\s*\d[A-Za-z]{2}$/i.test(postal.trim()))
+        problems.push("Enter a valid UK postcode — e.g. SW1A 1AA");
+    } else {
+      if (!/^[^,]+,\s*[A-Za-z]{2}$/.test(location.trim()))
+        problems.push('Location must be "City,ST" — e.g. Miami,FL');
+      if (!/^\d{5}$/.test(postal.trim()))
+        problems.push("ZIP must be 5 digits.");
+    }
     if (problems.length) {
       setError(problems.join(" "));
       // Jump to the tab holding the first unresolved field so the user can
@@ -496,7 +503,12 @@ export default function Tool() {
         within: returnWithin,
         paid_by: returnPaidBy,
       },
-      site_id: siteId,
+      // For non-US stores the Motors/general toggle doesn't apply — the
+      // store's own site_id (e.g. "UK") always wins over the dropdown.
+      site_id: currentStore && currentStore.country !== "US" ? currentStore.site_id : siteId,
+      marketplace: currentStore?.marketplace,
+      country: currentStore?.country,
+      currency: currentStore?.currency,
       pricing: {
         strategy: pricing.strategy,
         // Percent-stored rate fields go back to decimals for the backend
@@ -1097,18 +1109,26 @@ export default function Tool() {
                   <div className="lj-field">
                     <label className="lj-field-label" htmlFor="gen-site">
                       Marketplace
-                      <Tooltip label="Marketplace site">
-                        Which eBay category set to build listings for. eBay Motors uses
-                        auto-parts-specific fields like ConditionID and fitment; general
-                        eBay covers everything else.
-                      </Tooltip>
+                      {(!currentStore || currentStore.country === "US") && (
+                        <Tooltip label="Marketplace site">
+                          Which eBay category set to build listings for. eBay Motors uses
+                          auto-parts-specific fields like ConditionID and fitment; general
+                          eBay covers everything else.
+                        </Tooltip>
+                      )}
                     </label>
-                    <span className="lj-select-wrap">
-                      <select id="gen-site" className="lj-select" value={siteId} onChange={(e) => setSiteId(e.target.value)}>
-                        <option value="US">eBay US (general)</option>
-                        <option value="eBayMotors">eBay Motors (auto parts)</option>
-                      </select>
-                    </span>
+                    {currentStore && currentStore.country !== "US" ? (
+                      <div className="lj-badge lj-badge-neutral plain" style={{ display: "inline-flex" }}>
+                        {currentStore.marketplace === "EBAY_GB" ? "eBay UK" : currentStore.marketplace} · {currentStore.currency}
+                      </div>
+                    ) : (
+                      <span className="lj-select-wrap">
+                        <select id="gen-site" className="lj-select" value={siteId} onChange={(e) => setSiteId(e.target.value)}>
+                          <option value="US">eBay US (general)</option>
+                          <option value="eBayMotors">eBay Motors (auto parts)</option>
+                        </select>
+                      </span>
+                    )}
                   </div>
                   <div />
                 </div>
@@ -1129,15 +1149,31 @@ export default function Tool() {
                     <label className="lj-field-label" htmlFor="gen-loc">
                       Item location
                       <Tooltip label="Item location">
-                        eBay requires a location on every listing. This exact city and
-                        state appears on everything in the batch.
+                        eBay requires a location on every listing. This exact
+                        {currentStore && currentStore.country !== "US" ? " location" : " city and state"}
+                        appears on everything in the batch.
                       </Tooltip>
                     </label>
-                    <input id="gen-loc" className="lj-input" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Miami,FL" />
+                    <input
+                      id="gen-loc"
+                      className="lj-input"
+                      value={location}
+                      onChange={(e) => setLocation(e.target.value)}
+                      placeholder={currentStore && currentStore.country !== "US" ? "London" : "Miami,FL"}
+                    />
                   </div>
                   <div className="lj-field">
-                    <label className="lj-field-label" htmlFor="gen-zip">ZIP</label>
-                    <input id="gen-zip" className="lj-input lj-mono" value={postal} onChange={(e) => setPostal(e.target.value)} placeholder="33101" inputMode="numeric" />
+                    <label className="lj-field-label" htmlFor="gen-zip">
+                      {currentStore && currentStore.country !== "US" ? "Postcode" : "ZIP"}
+                    </label>
+                    <input
+                      id="gen-zip"
+                      className="lj-input lj-mono"
+                      value={postal}
+                      onChange={(e) => setPostal(e.target.value)}
+                      placeholder={currentStore && currentStore.country !== "US" ? "SW1A 1AA" : "33101"}
+                      inputMode={currentStore && currentStore.country !== "US" ? "text" : "numeric"}
+                    />
                   </div>
                   <div className="lj-field">
                     <label className="lj-field-label" htmlFor="gen-qty">Quantity per listing</label>
@@ -1500,7 +1536,7 @@ export default function Tool() {
                           <span className="lj-select-wrap">
                             <select className="lj-select" value={calc.category}
                               onChange={(e) => setCalc((c) => ({ ...c, category: e.target.value }))}>
-                              {EBAY_CATEGORIES.map((c) => (
+                              {calcCategoryList.map((c) => (
                                 <option key={c.id} value={c.id}>{c.label}</option>
                               ))}
                             </select>

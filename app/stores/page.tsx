@@ -26,6 +26,7 @@ export default function StoresPage() {
   const [adding, setAdding] = useState(false);
   const [newName, setNewName] = useState("");
   const [newUsername, setNewUsername] = useState("");
+  const [newMarketplace, setNewMarketplace] = useState<"EBAY_US" | "EBAY_GB">("EBAY_US");
   const [saving, setSaving] = useState(false);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
@@ -51,11 +52,12 @@ export default function StoresPage() {
     try {
       const body = await authedFetch("/api/stores", {
         method: "POST",
-        body: JSON.stringify({ name: newName, ebay_seller_username: newUsername }),
+        body: JSON.stringify({ name: newName, ebay_seller_username: newUsername, marketplace: newMarketplace }),
       });
       showToast("Store created");
       setNewName("");
       setNewUsername("");
+      setNewMarketplace("EBAY_US");
       setAdding(false);
       setStoreLimit(body.store_limit ?? storeLimit);
       await refresh();
@@ -145,7 +147,7 @@ export default function StoresPage() {
                             )}
                           </div>
                           <div className="lj-setting-desc">
-                            {s.marketplace.replace("EBAY_", "eBay ")} · {s.currency}
+                            {s.marketplace === "EBAY_GB" ? "eBay UK" : "eBay US"} · {s.currency}
                             {s.ebay_seller_username ? ` · ${s.ebay_seller_username}` : ""}
                           </div>
                         </>
@@ -212,6 +214,22 @@ export default function StoresPage() {
             {adding ? (
               <div style={{ display: "flex", flexDirection: "column", gap: "var(--lj-s3)", width: "100%" }}>
                 <div className="lj-composer-fields">
+                  <div className="lj-field">
+                    <label className="lj-field-label" htmlFor="new-store-marketplace">Marketplace</label>
+                    <select
+                      id="new-store-marketplace"
+                      className="lj-select"
+                      value={newMarketplace}
+                      onChange={(e) => setNewMarketplace(e.target.value as "EBAY_US" | "EBAY_GB")}
+                    >
+                      <option value="EBAY_US">eBay US (USD)</option>
+                      <option value="EBAY_GB">eBay UK (GBP)</option>
+                    </select>
+                    <span className="lj-field-hint">
+                      Sets this store&apos;s currency, categories, and listing format — can&apos;t be changed after
+                      creation.
+                    </span>
+                  </div>
                   <div className="lj-field">
                     <label className="lj-field-label" htmlFor="new-store-name">Store name</label>
                     <input

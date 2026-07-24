@@ -1,6 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
 
+// Marketplace -> the country/currency/site_id that always go with it.
+// Deriving these server-side (rather than trusting client-supplied
+// country/currency independently) guarantees a store can't end up with
+// an inconsistent combination like marketplace=EBAY_US + currency=GBP.
+// NOTE: the "UK" site_id token (used to build the eBay File Exchange
+// Action(SiteID=...) header) was not independently confirmed against
+// eBay's own documentation — see listjet-api/core/config.py's
+// _FILE_EXCHANGE_VERSION comment and the UK-expansion plan notes.
+const MARKETPLACES: Record<string, { country: string; currency: string; site_id: string }> = {
+  EBAY_US: { country: "US", currency: "USD", site_id: "US" },
+  EBAY_GB: { country: "GB", currency: "GBP", site_id: "UK" },
+};
+
 /*
  * /api/stores
  * -----------
@@ -44,15 +57,18 @@ export async function POST(req: NextRequest) {
   const ebaySellerUsername =
     typeof body.ebay_seller_username === "string" ? body.ebay_seller_username.trim().slice(0, 80) : "";
 
-  // Only EBAY_US is buildable end-to-end today — see supabase-migration-stores.sql.
-  // Once UK support lands this route (and the stores CHECK constraint) widen together.
+  const marketplace = typeof body.marketplace === "string" && body.marketplace in MARKETPLACES
+    ? body.marketplace
+    : "EBAY_US";
+  const { country, currency, site_id } = MARKETPLACES[marketplace];
+
   const { data, error } = await admin.rpc("create_store_if_within_limit", {
     p_user_id: userId,
     p_name: name || "My Store",
-    p_marketplace: "EBAY_US",
-    p_country: "US",
-    p_currency: "USD",
-    p_site_id: "US",
+    p_marketplace: marketplace,
+    p_country: country,
+    p_currency: currency,
+    p_site_id: site_id,
   });
 
   if (error) {
