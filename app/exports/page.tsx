@@ -163,8 +163,9 @@ export default function ExportsPage() {
   return (
     <AppShell title="Exports">
       <p className="lj-page-intro">
-        A record of every CSV you&apos;ve generated. Files download at generation
-        time — re-run a batch to produce a fresh CSV.
+        Every CSV you&apos;ve generated, with a download link for each one — come
+        back here any time to re-download a file. Need to fix something flagged in a
+        batch first? That&apos;s on the <Link href="/listings">Listings</Link> page.
       </p>
 
       {runs === null ? (

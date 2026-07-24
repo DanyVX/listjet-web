@@ -169,6 +169,12 @@ function ListingsPageInner() {
         </Link>
       }
     >
+      <p className="lj-page-intro">
+        Every batch you&apos;ve run, so you can review anything that was flagged and
+        drill into a run&apos;s details. Just need to re-download a file?
+        That&apos;s on the <Link href="/exports">Exports</Link> page.
+      </p>
+
       {runs === null ? (
         <div className="lj-table-wrap" style={{ padding: "var(--lj-s4)" }}>
           {[0, 1, 2].map((i) => (

@@ -17,6 +17,7 @@ import ListingsTable from "@/components/pipeline/ListingsTable";
 import PricingControls, { DEFAULT_BULK, applyBulkPreview, type BulkPricingSettings } from "@/components/pipeline/PricingControls";
 import { IconCheck, IconChevronDown, IconLock, IconUnlock, IconX } from "@/components/Icons";
 import { EBAY_CATEGORIES, STORE_TIERS, computeEbayFees, effectiveFvfPct } from "@/lib/ebayFees";
+import { PLAN_LIMITS, type PlanId } from "@/lib/plans";
 
 // A prior-listing record from the dedupe registry — when/how an item was
 // listed before, so the seller sees it explicitly instead of a bare flag.
@@ -207,6 +208,25 @@ export default function Tool() {
     supabaseBrowser.auth.getSession().then(({ data }) => setUserId(data.session?.user.id ?? null));
   }, []);
 
+  // How much of this month's quota is left — shown right in the composer so
+  // a seller can see the cost of a run before generating, without having to
+  // find the sidebar (which is off-canvas by default on mobile).
+  const [quotaRemaining, setQuotaRemaining] = useState<number | null>(null);
+  useEffect(() => {
+    if (!userId) return;
+    supabaseBrowser
+      .from("users")
+      .select("plan, listings_used_this_month")
+      .eq("id", userId)
+      .single()
+      .then(({ data }) => {
+        if (!data) return;
+        const plan: PlanId = data.plan && data.plan in PLAN_LIMITS ? data.plan : "none";
+        setQuotaRemaining(Math.max(0, PLAN_LIMITS[plan] - (data.listings_used_this_month ?? 0)));
+      });
+    // Re-check after a run completes so the number reflects what was just used.
+  }, [userId, state.result]);
+
   // ── Autosave: form drafts survive a crashed tab / accidental refresh ──
   const snapshot: FormSnapshot = {
     mode, seller, keyword, minPrice, maxPrice, condition, quantity, maxItems, location, postal, siteId,
@@ -396,15 +416,18 @@ export default function Tool() {
 
   function keepDuplicate(id: string) {
     setKeptDuplicates((s) => new Set(s).add(id));
+    showToast("Kept — it'll be included in this run.", "info");
   }
 
   function toggleLock(id: string) {
+    let willLock = false;
     setLockedItems((s) => {
       const next = new Set(s);
       if (next.has(id)) next.delete(id);
-      else next.add(id);
+      else { next.add(id); willLock = true; }
       return next;
     });
+    showToast(willLock ? "Price locked — excluded from bulk adjustments." : "Price unlocked.", "info");
   }
 
   async function generate(extraAllowDuplicates?: string[]) {
@@ -747,6 +770,11 @@ export default function Tool() {
                 {state.result!.duplicates!.length === 1 ? " was" : "s were"} skipped because
                 you&apos;ve listed {state.result!.duplicates!.length === 1 ? "it" : "them"} before.
                 Want to keep {state.result!.duplicates!.length === 1 ? "it" : "them"} this time?
+                <Tooltip label="Duplicate detection">
+                  ListJet automatically checks every item against your own listing
+                  history on your account, so the same item never gets generated twice
+                  by accident. The date/price below is exactly when it was first listed.
+                </Tooltip>
                 {/* Show exactly when/how each was listed before, so it's an
                     explicit "already listed" record — not just a flag. */}
                 <ul className="lj-dup-list">
@@ -919,8 +947,18 @@ export default function Tool() {
                   </>
                 ) : (
                   <>
+                    <label className="lj-field-label" htmlFor="gen-item-input">
+                      Item numbers
+                      <Tooltip label="Duplicate detection">
+                        Every item you add is checked against your own listing history —
+                        if you&apos;ve generated it before, ListJet flags it and lets you
+                        choose to keep it anyway or skip it, instead of silently listing
+                        a duplicate.
+                      </Tooltip>
+                    </label>
                     <div className="lj-queue-add">
                       <input
+                        id="gen-item-input"
                         className="lj-input"
                         value={itemInput}
                         onChange={(e) => setItemInput(e.target.value)}
@@ -1657,6 +1695,11 @@ export default function Tool() {
             {/* ── Action row ── */}
             <div className="lj-composer-foot">
               <span className={`lj-composer-hint ${error ? "err" : ""}`}>{footHint}</span>
+              {quotaRemaining !== null && (
+                <span className="lj-caption lj-mono" style={{ flex: "0 0 auto", whiteSpace: "nowrap" }} title="Listings left in your plan this month">
+                  {quotaRemaining.toLocaleString()} left this month
+                </span>
+              )}
               <button
                 className="lj-btn lj-btn-primary lj-btn-lg"
                 onClick={() => generate()}
