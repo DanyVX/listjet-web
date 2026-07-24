@@ -16,6 +16,7 @@ type Row = {
   usage_reset_at: string;
   created_at: string;
   stripe_subscription_status: string | null;
+  store_limit: number;
 };
 
 type Invoice = {
@@ -57,6 +58,9 @@ export default function BillingPage() {
   const [invoices, setInvoices] = useState<Invoice[] | null>(null);
   const [invoicesError, setInvoicesError] = useState("");
   const { ready: paddleReady, error: paddleError, openCheckout } = usePaddle();
+  const [storeCount, setStoreCount] = useState(1);
+  const [storeCountTouched, setStoreCountTouched] = useState(false);
+  const [savingStoreCount, setSavingStoreCount] = useState(false);
 
   async function load() {
     const { data: s } = await supabaseBrowser.auth.getSession();
@@ -65,10 +69,16 @@ export default function BillingPage() {
     setEmail(s.session.user.email ?? "");
     const { data } = await supabaseBrowser
       .from("users")
-      .select("plan, listings_used_this_month, usage_reset_at, created_at, stripe_subscription_status")
+      .select("plan, listings_used_this_month, usage_reset_at, created_at, stripe_subscription_status, store_limit")
       .eq("id", s.session.user.id)
       .single();
-    if (data) setRow(data as Row);
+    if (data) {
+      setRow(data as Row);
+      // Only seed from the account's real value before the customer has
+      // touched the stepper themselves — avoids clobbering an in-progress
+      // edit if load() re-runs (e.g. the post-checkout refresh timer).
+      if (!storeCountTouched) setStoreCount((data as Row).store_limit || 1);
+    }
     setLoading(false);
   }
 
@@ -161,6 +171,35 @@ export default function BillingPage() {
       showToast("Couldn't reach the server. Please try again.", "error");
     } finally {
       setCanceling(false);
+    }
+  }
+
+  async function updateStoreCount() {
+    setSavingStoreCount(true);
+    try {
+      const { data: sessionData } = await supabaseBrowser.auth.getSession();
+      const token = sessionData.session?.access_token;
+      if (!token) {
+        showToast("Your session expired — please log in again.", "error");
+        return;
+      }
+      const res = await fetch("/api/update-store-quantity", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ store_count: storeCount }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || "Couldn't update your store count.", "error");
+        return;
+      }
+      showToast(data.message || "Store count updated.");
+      setStoreCountTouched(false);
+      setTimeout(load, 4000);
+    } catch {
+      showToast("Couldn't reach the server. Please try again.", "error");
+    } finally {
+      setSavingStoreCount(false);
     }
   }
 
@@ -313,6 +352,56 @@ export default function BillingPage() {
             </div>
           </div>
 
+          <div className="lj-card" style={{ marginBottom: "var(--lj-s5)" }}>
+            <div className="lj-card-head">
+              <h2 className="lj-h2">Stores</h2>
+            </div>
+            <div className="lj-card-section">
+              <div className="lj-setting-row">
+                <div className="lj-setting-info">
+                  <div className="lj-setting-title">Number of stores</div>
+                  <div className="lj-setting-desc">
+                    {onFree
+                      ? "Each store is fully isolated — its own supplier, pricing, and dedupe history. Set how many you need, then pick a plan below."
+                      : `You're currently set up for ${row?.store_limit ?? 1} store${(row?.store_limit ?? 1) === 1 ? "" : "s"}. Each additional store adds to your subscription.`}
+                  </div>
+                </div>
+                <div style={{ display: "flex", alignItems: "center", gap: "var(--lj-s3)" }}>
+                  <div className="lj-seg" role="group" aria-label="Number of stores">
+                    <button
+                      type="button"
+                      className="lj-seg-btn"
+                      onClick={() => { setStoreCount((n) => Math.max(1, n - 1)); setStoreCountTouched(true); }}
+                      disabled={storeCount <= 1}
+                      aria-label="Fewer stores"
+                    >
+                      −
+                    </button>
+                    <span className="lj-mono" style={{ minWidth: 28, textAlign: "center" }}>{storeCount}</span>
+                    <button
+                      type="button"
+                      className="lj-seg-btn"
+                      onClick={() => { setStoreCount((n) => Math.min(500, n + 1)); setStoreCountTouched(true); }}
+                      aria-label="More stores"
+                    >
+                      +
+                    </button>
+                  </div>
+                  {!onFree && storeCount !== (row?.store_limit ?? 1) && (
+                    <button className="lj-btn lj-btn-primary lj-btn-sm" onClick={updateStoreCount} disabled={savingStoreCount}>
+                      {savingStoreCount ? (<><span className="lj-spinner" />Saving…</>) : "Update"}
+                    </button>
+                  )}
+                </div>
+              </div>
+              {!onFree && (
+                <p className="lj-caption" style={{ marginTop: "var(--lj-s2)" }}>
+                  Changing your store count updates this billing period&apos;s charge on a prorated basis.
+                </p>
+              )}
+            </div>
+          </div>
+
           <h2 className="lj-h2" style={{ marginBottom: "var(--lj-s3)" }}>Plans</h2>
           <div className="lj-card">
             {PLANS.map((p) => {
@@ -338,7 +427,7 @@ export default function BillingPage() {
                     <button
                       className={`lj-btn lj-btn-sm ${featured ? "lj-btn-primary" : "lj-btn-outline"}`}
                       disabled={!paddleReady}
-                      onClick={() => openCheckout(p.id, userId, email)}
+                      onClick={() => openCheckout(p.id, userId, email, storeCount)}
                       title={paddleReady ? undefined : (paddleError || "Checkout is still connecting — try again in a moment")}
                     >
                       {paddleReady ? `Choose ${PLAN_INFO[p.id].name}` : paddleError ? "Unavailable" : "Connecting…"}

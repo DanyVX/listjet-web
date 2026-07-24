@@ -3,6 +3,7 @@ import { Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import ScrollProgress from "@/components/ScrollProgress";
 import { SITE_URL } from "@/lib/site";
+import { StoreProvider } from "@/lib/StoreContext";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -71,7 +72,9 @@ export default function RootLayout({
       <body>
         <a href="#main" className="skip-link">Skip to content</a>
         <ScrollProgress />
-        <div id="main">{children}</div>
+        <StoreProvider>
+          <div id="main">{children}</div>
+        </StoreProvider>
       </body>
     </html>
   );

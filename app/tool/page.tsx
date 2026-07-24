@@ -18,6 +18,7 @@ import PricingControls, { DEFAULT_BULK, applyBulkPreview, type BulkPricingSettin
 import { IconCheck, IconChevronDown, IconLock, IconUnlock, IconX } from "@/components/Icons";
 import { EBAY_CATEGORIES, STORE_TIERS, computeEbayFees, effectiveFvfPct } from "@/lib/ebayFees";
 import { PLAN_LIMITS, type PlanId } from "@/lib/plans";
+import { useStore } from "@/lib/StoreContext";
 
 // A prior-listing record from the dedupe registry — when/how an item was
 // listed before, so the seller sees it explicitly instead of a bare flag.
@@ -208,6 +209,11 @@ export default function Tool() {
     supabaseBrowser.auth.getSession().then(({ data }) => setUserId(data.session?.user.id ?? null));
   }, []);
 
+  // Which store this run belongs to — scopes dedupe/quota server-side and,
+  // once a store is selected, the autosave draft too (a store's in-progress
+  // form shouldn't bleed into another store's).
+  const { currentStore, stores: userStores, loading: storesLoading } = useStore();
+
   // How much of this month's quota is left — shown right in the composer so
   // a seller can see the cost of a run before generating, without having to
   // find the sidebar (which is off-canvas by default on mobile).
@@ -233,11 +239,12 @@ export default function Tool() {
     dispatch, returnsAccepted, returnWithin, returnPaidBy, pricing,
     descTheme, descAccent, descBg,
   };
-  // Per-user key + an "is this an untouched form?" test, so a saved draft only
-  // ever belongs to the person who created it and empty forms are never saved.
-  // v2: pricing rate fields are now stored as percents, not decimals — a
-  // fresh key stops an old-scale draft (0.15) restoring as "0.15%".
-  const draftKey = `lj_tool_draft_${userId ?? "anon"}_v2`;
+  // Per-store key (falls back to per-user, then anon, while stores are still
+  // loading) + an "is this an untouched form?" test, so a saved draft only
+  // ever belongs to the store it was written for and empty forms are never
+  // saved. v2: pricing rate fields are now stored as percents, not decimals —
+  // a fresh key stops an old-scale draft (0.15) restoring as "0.15%".
+  const draftKey = `lj_tool_draft_${currentStore?.id ?? userId ?? "anon"}_v2`;
   const { restored, restoredAt, clear: clearAutosave, dismissRestored } = useAutosave<FormSnapshot>(
     draftKey,
     snapshot,
@@ -347,7 +354,7 @@ export default function Tool() {
       const res = await fetch("/api/preview-item", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ item_id: id }),
+        body: JSON.stringify({ item_id: id, store_id: currentStore?.id }),
       });
       const data = await res.json().catch(() => ({}));
       setQueue((q) =>
@@ -436,6 +443,11 @@ export default function Tool() {
 
     const itemIds = readyItems.map((q) => q.id);
     const problems: string[] = [];
+    if (!currentStore) {
+      problems.push(
+        storesLoading ? "Still loading your stores — try again in a moment." : "Select a store first."
+      );
+    }
     if (mode === "search") {
       if (!seller.trim()) problems.push("Supplier eBay username is required.");
       if (!keyword.trim()) problems.push("Keyword is required.");
@@ -464,6 +476,7 @@ export default function Tool() {
     const priceCeiling = parseFloat(bulk.priceCeiling);
 
     const payload: Record<string, unknown> = {
+      store_id: currentStore?.id,
       ...(mode === "items"
         ? { item_ids: itemIds }
         : {
@@ -837,6 +850,18 @@ export default function Tool() {
                 <button className="lj-btn lj-btn-ghost lj-btn-sm" onClick={() => { clearAutosave(); setRestoreBannerDismissed(true); }}>
                   Dismiss
                 </button>
+              </div>
+            </div>
+          )}
+
+          {!storesLoading && userStores.length === 0 && (
+            <div className="lj-banner lj-banner-info">
+              <span className="lj-banner-dot" />
+              <div className="lj-banner-body">
+                You don&apos;t have a store yet — create one to start generating listings.
+              </div>
+              <div className="lj-banner-actions">
+                <a href="/stores" className="lj-btn lj-btn-outline lj-btn-sm">Create a store</a>
               </div>
             </div>
           )}

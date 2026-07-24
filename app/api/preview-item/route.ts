@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
+import { resolveOwnedStore } from "@/lib/stores-server";
 
 /*
  * /api/preview-item
@@ -49,7 +50,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  let body: { item_id?: unknown };
+  let body: { item_id?: unknown; store_id?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -63,6 +64,10 @@ export async function POST(req: NextRequest) {
       { status: 400 }
     );
   }
+
+  const storeResolution = await resolveOwnedStore(admin, authData.user.id, body.store_id);
+  if ("error" in storeResolution) return storeResolution.error;
+  const { store } = storeResolution;
 
   const apiUrl = process.env.PYTHON_API_URL;
   if (!apiUrl) {
@@ -79,7 +84,7 @@ export async function POST(req: NextRequest) {
         "Content-Type": "application/json",
         "X-API-Key": process.env.PYTHON_API_KEY ?? "",
       },
-      body: JSON.stringify({ item_id: itemId, account_id: authData.user.id }),
+      body: JSON.stringify({ item_id: itemId, account_id: store.id }),
       signal: AbortSignal.timeout(30_000),
     });
     const data = await upstream.json().catch(() => ({}));

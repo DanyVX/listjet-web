@@ -56,14 +56,17 @@ export function usePaddle() {
   }, []);
 
   const openCheckout = useCallback(
-    (plan: Exclude<PlanId, "none">, userId: string, email: string) => {
+    (plan: Exclude<PlanId, "none">, userId: string, email: string, storeCount = 1) => {
       const priceId = PADDLE_PRICE_IDS[plan];
       if (!window.Paddle || !priceId) {
         setError("This plan isn't available yet.");
         return;
       }
       window.Paddle.Checkout.open({
-        items: [{ priceId, quantity: 1 }],
+        // Quantity carries how many stores the subscription includes — the
+        // webhook reads it back into users.store_limit (see
+        // app/api/paddle-webhook/route.ts).
+        items: [{ priceId, quantity: Math.max(1, Math.floor(storeCount)) }],
         customData: { userId },
         customer: email ? { email } : undefined,
         settings: {
