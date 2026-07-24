@@ -5,10 +5,11 @@ import Link from "next/link";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { PLAN_INFO, PLAN_LIMITS, ENTERPRISE, type PlanId } from "@/lib/plans";
 import AppShell from "@/components/AppShell";
+import EmptyState from "@/components/EmptyState";
 import UsageBar from "@/components/UsageBar";
 import { usePaddle } from "@/lib/usePaddle";
 import { showToast } from "@/components/ToastHost";
-import { IconDownload } from "@/components/Icons";
+import { IconDownload, IconCard } from "@/components/Icons";
 
 type Row = {
   plan: PlanId;
@@ -68,7 +69,7 @@ export default function BillingPage() {
     if (!s.session) return;
     setUserId(s.session.user.id);
     setEmail(s.session.user.email ?? "");
-    const { data } = await supabaseBrowser
+    const { data, error } = await supabaseBrowser
       .from("users")
       .select("plan, listings_used_this_month, usage_reset_at, created_at, stripe_subscription_status, store_limit")
       .eq("id", s.session.user.id)
@@ -79,14 +80,19 @@ export default function BillingPage() {
       // touched the stepper themselves — avoids clobbering an in-progress
       // edit if load() re-runs (e.g. the post-checkout refresh timer).
       if (!storeCountTouched) setStoreCount((data as Row).store_limit || 1);
+    } else if (error) {
+      // Surfaced, not thrown — a failed load (e.g. a pending DB migration)
+      // should show a retryable error state below, never crash the page.
+      console.error("Failed to load billing info", error);
     }
     // How many stores are actually in use, so the stepper can't be set
     // below what the customer is already running.
-    const { count } = await supabaseBrowser
+    const { count, error: storesError } = await supabaseBrowser
       .from("stores")
       .select("id", { count: "exact", head: true })
       .eq("user_id", s.session.user.id)
       .eq("status", "active");
+    if (storesError) console.error("Failed to load active store count", storesError);
     setActiveStoreCount(count ?? 1);
     setLoading(false);
   }
@@ -227,6 +233,14 @@ export default function BillingPage() {
           <div className="lj-skel" style={{ height: 26, width: "22%", margin: "var(--lj-s3) 0" }} />
           <div className="lj-skel" style={{ height: 12, width: "50%" }} />
         </div>
+      ) : !row ? (
+        <EmptyState
+          icon={<IconCard />}
+          title="Couldn't load your billing info"
+          description="Something went wrong loading your plan and usage. Try again in a moment."
+          actionLabel="Retry"
+          onAction={load}
+        />
       ) : (
         <>
           <div className="lj-billing-grid">
@@ -266,8 +280,8 @@ export default function BillingPage() {
                 <UsageBar pct={pct} />
                 <div className="lj-detail-list" style={{ marginTop: "var(--lj-s4)" }}>
                   <div className="lj-detail-line"><span className="k">Listings</span><span className="v lj-mono">{used.toLocaleString()} / {limit.toLocaleString()}</span></div>
-                  <div className="lj-detail-line"><span className="k">{pendingCancel ? "Ends" : onFree ? "Usage resets" : "Renews"}</span><span className="v">{new Date(row!.usage_reset_at).toLocaleDateString(undefined, { month: "long", day: "numeric" })}</span></div>
-                  <div className="lj-detail-line"><span className="k">Member since</span><span className="v">{new Date(row!.created_at).toLocaleDateString(undefined, { month: "long", year: "numeric" })}</span></div>
+                  <div className="lj-detail-line"><span className="k">{pendingCancel ? "Ends" : onFree ? "Usage resets" : "Renews"}</span><span className="v">{new Date(row.usage_reset_at).toLocaleDateString(undefined, { month: "long", day: "numeric" })}</span></div>
+                  <div className="lj-detail-line"><span className="k">Member since</span><span className="v">{new Date(row.created_at).toLocaleDateString(undefined, { month: "long", year: "numeric" })}</span></div>
                 </div>
 
                 {!onFree && (
