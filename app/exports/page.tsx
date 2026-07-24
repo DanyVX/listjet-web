@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { supabaseBrowser } from "@/lib/supabase-browser";
+import { useStore } from "@/lib/StoreContext";
 import AppShell from "@/components/AppShell";
 import EmptyState from "@/components/EmptyState";
 import { IconDownload, IconSearch, IconPlus } from "@/components/Icons";
@@ -35,6 +36,7 @@ function fmtDate(iso: string): string {
 }
 
 export default function ExportsPage() {
+  const { currentStore } = useStore();
   const [runs, setRuns] = useState<Run[] | null>(null);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<StatusFilter>("all");
@@ -48,25 +50,28 @@ export default function ExportsPage() {
 
   useEffect(() => {
     async function load() {
+      if (!currentStore) { setRuns([]); setTotal(0); return; }
       const { data: s } = await supabaseBrowser.auth.getSession();
       if (!s.session) { setRuns([]); return; }
       const offset = page * PAGE_SIZE;
       const { data, count } = await supabaseBrowser
         .from("generation_runs")
         .select("id, keyword, supplier, rows, warning_count, critical_count, csv_size_bytes, created_at, ebay_csv_path", { count: "exact" })
+        .eq("store_id", currentStore.id)
         .order("created_at", { ascending: false })
         .range(offset, offset + PAGE_SIZE - 1);
       setRuns((data as Run[]) ?? []);
       setTotal(count ?? 0);
     }
     load();
-  }, [page]);
+  }, [page, currentStore?.id]);
 
-  // Filters operate on the query, so a change should take the user back to
-  // page 1 rather than leaving them on a page that may no longer exist.
+  // Filters (and switching stores) operate on the query, so a change should
+  // take the user back to page 1 rather than leaving them on a page that
+  // may no longer exist.
   useEffect(() => {
     setPage(0);
-  }, [query, status]);
+  }, [query, status, currentStore?.id]);
 
   async function downloadCsv(run: Run) {
     if (!run.ebay_csv_path) return;

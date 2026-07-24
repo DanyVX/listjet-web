@@ -4,6 +4,7 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { supabaseBrowser } from "@/lib/supabase-browser";
+import { useStore } from "@/lib/StoreContext";
 import AppShell from "@/components/AppShell";
 import EmptyState from "@/components/EmptyState";
 import { IconList, IconSearch, IconPlus } from "@/components/Icons";
@@ -50,6 +51,7 @@ export default function ListingsPage() {
 
 function ListingsPageInner() {
   const searchParams = useSearchParams();
+  const { currentStore } = useStore();
   const [runs, setRuns] = useState<Run[] | null>(null);
   const [query, setQuery] = useState(searchParams.get("q") ?? "");
   const [status, setStatus] = useState<StatusFilter>("all");
@@ -62,25 +64,28 @@ function ListingsPageInner() {
 
   useEffect(() => {
     async function load() {
+      if (!currentStore) { setRuns([]); setTotal(0); return; }
       const { data: s } = await supabaseBrowser.auth.getSession();
       if (!s.session) { setRuns([]); return; }
       const offset = page * PAGE_SIZE;
       const { data, count } = await supabaseBrowser
         .from("generation_runs")
         .select("id, keyword, supplier, rows, warning_count, critical_count, total_value, created_at", { count: "exact" })
+        .eq("store_id", currentStore.id)
         .order("created_at", { ascending: false })
         .range(offset, offset + PAGE_SIZE - 1);
       setRuns((data as Run[]) ?? []);
       setTotal(count ?? 0);
     }
     load();
-  }, [page]);
+  }, [page, currentStore?.id]);
 
-  // Filters operate on the query, so a change should take the user back to
-  // page 1 rather than leaving them on a page that may no longer exist.
+  // Filters (and switching stores) operate on the query, so a change should
+  // take the user back to page 1 rather than leaving them on a page that
+  // may no longer exist.
   useEffect(() => {
     setPage(0);
-  }, [query, status]);
+  }, [query, status, currentStore?.id]);
 
   const filtered = useMemo(() => {
     if (!runs) return [];

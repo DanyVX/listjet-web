@@ -61,6 +61,7 @@ export default function BillingPage() {
   const [storeCount, setStoreCount] = useState(1);
   const [storeCountTouched, setStoreCountTouched] = useState(false);
   const [savingStoreCount, setSavingStoreCount] = useState(false);
+  const [activeStoreCount, setActiveStoreCount] = useState(1);
 
   async function load() {
     const { data: s } = await supabaseBrowser.auth.getSession();
@@ -79,6 +80,14 @@ export default function BillingPage() {
       // edit if load() re-runs (e.g. the post-checkout refresh timer).
       if (!storeCountTouched) setStoreCount((data as Row).store_limit || 1);
     }
+    // How many stores are actually in use, so the stepper can't be set
+    // below what the customer is already running.
+    const { count } = await supabaseBrowser
+      .from("stores")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", s.session.user.id)
+      .eq("status", "active");
+    setActiveStoreCount(count ?? 1);
     setLoading(false);
   }
 
@@ -204,7 +213,7 @@ export default function BillingPage() {
   }
 
   const plan: PlanId = row?.plan && row.plan in PLAN_LIMITS ? row.plan : "none";
-  const limit = PLAN_LIMITS[plan];
+  const limit = PLAN_LIMITS[plan] * (row?.store_limit ?? 1);
   const used = row?.listings_used_this_month ?? 0;
   const pct = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0;
   const pendingCancel = row?.stripe_subscription_status === "canceled" && plan !== "none";
@@ -372,8 +381,13 @@ export default function BillingPage() {
                       type="button"
                       className="lj-seg-btn"
                       onClick={() => { setStoreCount((n) => Math.max(1, n - 1)); setStoreCountTouched(true); }}
-                      disabled={storeCount <= 1}
+                      disabled={storeCount <= 1 || (!onFree && storeCount <= activeStoreCount)}
                       aria-label="Fewer stores"
+                      title={
+                        !onFree && storeCount <= activeStoreCount
+                          ? `You have ${activeStoreCount} active store${activeStoreCount === 1 ? "" : "s"} — archive one first to go lower.`
+                          : undefined
+                      }
                     >
                       −
                     </button>
@@ -397,6 +411,12 @@ export default function BillingPage() {
               {!onFree && (
                 <p className="lj-caption" style={{ marginTop: "var(--lj-s2)" }}>
                   Changing your store count updates this billing period&apos;s charge on a prorated basis.
+                </p>
+              )}
+              {!onFree && storeCount <= activeStoreCount && (
+                <p className="lj-caption" style={{ marginTop: "var(--lj-s2)" }}>
+                  You have {activeStoreCount} active store{activeStoreCount === 1 ? "" : "s"} — archive one
+                  from the <Link href="/stores" className="lj-link-quiet">Stores</Link> page before lowering this further.
                 </p>
               )}
             </div>

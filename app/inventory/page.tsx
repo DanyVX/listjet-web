@@ -29,6 +29,8 @@ type InventoryItem = {
 type StatusFilter = "all" | "active" | "sold" | "ended";
 type SourceFilter = "all" | "listjet" | "manual";
 
+const PAGE_SIZE = 50;
+
 async function authedFetch(path: string, init: RequestInit = {}) {
   const { data } = await supabaseBrowser.auth.getSession();
   const token = data.session?.access_token;
@@ -52,24 +54,40 @@ export default function InventoryPage() {
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({ title: "", sku: "", price: "", quantity: "1", category: "", notes: "" });
   const [editingCsvFor, setEditingCsvFor] = useState<InventoryItem | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [page, setPage] = useState(0);
+  const [total, setTotal] = useState(0);
 
   async function load() {
     if (!currentStore) {
       setItems([]);
+      setTotal(0);
       return;
     }
-    const { data } = await supabaseBrowser
+    const offset = page * PAGE_SIZE;
+    const { data, count } = await supabaseBrowser
       .from("inventory_items")
-      .select("*")
+      .select("*", { count: "exact" })
       .eq("store_id", currentStore.id)
-      .order("created_at", { ascending: false });
+      .order("created_at", { ascending: false })
+      .range(offset, offset + PAGE_SIZE - 1);
     setItems((data as InventoryItem[]) ?? []);
+    setTotal(count ?? 0);
   }
 
   useEffect(() => {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentStore?.id]);
+  }, [currentStore?.id, page]);
+
+  // Filters (and switching stores) operate on the query, so a change should
+  // take the user back to page 1 rather than leaving them on a page that
+  // may no longer exist.
+  useEffect(() => {
+    setPage(0);
+  }, [statusFilter, sourceFilter, query, currentStore?.id]);
 
   const filtered = useMemo(() => {
     if (!items) return [];
@@ -88,7 +106,35 @@ export default function InventoryPage() {
     return base;
   }, [items]);
 
-  async function addManualListing() {
+  function resetForm() {
+    setForm({ title: "", sku: "", price: "", quantity: "1", category: "", notes: "" });
+    setAdding(false);
+    setEditingId(null);
+  }
+
+  function toggleAddForm() {
+    if (adding) {
+      resetForm();
+    } else {
+      setEditingId(null);
+      setAdding(true);
+    }
+  }
+
+  function startEdit(item: InventoryItem) {
+    setForm({
+      title: item.title,
+      sku: item.sku ?? "",
+      price: item.price != null ? String(item.price) : "",
+      quantity: String(item.quantity),
+      category: item.category_name ?? "",
+      notes: item.notes ?? "",
+    });
+    setEditingId(item.id);
+    setAdding(true);
+  }
+
+  async function saveManualListing() {
     if (!currentStore) return;
     if (!form.title.trim()) {
       showToast("Title is required.", "error");
@@ -96,30 +142,53 @@ export default function InventoryPage() {
     }
     setSaving(true);
     try {
-      const { data: s } = await supabaseBrowser.auth.getSession();
-      const userId = s.session?.user.id;
-      if (!userId) throw new Error("Your session expired — please log in again.");
-      const { error } = await supabaseBrowser.from("inventory_items").insert({
-        store_id: currentStore.id,
-        user_id: userId,
-        source: "manual",
+      const payload = {
         title: form.title.trim(),
         sku: form.sku.trim() || null,
         price: form.price ? parseFloat(form.price) : null,
         quantity: parseInt(form.quantity, 10) || 1,
         category_name: form.category.trim() || null,
         notes: form.notes.trim() || null,
-        status: "active",
-      });
-      if (error) throw new Error(error.message);
-      showToast("Listing added");
-      setForm({ title: "", sku: "", price: "", quantity: "1", category: "", notes: "" });
-      setAdding(false);
+      };
+      if (editingId) {
+        const { error } = await supabaseBrowser.from("inventory_items").update(payload).eq("id", editingId);
+        if (error) throw new Error(error.message);
+        showToast("Listing updated");
+      } else {
+        const { data: s } = await supabaseBrowser.auth.getSession();
+        const userId = s.session?.user.id;
+        if (!userId) throw new Error("Your session expired — please log in again.");
+        const { error } = await supabaseBrowser.from("inventory_items").insert({
+          store_id: currentStore.id,
+          user_id: userId,
+          source: "manual",
+          status: "active",
+          ...payload,
+        });
+        if (error) throw new Error(error.message);
+        showToast("Listing added");
+      }
+      resetForm();
       await load();
     } catch (e) {
-      showToast(e instanceof Error ? e.message : "Could not add the listing.", "error");
+      showToast(e instanceof Error ? e.message : "Could not save the listing.", "error");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function deleteItem(item: InventoryItem) {
+    setDeletingId(item.id);
+    // Optimistic — matches setStatus()'s existing pattern in this file.
+    setItems((prev) => prev?.filter((it) => it.id !== item.id) ?? prev);
+    const { error } = await supabaseBrowser.from("inventory_items").delete().eq("id", item.id);
+    setConfirmDeleteId(null);
+    setDeletingId(null);
+    if (error) {
+      showToast("Could not delete the listing.", "error");
+      await load();
+    } else {
+      showToast("Listing deleted");
     }
   }
 
@@ -141,7 +210,7 @@ export default function InventoryPage() {
       title="Inventory"
       actions={
         currentStore ? (
-          <button className="lj-btn lj-btn-primary lj-btn-sm" onClick={() => setAdding((v) => !v)}>
+          <button className="lj-btn lj-btn-primary lj-btn-sm" onClick={toggleAddForm}>
             <IconPlus /> Add listing
           </button>
         ) : undefined
@@ -164,7 +233,7 @@ export default function InventoryPage() {
         <>
           {adding && (
             <div className="lj-card" style={{ marginBottom: "var(--lj-s4)" }}>
-              <div className="lj-card-head"><h2 className="lj-h2">Add a listing manually</h2></div>
+              <div className="lj-card-head"><h2 className="lj-h2">{editingId ? "Edit listing" : "Add a listing manually"}</h2></div>
               <div className="lj-card-section">
                 <div className="lj-composer-fields">
                   <div className="lj-field">
@@ -232,10 +301,10 @@ export default function InventoryPage() {
                 </div>
               </div>
               <div className="lj-card-foot">
-                <button className="lj-btn lj-btn-primary" onClick={addManualListing} disabled={saving}>
-                  {saving ? "Adding…" : "Add listing"}
+                <button className="lj-btn lj-btn-primary" onClick={saveManualListing} disabled={saving}>
+                  {saving ? "Saving…" : editingId ? "Save changes" : "Add listing"}
                 </button>
-                <button className="lj-btn lj-btn-outline" onClick={() => setAdding(false)} disabled={saving}>
+                <button className="lj-btn lj-btn-outline" onClick={resetForm} disabled={saving}>
                   Cancel
                 </button>
               </div>
@@ -327,7 +396,7 @@ export default function InventoryPage() {
                       <tbody>
                         {filtered.map((it) => (
                           <tr key={it.id}>
-                            <td>
+                            <td title={it.notes || undefined}>
                               <div className="lj-cell-main">{it.title}</div>
                               <div className="lj-cell-sub">{it.sku || "—"} {it.category_name ? `· ${it.category_name}` : ""}</div>
                             </td>
@@ -353,7 +422,7 @@ export default function InventoryPage() {
                                 </select>
                               </span>
                             </td>
-                            <td style={{ textAlign: "right" }}>
+                            <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                               {it.source === "listjet" && it.run_item_id && (
                                 <button
                                   type="button"
@@ -364,6 +433,48 @@ export default function InventoryPage() {
                                   <IconFile /> Edit via CSV
                                 </button>
                               )}
+                              {it.source === "manual" && confirmDeleteId !== it.id && (
+                                <>
+                                  <button
+                                    type="button"
+                                    className="lj-link-quiet"
+                                    style={{ fontSize: "var(--lj-fs-sm)", marginRight: "var(--lj-s3)" }}
+                                    onClick={() => startEdit(it)}
+                                  >
+                                    Edit
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="lj-link-quiet"
+                                    style={{ fontSize: "var(--lj-fs-sm)" }}
+                                    onClick={() => setConfirmDeleteId(it.id)}
+                                  >
+                                    Delete
+                                  </button>
+                                </>
+                              )}
+                              {it.source === "manual" && confirmDeleteId === it.id && (
+                                <span style={{ fontSize: "var(--lj-fs-sm)" }}>
+                                  Delete?{" "}
+                                  <button
+                                    type="button"
+                                    className="lj-link-quiet"
+                                    style={{ fontSize: "var(--lj-fs-sm)", color: "var(--lj-err)" }}
+                                    onClick={() => deleteItem(it)}
+                                    disabled={deletingId === it.id}
+                                  >
+                                    {deletingId === it.id ? "…" : "Yes"}
+                                  </button>{" "}
+                                  <button
+                                    type="button"
+                                    className="lj-link-quiet"
+                                    style={{ fontSize: "var(--lj-fs-sm)" }}
+                                    onClick={() => setConfirmDeleteId(null)}
+                                  >
+                                    No
+                                  </button>
+                                </span>
+                              )}
                             </td>
                           </tr>
                         ))}
@@ -372,6 +483,32 @@ export default function InventoryPage() {
                   </div>
                 </div>
               )}
+
+              <div className="lj-toolbar" style={{ justifyContent: "space-between" }}>
+                <span className="lj-caption">
+                  {total > 0
+                    ? `Showing ${page * PAGE_SIZE + 1}–${Math.min(total, page * PAGE_SIZE + PAGE_SIZE)} of ${total}`
+                    : "No inventory"}
+                </span>
+                <div style={{ display: "flex", gap: "var(--lj-s2)" }}>
+                  <button
+                    type="button"
+                    className="lj-btn lj-btn-outline lj-btn-sm"
+                    disabled={page === 0}
+                    onClick={() => setPage((p) => Math.max(0, p - 1))}
+                  >
+                    Previous
+                  </button>
+                  <button
+                    type="button"
+                    className="lj-btn lj-btn-outline lj-btn-sm"
+                    disabled={(page + 1) * PAGE_SIZE >= total}
+                    onClick={() => setPage((p) => p + 1)}
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
             </>
           )}
         </>

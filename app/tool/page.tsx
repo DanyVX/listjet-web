@@ -595,9 +595,18 @@ export default function Tool() {
       const { data: s } = await supabaseBrowser.auth.getSession();
       const userId = s.session?.user.id;
       if (!userId) return;
+      if (!currentStore?.id) {
+        // Every run should belong to a store (store_id is NOT NULL on both
+        // tables below) — /tool already requires a selected store to
+        // generate, so this is a defensive guard, not the expected path.
+        showToast("No store selected — this run wasn't saved to your history.", "error");
+        return;
+      }
+      const storeId = currentStore.id;
       const { data: run } = await supabaseBrowser
         .from("generation_runs")
         .insert({
+          store_id: storeId,
           user_id: userId,
           keyword: result.keyword ?? null,
           supplier: result.supplier ?? null,
@@ -618,6 +627,7 @@ export default function Tool() {
           .insert(
             result.listings.map((l) => ({
               run_id: run.id,
+              store_id: storeId,
               user_id: userId,
               row_index: l.row,
               item_id: l.item_id,
@@ -636,11 +646,11 @@ export default function Tool() {
         // inventory_items is separate from generation_run_items (which
         // stays a write-once historical snapshot) so status/price/etc.
         // can be edited later without touching that immutable record.
-        if (currentStore?.id && insertedItems && insertedItems.length > 0) {
+        if (insertedItems && insertedItems.length > 0) {
           const runItemIdByRow = new Map(insertedItems.map((r) => [r.row_index, r.id]));
           await supabaseBrowser.from("inventory_items").insert(
             result.listings.map((l) => ({
-              store_id: currentStore.id,
+              store_id: storeId,
               user_id: userId,
               source: "listjet",
               run_item_id: runItemIdByRow.get(l.row) ?? null,
