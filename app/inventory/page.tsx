@@ -1,13 +1,22 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import Papa from "papaparse";
 import AppShell from "@/components/AppShell";
 import EmptyState from "@/components/EmptyState";
 import { showToast } from "@/components/ToastHost";
 import { useStore } from "@/lib/StoreContext";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import CsvEditTable from "@/components/inventory/CsvEditTable";
-import { IconLayers, IconPlus, IconSearch, IconFile } from "@/components/Icons";
+import { IconLayers, IconPlus, IconSearch, IconFile, IconUpload, IconX } from "@/components/Icons";
+
+type ImportRow = { title: string; sku: string; price: string; quantity: string; category: string; notes: string };
+
+function parsePrice(raw: string): number | null {
+  if (!raw) return null;
+  const n = parseFloat(raw.replace(/[^0-9.-]/g, ""));
+  return Number.isFinite(n) ? n : null;
+}
 
 type InventoryItem = {
   id: string;
@@ -66,6 +75,9 @@ export default function InventoryPage() {
   const [total, setTotal] = useState(0);
   const [checkingId, setCheckingId] = useState<string | null>(null);
   const [bulkChecking, setBulkChecking] = useState(false);
+  const [importRows, setImportRows] = useState<ImportRow[] | null>(null);
+  const [importing, setImporting] = useState(false);
+  const importInputRef = useRef<HTMLInputElement>(null);
 
   async function load() {
     if (!currentStore) {
@@ -260,6 +272,71 @@ export default function InventoryPage() {
     );
   }
 
+  function handleImportFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = ""; // clear so re-selecting the same file re-fires onChange
+    if (!file) return;
+    Papa.parse<Record<string, string>>(file, {
+      header: true,
+      skipEmptyLines: true,
+      transformHeader: (h) => h.trim().toLowerCase(),
+      complete: (results) => {
+        const rows: ImportRow[] = results.data.map((r) => ({
+          title: (r.title || "").trim(),
+          sku: (r.sku || "").trim(),
+          price: (r.price || "").trim(),
+          quantity: (r.quantity || "").trim(),
+          category: (r.category || "").trim(),
+          notes: (r.notes || "").trim(),
+        }));
+        if (rows.length === 0) {
+          showToast("That CSV didn't have any rows.", "error");
+          return;
+        }
+        setImportRows(rows);
+      },
+      error: () => showToast("Couldn't read that file — make sure it's a CSV.", "error"),
+    });
+  }
+
+  async function confirmImport() {
+    if (!currentStore || !importRows) return;
+    const valid = importRows.filter((r) => r.title);
+    if (valid.length === 0) return;
+    setImporting(true);
+    try {
+      const { data: s } = await supabaseBrowser.auth.getSession();
+      const userId = s.session?.user.id;
+      if (!userId) throw new Error("Your session expired — please log in again.");
+      const payload = valid.map((r) => ({
+        store_id: currentStore.id,
+        user_id: userId,
+        source: "manual" as const,
+        status: "active" as const,
+        title: r.title,
+        sku: r.sku || null,
+        price: parsePrice(r.price),
+        quantity: parseInt(r.quantity, 10) || 1,
+        category_name: r.category || null,
+        notes: r.notes || null,
+      }));
+      // Chunked so a large catalog import doesn't ride on one oversized request.
+      const CHUNK = 500;
+      for (let i = 0; i < payload.length; i += CHUNK) {
+        const { error } = await supabaseBrowser.from("inventory_items").insert(payload.slice(i, i + CHUNK));
+        if (error) throw new Error(error.message);
+      }
+      showToast(`Imported ${valid.length} listing${valid.length === 1 ? "" : "s"}.`);
+      setImportRows(null);
+      await load();
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : "Import failed — rows already inserted were kept.", "error");
+      await load();
+    } finally {
+      setImporting(false);
+    }
+  }
+
   const noStore = !storeLoading && !currentStore;
 
   return (
@@ -267,9 +344,27 @@ export default function InventoryPage() {
       title="Inventory"
       actions={
         currentStore ? (
-          <button className="lj-btn lj-btn-primary lj-btn-sm" onClick={toggleAddForm}>
-            <IconPlus /> Add listing
-          </button>
+          <div style={{ display: "flex", gap: "var(--lj-s2)" }}>
+            <button
+              className="lj-btn lj-btn-outline lj-btn-sm"
+              onClick={() => importInputRef.current?.click()}
+              title="Columns: Title (required), SKU, Price, Quantity, Category, Notes — any order, header names case-insensitive"
+            >
+              <IconUpload /> Import CSV
+            </button>
+            <input
+              ref={importInputRef}
+              type="file"
+              accept=".csv,text/csv"
+              onChange={handleImportFile}
+              style={{ display: "none" }}
+              aria-hidden="true"
+              tabIndex={-1}
+            />
+            <button className="lj-btn lj-btn-primary lj-btn-sm" onClick={toggleAddForm}>
+              <IconPlus /> Add listing
+            </button>
+          </div>
         ) : undefined
       }
     >
@@ -628,6 +723,77 @@ export default function InventoryPage() {
           }}
         />
       )}
+
+      {importRows && (() => {
+        const missingTitle = importRows.filter((r) => !r.title).length;
+        const validCount = importRows.length - missingTitle;
+        return (
+          <div
+            className="lj-layer-scrim"
+            onClick={() => !importing && setImportRows(null)}
+            style={{ display: "grid", placeItems: "center", zIndex: 50 }}
+          >
+            <div
+              className="lj-card"
+              style={{ width: "min(680px, 92vw)", maxHeight: "85vh", overflow: "auto" }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="lj-card-head">
+                <h2 className="lj-h2">Import preview</h2>
+                <button type="button" className="lj-icon-btn" aria-label="Close" onClick={() => setImportRows(null)} disabled={importing}>
+                  <IconX />
+                </button>
+              </div>
+              <div className="lj-card-section">
+                <p className="lj-caption">
+                  {importRows.length} row{importRows.length === 1 ? "" : "s"} found — {validCount} will be imported
+                  {missingTitle > 0 ? `, ${missingTitle} skipped (missing a title)` : ""}.
+                  New rows are added as manual listings; nothing existing is changed.
+                </p>
+                <div className="lj-table-wrap" style={{ marginTop: "var(--lj-s3)" }}>
+                  <div className="lj-table-scroll" style={{ maxHeight: 280 }}>
+                    <table className="lj-table">
+                      <thead>
+                        <tr>
+                          <th>Title</th>
+                          <th>SKU</th>
+                          <th className="num">Price</th>
+                          <th className="num">Qty</th>
+                          <th>Category</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {importRows.slice(0, 20).map((r, i) => (
+                          <tr key={i} style={!r.title ? { opacity: 0.5 } : undefined}>
+                            <td>{r.title || <em>missing title — skipped</em>}</td>
+                            <td>{r.sku || "—"}</td>
+                            <td className="num">{r.price || "—"}</td>
+                            <td className="num">{r.quantity || "1"}</td>
+                            <td>{r.category || "—"}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+                {importRows.length > 20 && (
+                  <p className="lj-caption" style={{ marginTop: "var(--lj-s2)" }}>
+                    + {importRows.length - 20} more row{importRows.length - 20 === 1 ? "" : "s"} not shown, but included in the import.
+                  </p>
+                )}
+              </div>
+              <div className="lj-card-foot">
+                <button className="lj-btn lj-btn-primary" onClick={confirmImport} disabled={importing || validCount === 0}>
+                  {importing ? "Importing…" : `Import ${validCount} listing${validCount === 1 ? "" : "s"}`}
+                </button>
+                <button className="lj-btn lj-btn-outline" onClick={() => setImportRows(null)} disabled={importing}>
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </AppShell>
   );
 }
