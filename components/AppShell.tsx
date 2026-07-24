@@ -14,6 +14,7 @@ import {
   IconGrid, IconList, IconDownload, IconCard, IconBook, IconMap,
   IconGear, IconChat, IconUser, IconLogout, IconMenu, IconBell,
   IconSearch, IconTag, IconStore, IconChevronDown, IconPlus, IconCheck,
+  IconLayers,
 } from "./Icons";
 
 const NAV_GROUPS: {
@@ -28,6 +29,7 @@ const NAV_GROUPS: {
       { href: "/dashboard", label: "Overview", icon: <IconGrid /> },
       { href: "/stores", label: "Stores", icon: <IconStore /> },
       { href: "/tool", label: "Generate", icon: <IconTag /> },
+      { href: "/inventory", label: "Inventory", icon: <IconLayers /> },
       { href: "/listings", label: "Listings", icon: <IconList /> },
       { href: "/exports", label: "Exports", icon: <IconDownload /> },
     ],

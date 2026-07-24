@@ -1,11 +1,22 @@
 /**
- * ebayFees.ts — eBay US fee model for the in-app fee & profit calculator.
+ * ebayFees.ts — eBay fee model (US + UK) for the in-app fee & profit calculator.
  *
  * Numbers are current-as-of-2026 approximations from eBay's published fee
- * schedule. eBay tiers some categories by sale price and store discounts are
+ * schedules. eBay tiers some categories by sale price and store discounts are
  * category-specific, so the UI labels these as approximate and offers a
  * "Custom rate" escape hatch. Kept as a plain (no-React) module so the math is
  * reusable and easy to reason about.
+ *
+ * UK-specific simplifications, both covered by the same "approximate, use
+ * Custom rate if this doesn't match your account" disclaimer the US side
+ * already carries:
+ *   - The per-order fee (£0.30 / £0.40 at the £10 threshold) reuses the same
+ *     PER_ORDER_FEE_LOW/HIGH/THRESHOLD constants as the US side — eBay UK's
+ *     published thresholds are the same numbers, just in GBP.
+ *   - eBay UK also charges a small Regulatory Operating Fee (~0.35% of the
+ *     sale, introduced April 2024) that isn't modelled as its own line item
+ *     here — it's within the margin the "approximation" framing already
+ *     covers, and the store tiers/discounts aren't UK-verified either.
  */
 
 export type EbayCategory = { id: string; label: string; fvfPct: number };
@@ -26,6 +37,25 @@ export const EBAY_CATEGORIES: EbayCategory[] = [
   { id: "heavy_equipment", label: "Heavy Equipment", fvfPct: 3 },
   { id: "custom", label: "Custom rate…", fvfPct: 13.6 },
 ];
+
+// eBay UK (ebay.co.uk) business-seller FVF — most categories fall in the
+// 9.9%-12.9% published range; 12.8% is used here as the representative
+// "most categories" rate (mirrors the US list's approach of one rate for
+// the common case plus a Custom-rate escape hatch, rather than every
+// category eBay UK actually distinguishes).
+export const EBAY_CATEGORIES_UK: EbayCategory[] = [
+  { id: "standard", label: "Most categories", fvfPct: 12.8 },
+  { id: "clothing", label: "Clothing, Shoes & Accessories", fvfPct: 12.8 },
+  { id: "electronics", label: "Electronics", fvfPct: 12.8 },
+  { id: "home", label: "Home & Garden", fvfPct: 12.8 },
+  { id: "custom", label: "Custom rate…", fvfPct: 12.8 },
+];
+
+/** Fee-schedule category list for a store's country — "US" gets the fuller
+ * US list, anything else (currently just UK stores) gets the UK list. */
+export function categoriesFor(country: string | undefined): EbayCategory[] {
+  return country && country !== "US" ? EBAY_CATEGORIES_UK : EBAY_CATEGORIES;
+}
 
 export type StoreTier = { id: string; label: string; fvfDiscountPct: number };
 

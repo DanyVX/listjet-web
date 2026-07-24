@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   IconGrid, IconList, IconDownload, IconCard, IconGear, IconBook,
-  IconTag, IconLogout, IconSearch, IconSun, IconMoon, IconStore,
+  IconTag, IconLogout, IconSearch, IconSun, IconMoon, IconStore, IconLayers,
 } from "./Icons";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 
@@ -32,6 +32,7 @@ const COMMANDS: Command[] = [
   { label: "Overview", icon: <IconGrid />, group: "Go to", run: (r) => r.push("/dashboard") },
   { label: "Stores", icon: <IconStore />, group: "Go to", run: (r) => r.push("/stores") },
   { label: "Generate", icon: <IconTag />, group: "Go to", run: (r) => r.push("/tool") },
+  { label: "Inventory", icon: <IconLayers />, group: "Go to", run: (r) => r.push("/inventory") },
   { label: "Listings", icon: <IconList />, group: "Go to", run: (r) => r.push("/listings") },
   { label: "Exports", icon: <IconDownload />, group: "Go to", run: (r) => r.push("/exports") },
   { label: "Billing & usage", icon: <IconCard />, group: "Go to", run: (r) => r.push("/billing") },
