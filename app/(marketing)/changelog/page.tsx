@@ -1,3 +1,4 @@
+import Reveal from "@/components/Reveal";
 import { pageMetadata } from "@/lib/site";
 
 export const metadata = pageMetadata({
@@ -101,26 +102,28 @@ export default function Changelog() {
         </p>
 
         {releases.map((r) => (
-          <section key={r.date} style={{ marginBottom: "2.25rem" }}>
-            <p
-              style={{
-                fontSize: "0.78rem",
-                textTransform: "uppercase",
-                letterSpacing: "0.06em",
-                color: "var(--text-secondary)",
-                fontWeight: 600,
-                marginBottom: "0.25rem",
-              }}
-            >
-              {r.date}
-            </p>
-            <h2 style={{ marginTop: 0 }}>{r.title}</h2>
-            <ul>
-              {r.items.map((item) => (
-                <li key={item}>{item}</li>
-              ))}
-            </ul>
-          </section>
+          <Reveal key={r.date}>
+            <section style={{ marginBottom: "2.25rem" }}>
+              <p
+                style={{
+                  fontSize: "0.78rem",
+                  textTransform: "uppercase",
+                  letterSpacing: "0.06em",
+                  color: "var(--text-secondary)",
+                  fontWeight: 600,
+                  marginBottom: "0.25rem",
+                }}
+              >
+                {r.date}
+              </p>
+              <h2 style={{ marginTop: 0 }}>{r.title}</h2>
+              <ul>
+                {r.items.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            </section>
+          </Reveal>
         ))}
       </div>
     </main>

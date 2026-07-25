@@ -36,21 +36,26 @@
   --border-core-md: 1.25px;
   --border-core-lg: 2px;
 
-  --navy: #081D3A;
-  --navy-deep: #0E254D;
-  --gold: #D4AF37;
-  --gold-light: #F5D77B;
-  --gold-soft: rgba(212, 175, 55, 0.14);
+  /* Brand palette: orange / black / white. The --navy and --gold variable
+     names are kept (each is referenced across hundreds of declarations and
+     renaming them would be pure churn) but the VALUES are now near-black
+     and orange respectively. Read --navy as "the dark structural color"
+     and --gold as "the brand accent". */
+  --navy: #0A0A0A;
+  --navy-deep: #1A1A1D;
+  --gold: #E8590C;
+  --gold-light: #FF8A4F;
+  --gold-soft: rgba(232, 89, 12, 0.13);
 
   --bg-page: #FFFFFF;
-  --bg-section: #F7F8FA;
+  --bg-section: #F7F7F8;
   --bg-card: #FFFFFF;
-  --bg-card-inset: #F1F5F9;
+  --bg-card-inset: #F1F1F3;
   --text-primary: var(--navy);
-  --text-secondary: #4B5A72;
-  --border: #E7EAF0;
-  --border-subtle: #F1F3F7;
-  --border-strong: #D3D9E3;
+  --text-secondary: #56565E;
+  --border: #E6E6E9;
+  --border-subtle: #F1F1F3;
+  --border-strong: #D2D2D7;
   /* --accent drives the broad "secondary" UI layer (links, icons, active
      nav, focus rings, tab underlines) — navy, not gold. Gold is reserved
      for .btn-primary, the brand mark, and the "most popular" badge. */
@@ -58,17 +63,17 @@
   --accent-hover: var(--navy-deep);
   --accent-soft: rgba(8, 29, 58, 0.06);
   --nav-bg: rgba(255, 255, 255, 0.85);
-  --shot-shadow: 0 10px 30px rgba(8, 29, 58, 0.08), 0 30px 70px -24px rgba(8, 29, 58, 0.14);
-  --shot-grad-a: #F7F8FA;
+  --shot-shadow: 0 10px 30px rgba(10, 10, 10, 0.08), 0 30px 70px -24px rgba(10, 10, 10, 0.14);
+  --shot-grad-a: #F7F7F8;
   --shot-grad-b: #FFFFFF;
-  --glow: rgba(212, 175, 55, 0.10);
-  --glow-soft: rgba(212, 175, 55, 0.05);
+  --glow: rgba(232, 89, 12, 0.11);
+  --glow-soft: rgba(232, 89, 12, 0.05);
   /* Thin borders over heavy shadows — shadows reserved for floating
      overlays (menus, toasts), not resting cards. */
-  --shadow-xs: 0 1px 2px rgba(8, 29, 58, 0.05), 0 1px 1px rgba(8, 29, 58, 0.04);
-  --shadow-sm: 0 4px 12px rgba(8, 29, 58, 0.06), 0 2px 5px rgba(8, 29, 58, 0.04);
-  --shadow-md: 0 10px 28px rgba(8, 29, 58, 0.08), 0 3px 8px rgba(8, 29, 58, 0.05);
-  --shadow-lg: 0 20px 48px rgba(8, 29, 58, 0.10), 0 6px 14px rgba(8, 29, 58, 0.06);
+  --shadow-xs: 0 1px 2px rgba(10, 10, 10, 0.05), 0 1px 1px rgba(10, 10, 10, 0.04);
+  --shadow-sm: 0 4px 12px rgba(10, 10, 10, 0.06), 0 2px 5px rgba(10, 10, 10, 0.04);
+  --shadow-md: 0 10px 28px rgba(10, 10, 10, 0.08), 0 3px 8px rgba(10, 10, 10, 0.05);
+  --shadow-lg: 0 20px 48px rgba(10, 10, 10, 0.10), 0 6px 14px rgba(10, 10, 10, 0.06);
   --shadow-card: var(--shadow-sm);
   --shadow-lift: var(--shadow-md);
   --shadow-flat: 0 1px 0 var(--border-subtle);
@@ -77,34 +82,36 @@
   --radius-btn: var(--radius-core-round);
   --radius-card: var(--radius-core-md);
   --radius-input: var(--radius-core-sm);
+  /* Warning pushed yellow-ward (was #F59E0B amber) so it can't be mistaken
+     for the brand orange now that orange is the accent. */
   --success: #16A34A;
-  --warning: #F59E0B;
-  --error: #DC2626;
+  --warning: #B8890B;
+  --error: #C0392B;
   --info: #2563EB;
 }
 
 [data-theme="dark"] {
-  --gold: #E8C158;
-  --gold-light: #F5D77B;
-  --gold-soft: rgba(232, 193, 88, 0.16);
-  --bg-page: #050D1A;
-  --bg-section: #081527;
-  --bg-card: #0E254D;
-  --bg-card-inset: #14305F;
+  --gold: #FF7A3D;
+  --gold-light: #FF9160;
+  --gold-soft: rgba(255, 122, 61, 0.16);
+  --bg-page: #08080A;
+  --bg-section: #0E0E11;
+  --bg-card: #141416;
+  --bg-card-inset: #1C1C20;
   --text-primary: #FFFFFF;
-  --text-secondary: #B9C4D6;
-  --border: #1C2E4A;
-  --border-subtle: #142238;
-  --border-strong: #2A4066;
+  --text-secondary: #B4B4BC;
+  --border: #26262B;
+  --border-subtle: #1C1C20;
+  --border-strong: #38383F;
   --accent: #FFFFFF;
-  --accent-hover: #D8E1EE;
+  --accent-hover: #DEDEE4;
   --accent-soft: rgba(255, 255, 255, 0.08);
-  --nav-bg: rgba(5, 13, 26, 0.85);
+  --nav-bg: rgba(8, 8, 10, 0.85);
   --shot-shadow: none;
-  --shot-grad-a: #0E254D;
-  --shot-grad-b: #081527;
-  --glow: rgba(232, 193, 88, 0.14);
-  --glow-soft: rgba(232, 193, 88, 0.06);
+  --shot-grad-a: #18181B;
+  --shot-grad-b: #0E0E11;
+  --glow: rgba(255, 122, 61, 0.15);
+  --glow-soft: rgba(255, 122, 61, 0.06);
   --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.3), 0 1px 1px rgba(0, 0, 0, 0.25);
   --shadow-sm: 0 4px 12px rgba(0, 0, 0, 0.35), 0 2px 5px rgba(0, 0, 0, 0.3);
   --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.4), 0 3px 8px rgba(0, 0, 0, 0.35);
@@ -115,7 +122,7 @@
   --nav-border: rgba(255, 255, 255, 0.08);
   --outline-text: #FFFFFF;
   --success: #3FB587;
-  --warning: #E8C158;
+  --warning: #E3C04A;
   --error: #E5837A;
   --info: #6DA6E5;
 }
@@ -1109,7 +1116,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
   display: flex; flex-direction: column; justify-content: space-between;
   position: relative; overflow: hidden;
 }
-[data-theme="dark"] .auth-aside { background: #04101F; }
+[data-theme="dark"] .auth-aside { background: #050507; }
 .auth-aside::before {
   content: ""; position: absolute; inset: -20% -10% auto auto; width: 520px; height: 520px;
   background: radial-gradient(closest-side, rgba(212,175,55,0.16), transparent 70%); pointer-events: none;
@@ -1138,8 +1145,16 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .state-icon {
   width: 56px; height: 56px; border-radius: 16px; margin: 0 auto 1.5rem;
   display: grid; place-items: center; background: var(--accent-soft); color: var(--accent);
+  animation: state-icon-float 3s cubic-bezier(0.25, 0.1, 0.25, 1) infinite;
 }
-.state-icon.state-icon-error { background: rgba(220, 38, 38, 0.1); color: var(--error); }
+@keyframes state-icon-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .state-icon { animation: none; }
+}
+.state-icon.state-icon-error { background: rgba(192, 57, 43, 0.1); color: var(--error); }
 .state-actions { display: flex; gap: 0.85rem; justify-content: center; flex-wrap: wrap; margin-top: 1.75rem; }
 .state-hint { margin-top: 1.5rem; font-size: 0.82rem; color: var(--text-secondary); }
 .state-hint code { background: var(--bg-card-inset); padding: 0.15rem 0.4rem; border-radius: 4px; font-family: var(--font-jetbrains-mono), ui-monospace, monospace; }
