@@ -78,11 +78,11 @@ export default function SuccessScreen({
           <div className="lj-banner-body">
             {readyToUpload ? (
               <>
-                <strong>Ready for eBay upload.</strong> This CSV passed validation — go to{" "}
+                <strong>Ready for eBay upload.</strong> This batch passed validation — review the
+                listings below and edit any titles first, then download and upload the eBay CSV to{" "}
                 <a href="https://www.ebay.com/sh/reports/uploads" target="_blank" rel="noreferrer" className="lj-link">
                   ebay.com/sh/reports/uploads
-                </a>{" "}
-                and upload the eBay CSV. Keep the tracking CSV for your records.
+                </a>. Keep the tracking CSV for your records.
               </>
             ) : (
               <>
