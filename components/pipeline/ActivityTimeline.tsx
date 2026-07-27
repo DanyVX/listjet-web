@@ -35,7 +35,12 @@ export default function ActivityTimeline({ state }: { state: GenerationState }) 
         {state.finishedAt && (
           <li>
             <span className="lj-timeline-dot final" />
-            <span className="lj-timeline-label">CSV exported</span>
+            {/* Nothing has actually been exported yet at this point — the
+                batch below is still editable, and nothing is saved to
+                Storage/history until the customer clicks Download (see
+                recordRun() in app/tool/page.tsx). "CSV exported" here read
+                as the file already being final, which is exactly backwards. */}
+            <span className="lj-timeline-label">Ready to review</span>
             <span className="lj-timeline-time">{fmtTime(state.finishedAt)}</span>
           </li>
         )}
