@@ -15,16 +15,63 @@ const COLUMNS: { key: SortKey; label: string; align?: "right" }[] = [
   { key: "category", label: "Category" },
 ];
 
+// eBay's hard cap on Title is 80 characters — File Exchange rejects the
+// whole row past that, it doesn't truncate.
+const TITLE_MAX = 80;
+
+function titleCounterColor(len: number): string {
+  if (len > TITLE_MAX) return "var(--lj-err)";
+  if (len >= TITLE_MAX - 8) return "var(--lj-warn)";
+  return "var(--lj-faint)";
+}
+
+/**
+ * eBay's image CDN (i.ebayimg.com) 403s hotlinked requests that carry a
+ * third-party Referer header, which every plain <img> sends by default —
+ * that's what was showing as broken thumbnails. `no-referrer` drops the
+ * header so the request looks the same as a direct visit. Falls back to a
+ * placeholder block (not another broken-image icon) if the load still fails.
+ */
+function Thumb({ src }: { src?: string }) {
+  const [failed, setFailed] = useState(false);
+  if (!src || failed) {
+    return (
+      <span
+        className="lj-thumb"
+        style={{ display: "grid", placeItems: "center", fontSize: "0.6rem", color: "var(--lj-faint)", flexShrink: 0 }}
+        aria-hidden
+      >
+        —
+      </span>
+    );
+  }
+  return (
+    <img
+      src={src}
+      alt=""
+      className="lj-thumb"
+      referrerPolicy="no-referrer"
+      loading="lazy"
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
 export default function ListingsTable({
   listings,
   focusedRow,
   location,
   quantity,
+  titleEdits,
+  onTitleEdit,
 }: {
   listings: ListingSummary[];
   focusedRow: number | null;
   location?: string;
   quantity?: number;
+  /** SKU → edited title, lifted to the parent so it can rewrite the CSV on download. */
+  titleEdits?: Record<string, string>;
+  onTitleEdit?: (sku: string, title: string) => void;
 }) {
   const [previewRow, setPreviewRow] = useState<number | null>(null);
   const refs = useRef<Record<number, HTMLTableRowElement | null>>({});
@@ -42,13 +89,17 @@ export default function ListingsTable({
     setActiveRow(focusedRow);
   }, [focusedRow]);
 
+  function effectiveTitle(l: ListingSummary): string {
+    return titleEdits?.[l.sku] ?? l.title;
+  }
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     let rows = listings;
     if (q) {
       rows = rows.filter(
         (l) =>
-          l.title.toLowerCase().includes(q) ||
+          effectiveTitle(l).toLowerCase().includes(q) ||
           l.sku.toLowerCase().includes(q) ||
           l.category.toLowerCase().includes(q)
       );
@@ -57,7 +108,7 @@ export default function ListingsTable({
     return [...rows].sort((a, b) => {
       switch (sortKey) {
         case "title":
-          return a.title.localeCompare(b.title) * dir;
+          return effectiveTitle(a).localeCompare(effectiveTitle(b)) * dir;
         case "price":
           return (a.price - b.price) * dir;
         case "category":
@@ -66,7 +117,8 @@ export default function ListingsTable({
           return (a.row - b.row) * dir;
       }
     });
-  }, [listings, query, sortKey, sortDir]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listings, query, sortKey, sortDir, titleEdits]);
 
   if (listings.length === 0) return null;
 
@@ -100,7 +152,7 @@ export default function ListingsTable({
 
   async function copySelected(field: "sku" | "title") {
     const rows = filtered.filter((l) => selected.has(l.row));
-    const text = rows.map((l) => l[field]).join("\n");
+    const text = rows.map((l) => (field === "title" ? effectiveTitle(l) : l.sku)).join("\n");
     try {
       await navigator.clipboard.writeText(text);
       setCopied(field);
@@ -233,10 +285,26 @@ export default function ListingsTable({
                     />
                   </td>
                   <td className="num" style={{ color: "var(--lj-faint)" }}>{l.row}</td>
-                  <td>
-                    <span style={{ display: "flex", alignItems: "center", gap: "var(--lj-s2)" }}>
-                      {l.image && <img src={l.image} alt="" className="lj-thumb" />}
-                      <span className="lj-cell-main">{l.title}</span>
+                  <td onClick={(e) => e.stopPropagation()}>
+                    <span style={{ display: "flex", alignItems: "flex-start", gap: "var(--lj-s2)" }}>
+                      <Thumb src={l.image} />
+                      <span style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 220, flex: 1 }}>
+                        <input
+                          type="text"
+                          className="lj-input lj-input-sm"
+                          value={effectiveTitle(l)}
+                          onChange={(e) => onTitleEdit?.(l.sku, e.target.value)}
+                          aria-label={`Title for row ${l.row}`}
+                          style={{ width: "100%" }}
+                        />
+                        <span
+                          className="lj-mono"
+                          style={{ fontSize: "0.72rem", color: titleCounterColor(effectiveTitle(l).length) }}
+                        >
+                          {effectiveTitle(l).length}/{TITLE_MAX}
+                          {effectiveTitle(l).length > TITLE_MAX ? " — over eBay's limit, won't upload" : ""}
+                        </span>
+                      </span>
                     </span>
                   </td>
                   <td className="num">
@@ -279,6 +347,8 @@ export default function ListingsTable({
             listing={l}
             location={location}
             quantity={quantity}
+            titleValue={titleEdits?.[l.sku]}
+            onTitleEdit={onTitleEdit}
             onClose={() => setPreviewRow(null)}
           />
         ) : null;

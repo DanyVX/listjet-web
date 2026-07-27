@@ -1,30 +1,38 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import type { ListingSummary } from "@/lib/useGenerationStream";
 import { IconX } from "@/components/Icons";
 import { useStore } from "@/lib/StoreContext";
 
 const CURRENCY_SYMBOLS: Record<string, string> = { USD: "US $", GBP: "£" };
+const TITLE_MAX = 80;
 
 /**
  * eBay-style preview of a generated listing, so the user can see roughly
- * how it will look live before uploading the CSV. Read-only — nothing
- * here is editable; it renders exactly what's in the batch.
+ * how it will look live before uploading the CSV. The title is editable
+ * here too — edits are lifted to the parent (same title-edits map the
+ * table uses) so the CSV download reflects whatever was typed.
  */
 export default function ListingPreview({
   listing,
   location,
   quantity,
+  titleValue,
+  onTitleEdit,
   onClose,
 }: {
   listing: ListingSummary;
   location?: string;
   quantity?: number;
+  titleValue?: string;
+  onTitleEdit?: (sku: string, title: string) => void;
   onClose: () => void;
 }) {
   const { currentStore } = useStore();
   const currencySymbol = CURRENCY_SYMBOLS[currentStore?.currency ?? "USD"] ?? `${currentStore?.currency ?? "USD"} `;
+  const title = titleValue ?? listing.title;
+  const [imgFailed, setImgFailed] = useState(false);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -38,7 +46,7 @@ export default function ListingPreview({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={`Listing preview: ${listing.title}`}
+      aria-label={`Listing preview: ${title}`}
       onClick={onClose}
       style={{
         position: "fixed", inset: 0, zIndex: 200,
@@ -61,10 +69,12 @@ export default function ListingPreview({
 
         <div style={{ display: "flex", gap: "var(--lj-s5)", flexWrap: "wrap" }}>
           <div style={{ flex: "1 1 240px", minWidth: 220 }}>
-            {listing.image ? (
+            {listing.image && !imgFailed ? (
               <img
                 src={listing.image}
-                alt={listing.title}
+                alt={title}
+                referrerPolicy="no-referrer"
+                onError={() => setImgFailed(true)}
                 style={{ width: "100%", borderRadius: 8, border: "1px solid var(--lj-border)", objectFit: "contain", aspectRatio: "1 / 1", background: "#fff" }}
               />
             ) : (
@@ -75,7 +85,28 @@ export default function ListingPreview({
           </div>
 
           <div style={{ flex: "1 1 300px", minWidth: 260 }}>
-            <h2 style={{ fontSize: "1.05rem", lineHeight: 1.35, marginBottom: "var(--lj-s3)" }}>{listing.title}</h2>
+            <label className="lj-caption" htmlFor="preview-title-edit" style={{ display: "block", marginBottom: 4 }}>
+              Title — editable
+            </label>
+            <textarea
+              id="preview-title-edit"
+              className="lj-textarea"
+              rows={2}
+              value={title}
+              onChange={(e) => onTitleEdit?.(listing.sku, e.target.value)}
+              style={{ fontSize: "1.02rem", lineHeight: 1.35, resize: "vertical" }}
+            />
+            <div
+              className="lj-mono"
+              style={{
+                fontSize: "0.75rem",
+                margin: "4px 0 var(--lj-s3)",
+                color: title.length > TITLE_MAX ? "var(--lj-err)" : title.length >= TITLE_MAX - 8 ? "var(--lj-warn)" : "var(--lj-faint)",
+              }}
+            >
+              {title.length}/{TITLE_MAX}
+              {title.length > TITLE_MAX ? " — over eBay's limit, this row won't upload" : ""}
+            </div>
 
             <div style={{ fontSize: "1.5rem", fontWeight: 700, marginBottom: "var(--lj-s2)" }}>
               {currencySymbol}{listing.price.toFixed(2)}
