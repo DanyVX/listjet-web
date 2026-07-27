@@ -12,28 +12,53 @@ import { IconLock, IconX } from "@/components/Icons";
 // C:* item specifics). The backend enforces this independently; this list
 // only controls what the UI renders as editable.
 const LOCKED_FIELDS = ["CustomLabel", "Category", "Format", "Duration", "ConditionID"];
-const EDITABLE_FIELDS: { key: string; label: string; multiline?: boolean; options?: string[] }[] = [
-  { key: "Title", label: "Title" },
-  { key: "StartPrice", label: "Price" },
-  { key: "Quantity", label: "Quantity" },
-  { key: "PicURL", label: "Photo URL(s) — separate multiple with |" },
-  { key: "Description", label: "Description (HTML)", multiline: true },
-  // Shipping, returns, and location — real eBay columns (see core/build.py),
-  // not locked server-side, but previously not exposed here at all.
-  // ShippingType/ShippingService-1:Priority/RefundOption are left out: the
-  // engine always writes a single fixed value for those (config-wide, not
-  // per-listing), so exposing them here would just invite a value eBay's
-  // own upload would reject.
-  { key: "Location", label: "Location" },
-  { key: "Country", label: "Country" },
-  { key: "PostalCode", label: "Postal code" },
-  { key: "DispatchTimeMax", label: "Handling time (days)" },
-  { key: "ShippingService-1:Option", label: "Shipping service" },
-  { key: "ShippingService-1:Cost", label: "Shipping cost" },
-  { key: "ShippingService-1:AdditionalCost", label: "Additional item shipping cost" },
-  { key: "ReturnsAcceptedOption", label: "Returns accepted", options: ["ReturnsAccepted", "ReturnsNotAccepted"] },
-  { key: "ReturnsWithinOption", label: "Return window", options: ["Days_14", "Days_30", "Days_60"] },
-  { key: "ShippingCostPaidByOption", label: "Return shipping paid by", options: ["Seller", "Buyer"] },
+
+type EditableField = { key: string; label: string; multiline?: boolean; options?: string[]; wide?: boolean };
+type FieldSection = { title: string; fields: EditableField[] };
+
+// Grouped instead of one flat list of 12+ fields — a listing, a price, and
+// a return-shipping policy aren't the same kind of decision, so they
+// shouldn't read as an undifferentiated form dump.
+const FIELD_SECTIONS: FieldSection[] = [
+  {
+    title: "Listing",
+    fields: [
+      { key: "Title", label: "Title", wide: true },
+      { key: "PicURL", label: "Photo URL(s) — separate multiple with |", wide: true },
+      { key: "Description", label: "Description (HTML)", multiline: true, wide: true },
+    ],
+  },
+  {
+    title: "Price & quantity",
+    fields: [
+      { key: "StartPrice", label: "Price" },
+      { key: "Quantity", label: "Quantity" },
+    ],
+  },
+  {
+    title: "Shipping & location",
+    fields: [
+      { key: "Location", label: "Location" },
+      { key: "Country", label: "Country" },
+      { key: "PostalCode", label: "Postal code" },
+      { key: "DispatchTimeMax", label: "Handling time (days)" },
+      { key: "ShippingService-1:Option", label: "Shipping service" },
+      { key: "ShippingService-1:Cost", label: "Shipping cost" },
+      { key: "ShippingService-1:AdditionalCost", label: "Additional item shipping cost" },
+    ],
+  },
+  {
+    title: "Returns",
+    fields: [
+      // ShippingType/ShippingService-1:Priority/RefundOption are left out:
+      // the engine always writes a single fixed value for those (config-
+      // wide, not per-listing), so exposing them here would just invite a
+      // value eBay's own upload would reject.
+      { key: "ReturnsAcceptedOption", label: "Returns accepted", options: ["ReturnsAccepted", "ReturnsNotAccepted"] },
+      { key: "ReturnsWithinOption", label: "Return window", options: ["Days_14", "Days_30", "Days_60"] },
+      { key: "ShippingCostPaidByOption", label: "Return shipping paid by", options: ["Seller", "Buyer"] },
+    ],
+  },
 ];
 
 export type CsvEditableItem = {
@@ -196,83 +221,143 @@ export default function CsvEditTable({
     }
   }
 
+  const presentLocked = LOCKED_FIELDS.filter((k) => originalRow?.[k] !== undefined);
+  const changedCount = originalRow
+    ? Object.entries(edits).filter(([k, v]) => v !== (originalRow[k] ?? "")).length
+    : 0;
+
+  function isChanged(key: string): boolean {
+    return originalRow != null && edits[key] !== undefined && edits[key] !== (originalRow[key] ?? "");
+  }
+
   return (
     <div className="lj-layer-scrim" onClick={onClose} style={{ display: "grid", placeItems: "center", zIndex: 50 }}>
       <div
         className="lj-card"
-        style={{ width: "min(640px, 92vw)", maxHeight: "85vh", overflow: "auto" }}
+        style={{ width: "min(760px, 94vw)", maxHeight: "88vh", overflow: "auto" }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="lj-card-head">
-          <h2 className="lj-h2">Edit via CSV — {item.sku}</h2>
+          <div>
+            <h2 className="lj-h2">Edit via CSV</h2>
+            <p className="lj-caption" style={{ marginTop: 2 }}>
+              {item.sku} · downloads a ready-to-upload revise file — nothing reaches eBay until you upload it
+            </p>
+          </div>
           <button type="button" className="lj-icon-btn" aria-label="Close" onClick={onClose}>
             <IconX />
           </button>
         </div>
+
         <div className="lj-card-section">
           {loading ? (
             <p className="lj-caption">Loading the original CSV…</p>
           ) : unavailable ? (
             <p className="lj-caption">{unavailable}</p>
           ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: "var(--lj-s3)" }}>
-              <p className="lj-caption">
-                Locked fields can&apos;t be changed here — eBay treats them as part of the listing&apos;s identity.
-                Saving downloads a ready-to-upload CSV with <code>Action=Revise</code>; nothing is sent to eBay
-                automatically.
-              </p>
-              {LOCKED_FIELDS.filter((k) => originalRow?.[k] !== undefined).map((k) => (
-                <div className="lj-field" key={k}>
-                  <label className="lj-field-label">
-                    <IconLock /> {k}
-                  </label>
-                  <input className="lj-input" value={originalRow?.[k] ?? ""} disabled />
-                </div>
-              ))}
-              {EDITABLE_FIELDS.filter((f) => originalRow?.[f.key] !== undefined).map((f) => (
-                <div className="lj-field" key={f.key}>
-                  <label className="lj-field-label" htmlFor={`revise-${f.key}`}>{f.label}</label>
-                  {f.options ? (
-                    <span className="lj-select-wrap">
-                      <select
-                        id={`revise-${f.key}`}
-                        className="lj-select"
-                        value={edits[f.key] ?? originalRow?.[f.key] ?? ""}
-                        onChange={(e) => setField(f.key, e.target.value)}
-                      >
-                        {f.options.map((opt) => (
-                          <option key={opt} value={opt}>{opt}</option>
-                        ))}
-                      </select>
+            <div style={{ display: "flex", flexDirection: "column", gap: "var(--lj-s5)" }}>
+              {presentLocked.length > 0 && (
+                <div
+                  style={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    alignItems: "center",
+                    gap: "var(--lj-s2)",
+                    padding: "var(--lj-s3)",
+                    background: "var(--lj-inset)",
+                    border: "1px solid var(--lj-border-subtle)",
+                    borderRadius: "var(--lj-r-sm)",
+                  }}
+                >
+                  <span className="lj-caption" style={{ display: "flex", alignItems: "center", gap: 4, flex: "0 0 auto" }}>
+                    <IconLock /> Locked — part of the listing&apos;s identity on eBay:
+                  </span>
+                  {presentLocked.map((k) => (
+                    <span key={k} className="lj-badge plain" style={{ fontFamily: "var(--lj-mono, monospace)" }}>
+                      {k}: {originalRow?.[k] || "—"}
                     </span>
-                  ) : f.multiline ? (
-                    <textarea
-                      id={`revise-${f.key}`}
-                      className="lj-input"
-                      rows={5}
-                      value={edits[f.key] ?? originalRow?.[f.key] ?? ""}
-                      onChange={(e) => setField(f.key, e.target.value)}
-                    />
-                  ) : (
-                    <input
-                      id={`revise-${f.key}`}
-                      className="lj-input"
-                      value={edits[f.key] ?? originalRow?.[f.key] ?? ""}
-                      onChange={(e) => setField(f.key, e.target.value)}
-                    />
-                  )}
+                  ))}
                 </div>
-              ))}
+              )}
+
+              {FIELD_SECTIONS.map((section) => {
+                const fields = section.fields.filter((f) => originalRow?.[f.key] !== undefined);
+                if (fields.length === 0) return null;
+                return (
+                  <div key={section.title}>
+                    <div className="lj-label" style={{ marginBottom: "var(--lj-s3)" }}>{section.title}</div>
+                    <div
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+                        gap: "var(--lj-s3) var(--lj-s4)",
+                      }}
+                    >
+                      {fields.map((f) => (
+                        <div
+                          className="lj-field"
+                          key={f.key}
+                          style={f.wide ? { gridColumn: "1 / -1" } : undefined}
+                        >
+                          <label className="lj-field-label" htmlFor={`revise-${f.key}`}>
+                            {f.label}
+                            {isChanged(f.key) && (
+                              <span className="lj-badge lj-badge-gold plain" style={{ marginLeft: 6 }}>edited</span>
+                            )}
+                          </label>
+                          {f.options ? (
+                            <span className="lj-select-wrap">
+                              <select
+                                id={`revise-${f.key}`}
+                                className="lj-select"
+                                value={edits[f.key] ?? originalRow?.[f.key] ?? ""}
+                                onChange={(e) => setField(f.key, e.target.value)}
+                              >
+                                {f.options.map((opt) => (
+                                  <option key={opt} value={opt}>{opt}</option>
+                                ))}
+                              </select>
+                            </span>
+                          ) : f.multiline ? (
+                            <textarea
+                              id={`revise-${f.key}`}
+                              className="lj-input"
+                              rows={5}
+                              value={edits[f.key] ?? originalRow?.[f.key] ?? ""}
+                              onChange={(e) => setField(f.key, e.target.value)}
+                            />
+                          ) : (
+                            <input
+                              id={`revise-${f.key}`}
+                              className="lj-input"
+                              value={edits[f.key] ?? originalRow?.[f.key] ?? ""}
+                              onChange={(e) => setField(f.key, e.target.value)}
+                            />
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
-        <div className="lj-card-foot">
-          <button className="lj-btn lj-btn-primary" onClick={save} disabled={saving || loading || !!unavailable}>
-            {saving ? "Building CSV…" : "Save & download Revise CSV"}
-          </button>
-          <button className="lj-btn lj-btn-outline" onClick={onClose} disabled={saving}>
-            Cancel
-          </button>
+
+        <div className="lj-card-foot" style={{ justifyContent: "space-between" }}>
+          <span className="lj-caption">
+            {!loading && !unavailable && (changedCount > 0
+              ? `${changedCount} field${changedCount === 1 ? "" : "s"} changed`
+              : "No changes yet")}
+          </span>
+          <div style={{ display: "flex", gap: "var(--lj-s2)" }}>
+            <button className="lj-btn lj-btn-outline" onClick={onClose} disabled={saving}>
+              Cancel
+            </button>
+            <button className="lj-btn lj-btn-primary" onClick={save} disabled={saving || loading || !!unavailable}>
+              {saving ? "Building CSV…" : "Save & download Revise CSV"}
+            </button>
+          </div>
         </div>
       </div>
     </div>
