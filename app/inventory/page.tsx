@@ -200,14 +200,37 @@ export default function InventoryPage() {
     setDeletingId(item.id);
     // Optimistic — matches setStatus()'s existing pattern in this file.
     setItems((prev) => prev?.filter((it) => it.id !== item.id) ?? prev);
-    const { error } = await supabaseBrowser.from("inventory_items").delete().eq("id", item.id);
+    // A manually-added row is plain RLS-scoped data — the direct client
+    // delete already used here is fine. A ListJet-sourced row also has a
+    // matching dedupe_seen_items entry blocking it from ever being
+    // regenerated, and that table is service-role only (no RLS policies —
+    // see supabase-migration-dedupe-registry.sql), so clearing it has to
+    // go through the API route instead of a direct client call.
+    let error: { message: string } | null = null;
+    if (item.source === "listjet") {
+      try {
+        await authedFetch("/api/inventory/delete", {
+          method: "POST",
+          body: JSON.stringify({ inventory_item_id: item.id }),
+        });
+      } catch (e) {
+        error = { message: e instanceof Error ? e.message : "Could not delete the listing." };
+      }
+    } else {
+      const { error: deleteError } = await supabaseBrowser.from("inventory_items").delete().eq("id", item.id);
+      error = deleteError;
+    }
     setConfirmDeleteId(null);
     setDeletingId(null);
     if (error) {
       showToast("Could not delete the listing.", "error");
       await load();
     } else {
-      showToast("Listing deleted");
+      showToast(
+        item.source === "listjet"
+          ? "Listing deleted — it's no longer excluded from future generations"
+          : "Listing deleted"
+      );
     }
   }
 
@@ -622,39 +645,9 @@ export default function InventoryPage() {
                               )}
                             </td>
                             <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
-                              {it.source === "listjet" && it.run_item_id && (
-                                <button
-                                  type="button"
-                                  className="lj-link-quiet"
-                                  style={{ fontSize: "var(--lj-fs-sm)" }}
-                                  onClick={() => setEditingCsvFor(it)}
-                                >
-                                  <IconFile /> Edit via CSV
-                                </button>
-                              )}
-                              {it.source === "manual" && confirmDeleteId !== it.id && (
-                                <>
-                                  <button
-                                    type="button"
-                                    className="lj-link-quiet"
-                                    style={{ fontSize: "var(--lj-fs-sm)", marginRight: "var(--lj-s3)" }}
-                                    onClick={() => startEdit(it)}
-                                  >
-                                    Edit
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="lj-link-quiet"
-                                    style={{ fontSize: "var(--lj-fs-sm)" }}
-                                    onClick={() => setConfirmDeleteId(it.id)}
-                                  >
-                                    Delete
-                                  </button>
-                                </>
-                              )}
-                              {it.source === "manual" && confirmDeleteId === it.id && (
+                              {confirmDeleteId === it.id ? (
                                 <span style={{ fontSize: "var(--lj-fs-sm)" }}>
-                                  Delete?{" "}
+                                  {it.source === "listjet" ? "Delete — allow re-listing this item?" : "Delete?"}{" "}
                                   <button
                                     type="button"
                                     className="lj-link-quiet"
@@ -673,6 +666,37 @@ export default function InventoryPage() {
                                     No
                                   </button>
                                 </span>
+                              ) : (
+                                <>
+                                  {it.source === "listjet" && it.run_item_id && (
+                                    <button
+                                      type="button"
+                                      className="lj-link-quiet"
+                                      style={{ fontSize: "var(--lj-fs-sm)", marginRight: "var(--lj-s3)" }}
+                                      onClick={() => setEditingCsvFor(it)}
+                                    >
+                                      <IconFile /> Edit via CSV
+                                    </button>
+                                  )}
+                                  {it.source === "manual" && (
+                                    <button
+                                      type="button"
+                                      className="lj-link-quiet"
+                                      style={{ fontSize: "var(--lj-fs-sm)", marginRight: "var(--lj-s3)" }}
+                                      onClick={() => startEdit(it)}
+                                    >
+                                      Edit
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    className="lj-link-quiet"
+                                    style={{ fontSize: "var(--lj-fs-sm)" }}
+                                    onClick={() => setConfirmDeleteId(it.id)}
+                                  >
+                                    Delete
+                                  </button>
+                                </>
                               )}
                             </td>
                           </tr>
