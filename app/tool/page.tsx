@@ -1846,15 +1846,15 @@ export default function Tool() {
                 {mode === "items" && checkingCount > 0
                   ? `Checking ${checkingCount}…`
                   : mode === "items"
-                  ? `Generate CSV${readyItems.length > 0 ? ` (${readyItems.length})` : ""}`
-                  : "Generate listings"}
+                  ? `Preview listings${readyItems.length > 0 ? ` (${readyItems.length})` : ""}`
+                  : "Preview listings"}
                 <span className="lj-kbd">⌘↵</span>
               </button>
             </div>
           </div>
 
           <p className="lj-caption" style={{ textAlign: "center", marginTop: "var(--lj-s4)" }}>
-            Nothing uploads itself — you review the CSV, then push it through eBay Seller Hub.
+            Nothing uploads itself — you'll review and can edit every listing first, then download the CSV and push it through eBay Seller Hub.
           </p>
         </div>
       )}
