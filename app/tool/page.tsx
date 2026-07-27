@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import AppShell from "@/components/AppShell";
@@ -205,6 +205,16 @@ export default function Tool() {
   // and the row preview modal share one set of edits, and download() can
   // rewrite the CSV before it's saved to disk.
   const [titleEdits, setTitleEdits] = useState<Record<string, string>>({});
+  // recordRun() used to fire the instant generation succeeded — before the
+  // preview table (where titles get edited) even rendered — so every saved
+  // record (Listings history, Inventory, the re-downloadable CSV copy in
+  // Storage) permanently kept the pre-edit title even though the user's
+  // own download reflected their edit. Now recordRun() fires on the first
+  // download/finalize action instead, using whatever's in titleEdits at
+  // that moment. This ref just makes that a one-time action per run — a
+  // second download button click (tracking CSV after eBay CSV, or vice
+  // versa) shouldn't insert duplicate history rows.
+  const recordedRef = useRef(false);
   const { state, start, cancel, reset } = useGenerationStream();
 
   // Logged-in user id — scopes the autosave draft so one person's in-progress
@@ -447,6 +457,7 @@ export default function Tool() {
     setError("");
     setFocusedRow(null);
     setTitleEdits({});
+    recordedRef.current = false;
 
     const itemIds = readyItems.map((q) => q.id);
     const problems: string[] = [];
@@ -577,7 +588,6 @@ export default function Tool() {
           `Upload readiness score: ${v.score}/100`
         );
       }
-      recordRun(state.result);
       if (mode === "items") {
         clearQueue();
       }
@@ -597,6 +607,8 @@ export default function Tool() {
 
   async function recordRun(result: NonNullable<typeof state.result>) {
     if (result.status !== "success") return;
+    if (recordedRef.current) return;
+    recordedRef.current = true;
     try {
       const { data: s } = await supabaseBrowser.auth.getSession();
       const userId = s.session?.user.id;
@@ -638,7 +650,7 @@ export default function Tool() {
               row_index: l.row,
               item_id: l.item_id,
               sku: l.sku,
-              title: l.title,
+              title: titleEdits[l.sku] ?? l.title,
               price: l.price,
               source_price: l.source_price,
               category: l.category,
@@ -661,7 +673,7 @@ export default function Tool() {
               source: "listjet",
               run_item_id: runItemIdByRow.get(l.row) ?? null,
               sku: l.sku,
-              title: l.title,
+              title: titleEdits[l.sku] ?? l.title,
               price: l.price,
               quantity: parseInt(quantity) || 1,
               category: l.category,
@@ -677,21 +689,26 @@ export default function Tool() {
       }
       // Upload the CSV bytes to Storage so the Exports / run-detail pages can
       // offer a real re-download later — /generate only ever returns the
-      // content once, in-memory, so this is the only durable copy.
+      // content once, in-memory, so this is the only durable copy. Title
+      // edits are applied here the same way the user's own download applies
+      // them, so a later re-download from Exports matches what was actually
+      // downloaded tonight, not a stale pre-edit version.
       if (run?.id) {
         const csvPathUpdates: Record<string, string> = {};
         if (result.ebay_csv?.content) {
+          const content = applyColumnEdits(result.ebay_csv.content, "CustomLabel", "Title", titleEdits);
           const path = `${userId}/${run.id}/ebay.csv`;
           const { error } = await supabaseBrowser.storage
             .from("run-exports")
-            .upload(path, new Blob([result.ebay_csv.content], { type: "text/csv" }));
+            .upload(path, new Blob([content], { type: "text/csv" }));
           if (!error) csvPathUpdates.ebay_csv_path = path;
         }
         if (result.tracking_csv?.content) {
+          const content = applyColumnEdits(result.tracking_csv.content, "SKU", "ITEM TITLE", titleEdits);
           const path = `${userId}/${run.id}/tracking.csv`;
           const { error } = await supabaseBrowser.storage
             .from("run-exports")
-            .upload(path, new Blob([result.tracking_csv.content], { type: "text/csv" }));
+            .upload(path, new Blob([content], { type: "text/csv" }));
           if (!error) csvPathUpdates.tracking_csv_path = path;
         }
         if (Object.keys(csvPathUpdates).length > 0) {
@@ -720,6 +737,14 @@ export default function Tool() {
     a.download = file.filename;
     a.click();
     URL.revokeObjectURL(url);
+  }
+
+  // The actual "finalize" moment — this is when a run's title edits become
+  // permanent (see recordedRef above for why recordRun moved here instead
+  // of firing automatically the instant generation succeeded).
+  function finalizeAndDownload(file?: CsvFile, titleColumn?: "Title" | "ITEM TITLE", skuColumn?: "CustomLabel" | "SKU") {
+    if (state.result?.status === "success") recordRun(state.result);
+    download(file, titleColumn, skuColumn);
   }
 
   const showRestoreBanner = !!restored && !restoreBannerDismissed && !state.running && !state.result;
@@ -882,8 +907,8 @@ export default function Tool() {
               <SuccessScreen
                 result={state.result}
                 state={state}
-                onDownloadEbay={() => download(state.result?.ebay_csv, "Title", "CustomLabel")}
-                onDownloadTracking={() => download(state.result?.tracking_csv, "ITEM TITLE", "SKU")}
+                onDownloadEbay={() => finalizeAndDownload(state.result?.ebay_csv, "Title", "CustomLabel")}
+                onDownloadTracking={() => finalizeAndDownload(state.result?.tracking_csv, "ITEM TITLE", "SKU")}
               />
               {state.result.validation && (
                 <ValidationPanel validation={state.result.validation} onNavigateToRow={setFocusedRow} />
