@@ -9,6 +9,7 @@ import { showToast } from "@/components/ToastHost";
 import { pushNotification } from "@/lib/notifications";
 import { useAutosave } from "@/lib/useAutosave";
 import { useGenerationStream, type CsvFile } from "@/lib/useGenerationStream";
+import { applyColumnEdits } from "@/lib/csv";
 import ProcessingPipeline from "@/components/pipeline/ProcessingPipeline";
 import ValidationPanel from "@/components/pipeline/ValidationPanel";
 import SmartError from "@/components/pipeline/SmartError";
@@ -200,6 +201,10 @@ export default function Tool() {
 
   const [error, setError] = useState("");
   const [focusedRow, setFocusedRow] = useState<number | null>(null);
+  // SKU → edited title. Lives here (not in ListingsTable) so both the table
+  // and the row preview modal share one set of edits, and download() can
+  // rewrite the CSV before it's saved to disk.
+  const [titleEdits, setTitleEdits] = useState<Record<string, string>>({});
   const { state, start, cancel, reset } = useGenerationStream();
 
   // Logged-in user id — scopes the autosave draft so one person's in-progress
@@ -441,6 +446,7 @@ export default function Tool() {
   async function generate(extraAllowDuplicates?: string[]) {
     setError("");
     setFocusedRow(null);
+    setTitleEdits({});
 
     const itemIds = readyItems.map((q) => q.id);
     const problems: string[] = [];
@@ -701,9 +707,13 @@ export default function Tool() {
     }
   }
 
-  function download(file?: CsvFile) {
+  function download(file?: CsvFile, titleColumn?: "Title" | "ITEM TITLE", skuColumn?: "CustomLabel" | "SKU") {
     if (!file?.content || !file.filename) return;
-    const blob = new Blob([file.content], { type: "text/csv;charset=utf-8" });
+    const content =
+      titleColumn && skuColumn
+        ? applyColumnEdits(file.content, skuColumn, titleColumn, titleEdits)
+        : file.content;
+    const blob = new Blob([content], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -872,8 +882,8 @@ export default function Tool() {
               <SuccessScreen
                 result={state.result}
                 state={state}
-                onDownloadEbay={() => download(state.result?.ebay_csv)}
-                onDownloadTracking={() => download(state.result?.tracking_csv)}
+                onDownloadEbay={() => download(state.result?.ebay_csv, "Title", "CustomLabel")}
+                onDownloadTracking={() => download(state.result?.tracking_csv, "ITEM TITLE", "SKU")}
               />
               {state.result.validation && (
                 <ValidationPanel validation={state.result.validation} onNavigateToRow={setFocusedRow} />
@@ -884,6 +894,8 @@ export default function Tool() {
                   focusedRow={focusedRow}
                   location={location.trim()}
                   quantity={parseInt(quantity) || 1}
+                  titleEdits={titleEdits}
+                  onTitleEdit={(sku, title) => setTitleEdits((prev) => ({ ...prev, [sku]: title }))}
                 />
               )}
             </>

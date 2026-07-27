@@ -644,6 +644,7 @@
   outline: none;
   transition: border-color var(--lj-t-fast) var(--lj-ease), box-shadow var(--lj-t-fast) var(--lj-ease);
 }
+.lj-input-sm { height: 28px; font-size: var(--lj-fs-sm); }
 .lj-input::placeholder, .lj-textarea::placeholder { color: var(--lj-faint); }
 .lj-input:hover, .lj-select:hover, .lj-textarea:hover { border-color: var(--lj-border-strong); }
 .lj-input:focus, .lj-select:focus, .lj-textarea:focus,
