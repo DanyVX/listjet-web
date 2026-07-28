@@ -392,7 +392,13 @@ export default function InventoryPage() {
       }
     >
       <p className="lj-page-intro">
-        Everything in <strong>{currentStore?.name ?? "this store"}</strong> — listings ListJet generated, plus
+        Everything in <strong>{currentStore?.name ?? "this store"}</strong>
+        {currentStore && (
+          <span className="lj-badge lj-badge-neutral plain" style={{ marginLeft: 8, verticalAlign: "middle" }}>
+            {currentStore.marketplace === "EBAY_GB" ? "eBay UK" : currentStore.marketplace === "EBAY_US" ? "eBay US" : currentStore.marketplace}
+          </span>
+        )}
+        {" "}— listings ListJet generated, plus
         anything you add yourself, so this reflects your whole store, not just what came through ListJet.
       </p>
 
@@ -632,8 +638,7 @@ export default function InventoryPage() {
                                   </span>
                                   <button
                                     type="button"
-                                    className="lj-link-quiet"
-                                    style={{ fontSize: "var(--lj-fs-sm)" }}
+                                    className="lj-btn lj-btn-outline lj-btn-sm"
                                     onClick={() => checkSupplier(it)}
                                     disabled={checkingId === it.id || bulkChecking}
                                   >
@@ -646,33 +651,32 @@ export default function InventoryPage() {
                             </td>
                             <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                               {confirmDeleteId === it.id ? (
-                                <span style={{ fontSize: "var(--lj-fs-sm)" }}>
-                                  {it.source === "listjet" ? "Delete — allow re-listing this item?" : "Delete?"}{" "}
+                                <span style={{ display: "inline-flex", alignItems: "center", gap: "var(--lj-s2)" }}>
+                                  <span className="lj-caption" style={{ whiteSpace: "nowrap" }}>
+                                    {it.source === "listjet" ? "Allow re-listing?" : "Delete?"}
+                                  </span>
                                   <button
                                     type="button"
-                                    className="lj-link-quiet"
-                                    style={{ fontSize: "var(--lj-fs-sm)", color: "var(--lj-err)" }}
+                                    className="lj-btn lj-btn-danger lj-btn-sm"
                                     onClick={() => deleteItem(it)}
                                     disabled={deletingId === it.id}
                                   >
-                                    {deletingId === it.id ? "…" : "Yes"}
-                                  </button>{" "}
+                                    {deletingId === it.id ? "…" : "Yes, delete"}
+                                  </button>
                                   <button
                                     type="button"
-                                    className="lj-link-quiet"
-                                    style={{ fontSize: "var(--lj-fs-sm)" }}
+                                    className="lj-btn lj-btn-outline lj-btn-sm"
                                     onClick={() => setConfirmDeleteId(null)}
                                   >
-                                    No
+                                    Cancel
                                   </button>
                                 </span>
                               ) : (
-                                <>
+                                <span style={{ display: "inline-flex", gap: "var(--lj-s2)" }}>
                                   {it.source === "listjet" && it.run_item_id && (
                                     <button
                                       type="button"
                                       className="lj-btn lj-btn-outline lj-btn-sm"
-                                      style={{ marginRight: "var(--lj-s3)" }}
                                       onClick={() => setEditingCsvFor(it)}
                                     >
                                       <IconFile /> Edit via CSV
@@ -681,8 +685,7 @@ export default function InventoryPage() {
                                   {it.source === "manual" && (
                                     <button
                                       type="button"
-                                      className="lj-link-quiet"
-                                      style={{ fontSize: "var(--lj-fs-sm)", marginRight: "var(--lj-s3)" }}
+                                      className="lj-btn lj-btn-outline lj-btn-sm"
                                       onClick={() => startEdit(it)}
                                     >
                                       Edit
@@ -690,13 +693,12 @@ export default function InventoryPage() {
                                   )}
                                   <button
                                     type="button"
-                                    className="lj-link-quiet"
-                                    style={{ fontSize: "var(--lj-fs-sm)" }}
+                                    className="lj-btn lj-btn-danger lj-btn-sm"
                                     onClick={() => setConfirmDeleteId(it.id)}
                                   >
                                     Delete
                                   </button>
-                                </>
+                                </span>
                               )}
                             </td>
                           </tr>
