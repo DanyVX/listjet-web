@@ -118,6 +118,7 @@ type FormSnapshot = {
   returnsAccepted: boolean;
   returnWithin: string;
   returnPaidBy: "Seller" | "Buyer";
+  shippingService: string;
   pricing: typeof DEFAULT_PRICING;
   descTheme: "dark" | "light" | "slate";
   descAccent: string;
@@ -147,6 +148,12 @@ export default function Tool() {
   const [returnsAccepted, setReturnsAccepted] = useState(true);
   const [returnWithin, setReturnWithin] = useState("Days_30");
   const [returnPaidBy, setReturnPaidBy] = useState<"Seller" | "Buyer">("Seller");
+  // Blank = use the backend's per-marketplace default (USPSPriority for
+  // US, RoyalMail2ndClassStandard for UK — see core/config.py). Left
+  // blank rather than pre-filled so nobody sends an unverified default
+  // without realizing it — a seller who knows their real eBay shipping
+  // service code should paste it in here.
+  const [shippingService, setShippingService] = useState("");
 
   // Which composer tab is showing. The form is one long flow split into
   // tabs so no single screen is overwhelming — all state persists across
@@ -251,7 +258,7 @@ export default function Tool() {
   // ── Autosave: form drafts survive a crashed tab / accidental refresh ──
   const snapshot: FormSnapshot = {
     mode, seller, keyword, minPrice, maxPrice, condition, quantity, maxItems, location, postal, siteId,
-    dispatch, returnsAccepted, returnWithin, returnPaidBy, pricing,
+    dispatch, returnsAccepted, returnWithin, returnPaidBy, shippingService, pricing,
     descTheme, descAccent, descBg,
   };
   // Per-store key (falls back to per-user, then anon, while stores are still
@@ -285,6 +292,7 @@ export default function Tool() {
     // existed still restore cleanly (keeping the current defaults).
     if (restored.dispatch !== undefined) setDispatch(restored.dispatch);
     if (restored.returnsAccepted !== undefined) setReturnsAccepted(restored.returnsAccepted);
+    if (restored.shippingService !== undefined) setShippingService(restored.shippingService);
     if (restored.returnWithin !== undefined) setReturnWithin(restored.returnWithin);
     if (restored.returnPaidBy !== undefined) setReturnPaidBy(restored.returnPaidBy);
     // Merge over the defaults so drafts saved before new pricing fields
@@ -520,6 +528,7 @@ export default function Tool() {
         within: returnWithin,
         paid_by: returnPaidBy,
       },
+      ...(shippingService.trim() ? { shipping: { service: shippingService.trim() } } : {}),
       // For non-US stores the Motors/general toggle doesn't apply — the
       // store's own site_id (e.g. "UK") always wins over the dropdown.
       site_id: currentStore && currentStore.country !== "US" ? currentStore.site_id : siteId,
@@ -786,7 +795,7 @@ export default function Tool() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [inRunPhase, generateDisabled, mode, seller, keyword, minPrice, maxPrice, condition, quantity, maxItems, location, postal, siteId, dispatch, returnsAccepted, returnWithin, returnPaidBy, pricing, pricingMode, bulk, queue, manualPrices, lockedItems]);
+  }, [inRunPhase, generateDisabled, mode, seller, keyword, minPrice, maxPrice, condition, quantity, maxItems, location, postal, siteId, dispatch, returnsAccepted, returnWithin, returnPaidBy, shippingService, pricing, pricingMode, bulk, queue, manualPrices, lockedItems]);
 
   const runContextTitle = mode === "search"
     ? (keyword.trim() ? `“${keyword.trim()}”` : "Seller search")
@@ -1340,13 +1349,32 @@ export default function Tool() {
                       </select>
                     </span>
                   </div>
-                  <div />
+                  <div className="lj-field">
+                    <label className="lj-field-label" htmlFor="gen-shipping-service">
+                      Shipping carrier
+                      <Tooltip label="Shipping carrier">
+                        The exact eBay shipping-service code your account uses (not just a
+                        carrier name) — check one of your own live listings if unsure. Leave
+                        blank to use the default for your marketplace.
+                      </Tooltip>
+                    </label>
+                    <input
+                      id="gen-shipping-service"
+                      className="lj-input"
+                      value={shippingService}
+                      onChange={(e) => setShippingService(e.target.value)}
+                      placeholder={currentStore && currentStore.country !== "US" ? "RoyalMail2ndClassStandard" : "USPSPriority"}
+                    />
+                  </div>
                   <div />
                 </div>
                 <p className="lj-caption">
                   {returnsAccepted
                     ? `Buyers get ${returnWithin.replace("Days_", "")}-day returns, ${returnPaidBy === "Seller" ? "with you covering return postage (shown as free returns)" : "with the buyer covering return postage"}.`
                     : "Listings are marked as no returns. Note that some categories rank return-friendly listings higher."}
+                  {shippingService.trim()
+                    ? ` Shipping via ${shippingService.trim()}.`
+                    : ` Shipping via your marketplace's default carrier — verify this against a real listing before relying on it.`}
                 </p>
               </div>
             </section>
