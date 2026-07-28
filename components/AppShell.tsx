@@ -17,6 +17,19 @@ import {
   IconLayers, IconTools,
 } from "./Icons";
 
+// Nothing on screen told the user which marketplace their current store
+// was on — the store switcher showed only the store name. That's what
+// made the US-only Motors/General dropdown on /tool read as if it should
+// contain a UK option: there was no visible signal you were already on a
+// UK store, only a field literally labeled "Marketplace" that didn't have
+// UK in it (it isn't a marketplace selector — that's the store itself;
+// see the site_id fallback logic in app/tool/page.tsx).
+function marketplaceLabel(marketplace: string): string {
+  if (marketplace === "EBAY_GB") return "eBay UK";
+  if (marketplace === "EBAY_US") return "eBay US";
+  return marketplace;
+}
+
 const NAV_GROUPS: {
   key: string;
   label: string | null;
@@ -248,6 +261,11 @@ export default function AppShell({
               <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                 {currentStore?.name ?? (storesLoading ? "Loading…" : "No store yet")}
               </span>
+              {currentStore && (
+                <span className="lj-badge lj-badge-neutral plain" style={{ flex: "0 0 auto" }}>
+                  {marketplaceLabel(currentStore.marketplace)}
+                </span>
+              )}
             </span>
             <IconChevronDown />
           </button>
@@ -266,6 +284,9 @@ export default function AppShell({
                     <IconStore />
                     <span style={{ flex: 1, textAlign: "left", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                       {s.name}
+                    </span>
+                    <span className="lj-badge lj-badge-neutral plain" style={{ flex: "0 0 auto" }}>
+                      {marketplaceLabel(s.marketplace)}
                     </span>
                     {currentStore?.id === s.id && <IconCheck />}
                   </button>

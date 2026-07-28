@@ -671,8 +671,8 @@ export default function InventoryPage() {
                                   {it.source === "listjet" && it.run_item_id && (
                                     <button
                                       type="button"
-                                      className="lj-link-quiet"
-                                      style={{ fontSize: "var(--lj-fs-sm)", marginRight: "var(--lj-s3)" }}
+                                      className="lj-btn lj-btn-outline lj-btn-sm"
+                                      style={{ marginRight: "var(--lj-s3)" }}
                                       onClick={() => setEditingCsvFor(it)}
                                     >
                                       <IconFile /> Edit via CSV

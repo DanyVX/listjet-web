@@ -964,6 +964,21 @@ export default function Tool() {
             </div>
           )}
 
+          {currentStore && (
+            <div
+              className="lj-caption"
+              style={{ display: "flex", alignItems: "center", gap: "var(--lj-s2)", marginBottom: "var(--lj-s2)" }}
+            >
+              Generating for
+              <strong style={{ color: "var(--lj-ink)" }}>{currentStore.name}</strong>
+              <span className="lj-badge lj-badge-neutral plain">
+                {currentStore.marketplace === "EBAY_GB" ? "eBay UK" : currentStore.marketplace === "EBAY_US" ? "eBay US" : currentStore.marketplace}
+              </span>
+              <span className="lj-toolbar-spacer" />
+              <a href="/stores" className="lj-link-quiet">Switch store</a>
+            </div>
+          )}
+
           <div className="lj-card lj-composer-card">
             {/* ── Tab rail: the whole setup split into blocks so no single
                  screen is overwhelming. Each tab shows a check once its
@@ -1194,12 +1209,14 @@ export default function Tool() {
                 <div className="lj-form-row">
                   <div className="lj-field">
                     <label className="lj-field-label" htmlFor="gen-site">
-                      Marketplace
+                      {currentStore && currentStore.country !== "US" ? "Marketplace" : "Listing category"}
                       {(!currentStore || currentStore.country === "US") && (
-                        <Tooltip label="Marketplace site">
-                          Which eBay category set to build listings for. eBay Motors uses
-                          auto-parts-specific fields like ConditionID and fitment; general
-                          eBay covers everything else.
+                        <Tooltip label="Listing category">
+                          Which eBay category set to build listings for — not which
+                          marketplace. eBay Motors uses auto-parts-specific fields like
+                          ConditionID and fitment; general eBay covers everything else. To
+                          list on a different marketplace (e.g. eBay UK), switch stores —
+                          the marketplace is set per store, not here.
                         </Tooltip>
                       )}
                     </label>
