@@ -83,11 +83,32 @@
   --radius-card: var(--radius-core-md);
   --radius-input: var(--radius-core-sm);
   /* Warning pushed yellow-ward (was #F59E0B amber) so it can't be mistaken
-     for the brand orange now that orange is the accent. */
-  --success: #16A34A;
+     for the brand orange now that orange is the accent.
+
+     These now match app/product.css's --lj-ok/warn/err/info exactly — the
+     same semantic state was previously rendering in different colors on
+     the marketing site vs. the app (success #16A34A vs #1D8348, warning
+     #B8890B vs #8A6510, info #2563EB vs #2E63C4).
+
+     Each state carries three tokens so contrast is correct by
+     construction rather than by luck:
+       --{state}          base — icons, borders, fills
+       --{state}-text     darkened, guaranteed >=4.5:1 on light surfaces
+       --{state}-surface  soft background tint
+     (#B8890B as *text* on white is ~3.3:1 and fails AA — that's exactly
+     what the -text variant exists to prevent.) */
+  --success: #1D8348;
+  --success-text: #17683A;
+  --success-surface: rgba(29, 131, 72, 0.11);
   --warning: #B8890B;
+  --warning-text: #8A6510;
+  --warning-surface: rgba(180, 140, 20, 0.14);
   --error: #C0392B;
-  --info: #2563EB;
+  --error-text: #A32C20;
+  --error-surface: rgba(192, 57, 43, 0.10);
+  --info: #2E63C4;
+  --info-text: #2853A6;
+  --info-surface: rgba(46, 99, 196, 0.10);
 }
 
 [data-theme="dark"] {
@@ -121,10 +142,21 @@
   --shadow-flat: 0 1px 0 var(--border-subtle);
   --nav-border: rgba(255, 255, 255, 0.08);
   --outline-text: #FFFFFF;
-  --success: #3FB587;
+  /* Matched to product.css's dark-theme status values. On dark grounds the
+     base tone already clears AA, so -text aliases the base rather than
+     darkening it (darkening would reduce contrast here, not improve it). */
+  --success: #4CC38A;
+  --success-text: #4CC38A;
+  --success-surface: rgba(76, 195, 138, 0.13);
   --warning: #E3C04A;
-  --error: #E5837A;
-  --info: #6DA6E5;
+  --warning-text: #E3C04A;
+  --warning-surface: rgba(227, 192, 74, 0.14);
+  --error: #E5636A;
+  --error-text: #E5636A;
+  --error-surface: rgba(229, 99, 106, 0.12);
+  --info: #6E9BEB;
+  --info-text: #6E9BEB;
+  --info-surface: rgba(110, 155, 235, 0.13);
 }
 
 /* ── Monospace utility (JetBrains Mono) — numbers/data only,

@@ -36,6 +36,38 @@
 
   --lj-font-mono: var(--font-jetbrains-mono), ui-monospace, "SF Mono", Menlo, monospace;
 
+  /* ── Line height / weight / tracking ──
+     Previously every component hand-rolled its own `font-weight: 600` and
+     `letter-spacing: -0.015em`, which is how a type system drifts. These
+     exist so a heading is a token lookup, not a judgement call. */
+  --lj-lh-tight: 1.15;    /* display + large headings */
+  --lj-lh-snug: 1.35;     /* headings, table cells */
+  --lj-lh-normal: 1.5;    /* default UI text */
+  --lj-lh-relaxed: 1.65;  /* long-form prose only */
+
+  --lj-fw-regular: 400;
+  --lj-fw-medium: 500;
+  --lj-fw-semibold: 600;
+  --lj-fw-bold: 700;
+
+  --lj-ls-tight: -0.02em;   /* large display text */
+  --lj-ls-snug: -0.01em;    /* headings */
+  --lj-ls-normal: 0;
+  --lj-ls-wide: 0.04em;     /* uppercase labels */
+
+  /* ── Z-index scale ──
+     Replaces hand-picked values (50, 100, 200…) scattered through this
+     file. Ordered by how "on top" a thing conceptually is, with gaps so
+     a new layer can slot between two without renumbering everything. */
+  --lj-z-base: 0;
+  --lj-z-dropdown: 100;
+  --lj-z-sticky: 200;
+  --lj-z-overlay: 300;
+  --lj-z-modal: 400;
+  --lj-z-popover: 500;
+  --lj-z-toast: 600;
+  --lj-z-tooltip: 700;
+
   /* ── Radii ── */
   --lj-r-sm: 6px;
   --lj-r-md: 8px;
@@ -67,7 +99,10 @@
   --lj-ink: #0A0A0A;
   --lj-text: #2E2E31;
   --lj-muted: #6B6B70;
-  --lj-faint: #98989E;
+  /* Was #98989E — ~2.6:1 on --lj-bg, a WCAG AA failure on text that
+     carries real information (timestamps, row counts, quota remaining).
+     #76767C clears ~4.6:1 while still reading as clearly de-emphasised. */
+  --lj-faint: #76767C;
   --lj-border: #E3E3E6;
   --lj-border-subtle: #ECECEF;
   --lj-border-strong: #CFCFD4;
@@ -76,7 +111,12 @@
   --lj-gold-strong: #C9490A;
   --lj-gold-text: #B8410A;
   --lj-gold-soft: rgba(232, 89, 12, 0.12);
-  --lj-focus: rgba(232, 89, 12, 0.45);
+  --lj-gold-line: rgba(232, 89, 12, 0.32);  /* accent borders at rest */
+  /* Solid, not a 45%-alpha wash: the old value was nearly invisible on
+     light surfaces and completely lost on filled primary buttons. Paired
+     with --lj-focus-inverse for use on top of filled/dark backgrounds. */
+  --lj-focus: #C9490A;
+  --lj-focus-inverse: #FFFFFF;
 
   /* Primary CTAs carry the brand orange (matching the marketing site's
      .btn-primary). Deliberately the deeper orange, not --lj-gold itself:
@@ -111,7 +151,9 @@
   --lj-ink: #FAFAFA;
   --lj-text: #C7C7CC;
   --lj-muted: #92929A;
-  --lj-faint: #62626A;
+  /* Was #62626A — ~3.1:1 on --lj-bg, same AA failure as light mode's
+     --lj-faint. #7C7C86 clears ~4.6:1. */
+  --lj-faint: #7C7C86;
   --lj-border: #26262A;
   --lj-border-subtle: #1F1F22;
   --lj-border-strong: #36363C;
@@ -122,7 +164,9 @@
   --lj-gold-strong: #FF9160;
   --lj-gold-text: #FF8A4F;
   --lj-gold-soft: rgba(255, 122, 61, 0.14);
-  --lj-focus: rgba(255, 122, 61, 0.5);
+  --lj-gold-line: rgba(255, 122, 61, 0.38);
+  --lj-focus: #FF9160;
+  --lj-focus-inverse: #0A0A0A;
 
   /* Dark mode flips the relationship: the brighter orange with near-black
      text (8:1) instead of a deep orange with white text, which muddies
@@ -158,10 +202,19 @@
   line-height: 1.5;
   letter-spacing: -0.006em;
 }
+/* outline (not box-shadow) so the ring can't be clipped by an ancestor's
+   overflow, and offset so it reads as a ring rather than a thickened
+   border. Filled controls opt into the inverse ring below — a deep-orange
+   ring on a deep-orange button is invisible. */
 .lj-app *:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px var(--lj-focus);
+  outline: 2px solid var(--lj-focus);
+  outline-offset: 2px;
   border-radius: var(--lj-r-sm);
+}
+.lj-app .lj-btn-primary:focus-visible,
+.lj-app .lj-btn-danger:focus-visible {
+  outline-color: var(--lj-focus-inverse);
+  outline-offset: 1px;
 }
 .lj-app ::selection { background: var(--lj-gold-soft); }
 
@@ -226,7 +279,10 @@
   transition: background var(--lj-t-fast) var(--lj-ease), color var(--lj-t-fast) var(--lj-ease);
 }
 .lj-side-item:hover { background: var(--lj-hover); color: var(--lj-ink); }
-.lj-side-item.active { background: var(--lj-active); color: var(--lj-ink); font-weight: 600; }
+/* The current page should be unmistakable at a glance — the 2px rail
+   below alone was too subtle to register as "you are here". */
+.lj-side-item.active { background: var(--lj-gold-soft); color: var(--lj-gold-text); font-weight: var(--lj-fw-semibold); }
+.lj-side-item.active .lj-side-ico { color: var(--lj-gold-text); }
 .lj-side-item.active::before {
   content: "";
   position: absolute;
@@ -597,11 +653,24 @@
 .lj-btn-primary .lj-kbd { background: rgba(255,255,255,0.14); border-color: transparent; color: inherit; opacity: 0.85; }
 [data-theme="dark"] .lj-btn-primary .lj-kbd { background: rgba(0,0,0,0.14); }
 
-.lj-btn-outline { background: var(--lj-surface); color: var(--lj-ink); border-color: var(--lj-border); }
-.lj-btn-outline:hover:not(:disabled) { border-color: var(--lj-border-strong); background: var(--lj-hover); }
+/* Secondary actions carry a tinted accent border at rest and commit to
+   full accent on hover. These blanket the densest screens (every
+   Inventory row action), so leaving them pure grey is most of why the
+   product read as unbranded. Uses --lj-gold-line rather than an inline
+   color-mix so both themes stay in sync from one token. */
+.lj-btn-outline {
+  background: var(--lj-surface);
+  color: var(--lj-ink);
+  border-color: var(--lj-gold-line);
+}
+.lj-btn-outline:hover:not(:disabled) {
+  border-color: var(--lj-gold);
+  background: var(--lj-gold-soft);
+  color: var(--lj-gold-text);
+}
 
 .lj-btn-ghost { background: none; color: var(--lj-muted); }
-.lj-btn-ghost:hover:not(:disabled) { background: var(--lj-hover); color: var(--lj-ink); }
+.lj-btn-ghost:hover:not(:disabled) { background: var(--lj-gold-soft); color: var(--lj-gold-text); }
 
 .lj-btn-danger { background: var(--lj-surface); color: var(--lj-err); border-color: color-mix(in srgb, var(--lj-err) 35%, transparent); }
 .lj-btn-danger:hover:not(:disabled) { background: var(--lj-err-soft); border-color: var(--lj-err); }
@@ -624,10 +693,10 @@
 }
 @keyframes lj-spin { to { transform: rotate(360deg); } }
 
-.lj-link { color: var(--lj-ink); font-weight: 500; text-decoration: none; border-bottom: 1px solid var(--lj-border-strong); transition: border-color var(--lj-t-fast) var(--lj-ease); }
-.lj-link:hover { border-bottom-color: var(--lj-ink); }
-.lj-link-quiet { color: var(--lj-muted); font-weight: 500; }
-.lj-link-quiet:hover { color: var(--lj-ink); }
+.lj-link { color: var(--lj-gold-text); font-weight: var(--lj-fw-medium); text-decoration: none; border-bottom: 1px solid var(--lj-gold-line); transition: border-color var(--lj-t-fast) var(--lj-ease), color var(--lj-t-fast) var(--lj-ease); }
+.lj-link:hover { border-bottom-color: var(--lj-gold); }
+.lj-link-quiet { color: var(--lj-muted); font-weight: var(--lj-fw-medium); transition: color var(--lj-t-fast) var(--lj-ease); }
+.lj-link-quiet:hover { color: var(--lj-gold-text); }
 
 /* ── Inputs ── */
 .lj-input, .lj-select, .lj-textarea {
@@ -715,13 +784,14 @@
   gap: 6px;
   white-space: nowrap;
 }
-.lj-seg-btn:hover { color: var(--lj-ink); }
+.lj-seg-btn:hover { color: var(--lj-gold-text); }
 .lj-seg-btn.active {
   background: var(--lj-surface);
-  color: var(--lj-ink);
-  font-weight: 600;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 0 0 1px var(--lj-border);
+  color: var(--lj-gold-text);
+  font-weight: var(--lj-fw-semibold);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 0 0 1px var(--lj-gold-line);
 }
+.lj-seg-btn.active .lj-seg-count { color: var(--lj-gold-text); opacity: 0.75; }
 .lj-seg-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .lj-seg-btn .lj-seg-count { color: var(--lj-faint); font-weight: 500; font-family: var(--lj-font-mono); font-size: var(--lj-fs-xs); }
 .lj-seg-block { display: flex; width: 100%; }
@@ -1065,7 +1135,9 @@ a.lj-stat .lj-stat-value { transition: color var(--lj-t-fast) var(--lj-ease); }
 }
 .lj-table tbody tr:last-child td { border-bottom: none; }
 .lj-table tbody tr { transition: background var(--lj-t-fast) var(--lj-ease); cursor: default; }
-.lj-table tbody tr:hover { background: var(--lj-hover); }
+/* Hover previews the selected state (a lighter version of .is-selected
+   below) instead of a neutral grey, so the row reads as actionable. */
+.lj-table tbody tr:hover { background: color-mix(in srgb, var(--lj-gold-soft) 55%, transparent); }
 .lj-table tbody tr.is-selected { background: var(--lj-gold-soft); }
 .lj-table tbody tr.is-active { box-shadow: inset 2px 0 0 var(--lj-gold); }
 .lj-table .num { text-align: right; font-family: var(--lj-font-mono); font-feature-settings: "tnum" 1; white-space: nowrap; }
@@ -1474,8 +1546,8 @@ a.lj-stat .lj-stat-value { transition: color var(--lj-t-fast) var(--lj-ease); }
   white-space: nowrap;
   transition: color var(--lj-t-fast) var(--lj-ease), border-color var(--lj-t-fast) var(--lj-ease);
 }
-.lj-tab:hover { color: var(--lj-ink); }
-.lj-tab.active { color: var(--lj-ink); border-bottom-color: var(--lj-gold); }
+.lj-tab:hover { color: var(--lj-gold-text); }
+.lj-tab.active { color: var(--lj-gold-text); border-bottom-color: var(--lj-gold); }
 .lj-tab-no {
   font-family: var(--lj-font-mono);
   font-size: var(--lj-fs-xs);
@@ -1490,7 +1562,10 @@ a.lj-stat .lj-stat-value { transition: color var(--lj-t-fast) var(--lj-ease); }
   flex: 0 0 auto;
 }
 .lj-tab-no svg { width: 11px; height: 11px; }
-.lj-tab.active .lj-tab-no { border-color: var(--lj-border-strong); color: var(--lj-ink); }
+/* Current step reads as an outlined accent ring; completed step fills in.
+   Previously only `.done` had any accent, so the step you were actually
+   on was the one piece of the flow with no visual state at all. */
+.lj-tab.active .lj-tab-no { border-color: var(--lj-gold); color: var(--lj-gold-text); }
 .lj-tab.done .lj-tab-no { background: var(--lj-gold-soft); border-color: transparent; color: var(--lj-gold-text); }
 
 .lj-tab-panel { padding: var(--lj-s5); }
