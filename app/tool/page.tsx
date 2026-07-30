@@ -222,6 +222,12 @@ export default function Tool() {
   // second download button click (tracking CSV after eBay CSV, or vice
   // versa) shouldn't insert duplicate history rows.
   const recordedRef = useRef(false);
+  // A generation now lands on a *review* screen, not a finished export.
+  // The CSV is only committed — saved to history/Inventory/Storage and
+  // offered for download — once the user presses "Generate CSV". Until
+  // then a title edit is still freely changeable, which is the whole
+  // point of the review step.
+  const [exported, setExported] = useState(false);
   const { state, start, cancel, reset } = useGenerationStream();
 
   // Logged-in user id — scopes the autosave draft so one person's in-progress
@@ -466,6 +472,7 @@ export default function Tool() {
     setFocusedRow(null);
     setTitleEdits({});
     recordedRef.current = false;
+    setExported(false);
 
     const itemIds = readyItems.map((q) => q.id);
     const problems: string[] = [];
@@ -748,12 +755,28 @@ export default function Tool() {
     URL.revokeObjectURL(url);
   }
 
-  // The actual "finalize" moment — this is when a run's title edits become
-  // permanent (see recordedRef above for why recordRun moved here instead
-  // of firing automatically the instant generation succeeded).
-  function finalizeAndDownload(file?: CsvFile, titleColumn?: "Title" | "ITEM TITLE", skuColumn?: "CustomLabel" | "SKU") {
-    if (state.result?.status === "success") recordRun(state.result);
-    download(file, titleColumn, skuColumn);
+  // Counts only titles that actually DIFFER from what was generated —
+  // typing and then undoing leaves a key in titleEdits, so a plain
+  // Object.keys() length would over-report.
+  const editedTitleCount = (state.result?.listings ?? []).filter(
+    (l) => titleEdits[l.sku] !== undefined && titleEdits[l.sku] !== l.title
+  ).length;
+
+  // The explicit commit step. Generation produces a *preview*; this is what
+  // turns it into an export — saving the run to history/Inventory and
+  // uploading the CSV (with whatever titles are on screen right now) to
+  // Storage, then revealing the download buttons. Downloads themselves stay
+  // live against titleEdits, so a title changed after this still lands in
+  // the next downloaded file.
+  function generateCsv() {
+    if (state.result?.status !== "success") return;
+    recordRun(state.result);
+    setExported(true);
+    showToast(
+      editedTitleCount > 0
+        ? `CSV built with ${editedTitleCount} edited title${editedTitleCount === 1 ? "" : "s"}`
+        : "CSV built — ready to download"
+    );
   }
 
   const showRestoreBanner = !!restored && !restoreBannerDismissed && !state.running && !state.result;
@@ -916,8 +939,11 @@ export default function Tool() {
               <SuccessScreen
                 result={state.result}
                 state={state}
-                onDownloadEbay={() => finalizeAndDownload(state.result?.ebay_csv, "Title", "CustomLabel")}
-                onDownloadTracking={() => finalizeAndDownload(state.result?.tracking_csv, "ITEM TITLE", "SKU")}
+                exported={exported}
+                editedCount={editedTitleCount}
+                onGenerateCsv={generateCsv}
+                onDownloadEbay={() => download(state.result?.ebay_csv, "Title", "CustomLabel")}
+                onDownloadTracking={() => download(state.result?.tracking_csv, "ITEM TITLE", "SKU")}
               />
               {state.result.validation && (
                 <ValidationPanel validation={state.result.validation} onNavigateToRow={setFocusedRow} />

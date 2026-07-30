@@ -21,11 +21,19 @@ function fmtDuration(ms: number): string {
 export default function SuccessScreen({
   result,
   state,
+  exported,
+  editedCount,
+  onGenerateCsv,
   onDownloadEbay,
   onDownloadTracking,
 }: {
   result: GenerationResult;
   state: GenerationState;
+  /** False until the user explicitly commits the batch via "Generate CSV". */
+  exported: boolean;
+  /** How many titles have been edited in the review table, for the CTA hint. */
+  editedCount: number;
+  onGenerateCsv: () => void;
   onDownloadEbay: () => void;
   onDownloadTracking: () => void;
 }) {
@@ -37,7 +45,11 @@ export default function SuccessScreen({
     { value: String(result.rows ?? 0), label: "Listings" },
     { value: String(validation?.warning_count ?? 0), label: "Warnings", tone: (validation?.warning_count ?? 0) > 0 ? "warn" : undefined },
     { value: String(validation?.critical_count ?? 0), label: "Critical", tone: (validation?.critical_count ?? 0) > 0 ? "err" : undefined },
-    { value: fmtBytes(result.ebay_csv?.size_bytes), label: "CSV size" },
+    // Before export the CSV hasn't been committed yet, so quoting a byte
+    // size would be claiming a file exists that the user hasn't asked for.
+    ...(exported
+      ? [{ value: fmtBytes(result.ebay_csv?.size_bytes), label: "CSV size" }]
+      : []),
     { value: genTime !== null ? fmtDuration(genTime) : "—", label: "Gen. time" },
     { value: `$${(result.total_value ?? 0).toLocaleString()}`, label: "Total value" },
   ];
@@ -48,7 +60,9 @@ export default function SuccessScreen({
         <div className="lj-result-head">
           <span className="lj-result-check"><IconCheck /></span>
           <div>
-            <div className="lj-result-title">Export complete</div>
+            <div className="lj-result-title">
+              {exported ? "CSV ready to download" : "Preview ready — review before exporting"}
+            </div>
             <div className="lj-result-sub">
               {result.rows} listing{result.rows === 1 ? "" : "s"} built for &ldquo;{result.keyword}&rdquo; from {result.supplier}.
             </div>
@@ -76,19 +90,25 @@ export default function SuccessScreen({
         <div className={`lj-banner ${readyToUpload ? "lj-banner-ok" : "lj-banner-err"}`} style={{ marginBottom: 0 }}>
           <span className="lj-banner-dot" />
           <div className="lj-banner-body">
-            {readyToUpload ? (
-              <>
-                <strong>Ready for eBay upload.</strong> This batch passed validation — review the
-                listings below and edit any titles first, then download and upload the eBay CSV to{" "}
-                <a href="https://www.ebay.com/sh/reports/uploads" target="_blank" rel="noreferrer" className="lj-link">
-                  ebay.com/sh/reports/uploads
-                </a>. Keep the tracking CSV for your records.
-              </>
-            ) : (
+            {!readyToUpload ? (
               <>
                 <strong>Not upload-ready yet.</strong> {validation?.critical_count} critical issue
                 {validation?.critical_count === 1 ? "" : "s"} would likely cause eBay to reject some rows — review
-                the readiness report below before uploading.
+                the readiness report below before exporting.
+              </>
+            ) : exported ? (
+              <>
+                <strong>Ready for eBay upload.</strong> Upload the eBay CSV to{" "}
+                <a href="https://www.ebay.com/sh/reports/uploads" target="_blank" rel="noreferrer" className="lj-link">
+                  ebay.com/sh/reports/uploads
+                </a>. Keep the tracking CSV for your records. Titles below stay editable — any
+                further edit is picked up the next time you download.
+              </>
+            ) : (
+              <>
+                <strong>Nothing has been exported yet.</strong> Review the listings below — titles are
+                editable, and the character count shows eBay&apos;s 80-character limit. When you&apos;re
+                happy, press <strong>Generate CSV</strong> to build the file from exactly what you see.
               </>
             )}
           </div>
@@ -96,12 +116,27 @@ export default function SuccessScreen({
       </div>
 
       <div className="lj-card-foot">
-        <button className="lj-btn lj-btn-primary" onClick={onDownloadEbay}>
-          <IconDownload /> Download eBay CSV
-        </button>
-        <button className="lj-btn lj-btn-outline" onClick={onDownloadTracking}>
-          Download tracking CSV
-        </button>
+        {exported ? (
+          <>
+            <button className="lj-btn lj-btn-primary" onClick={onDownloadEbay}>
+              <IconDownload /> Download eBay CSV
+            </button>
+            <button className="lj-btn lj-btn-outline" onClick={onDownloadTracking}>
+              Download tracking CSV
+            </button>
+          </>
+        ) : (
+          <>
+            <button className="lj-btn lj-btn-primary" onClick={onGenerateCsv}>
+              Generate CSV
+            </button>
+            <span className="lj-caption">
+              {editedCount > 0
+                ? `${editedCount} title${editedCount === 1 ? "" : "s"} edited — the CSV will use your edits.`
+                : "Builds the file from the listings below, including any edits you make."}
+            </span>
+          </>
+        )}
       </div>
 
       <div className="lj-card-section">

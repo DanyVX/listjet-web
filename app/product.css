@@ -14,6 +14,7 @@
 
 :root {
   /* ── Spacing scale (4pt grid) ── */
+  --lj-s0: 0;
   --lj-s1: 4px;
   --lj-s2: 8px;
   --lj-s3: 12px;
@@ -33,6 +34,7 @@
   --lj-fs-xl: 1rem;       /* 16 — page titles */
   --lj-fs-2xl: 1.25rem;   /* 20 — key numbers */
   --lj-fs-3xl: 1.5rem;    /* 24 — hero numbers */
+  --lj-fs-4xl: 2rem;      /* 32 — marketing hero only */
 
   --lj-font-mono: var(--font-jetbrains-mono), ui-monospace, "SF Mono", Menlo, monospace;
 
@@ -69,10 +71,11 @@
   --lj-z-tooltip: 700;
 
   /* ── Radii ── */
-  --lj-r-sm: 6px;
-  --lj-r-md: 8px;
-  --lj-r-lg: 10px;
-  --lj-r-full: 999px;
+  --lj-r-xs: 4px;      /* badges, tags, chips */
+  --lj-r-sm: 6px;      /* inputs, small buttons */
+  --lj-r-md: 8px;      /* cards, panels */
+  --lj-r-lg: 12px;     /* modals, large containers */
+  --lj-r-full: 999px;  /* pills, avatars */
 
   /* ── Motion ── */
   --lj-t-fast: 100ms;
@@ -84,6 +87,7 @@
   /* ── Layout ── */
   --lj-sidebar-w: 232px;
   --lj-header-h: 48px;
+  --lj-content-max: 1280px;
 
   /* ── Light theme ── */
   /* Brand palette: orange / black / white. Neutrals are true greys (no
@@ -96,6 +100,7 @@
   --lj-inset: #F0F0F2;
   --lj-hover: rgba(10, 10, 10, 0.045);
   --lj-active: rgba(10, 10, 10, 0.07);
+  --lj-scrim: rgba(10, 10, 10, 0.45);  /* modal/drawer backdrop */
   --lj-ink: #0A0A0A;
   --lj-text: #2E2E31;
   --lj-muted: #6B6B70;
@@ -117,6 +122,8 @@
      with --lj-focus-inverse for use on top of filled/dark backgrounds. */
   --lj-focus: #C9490A;
   --lj-focus-inverse: #FFFFFF;
+  --lj-focus-width: 2px;
+  --lj-focus-offset: 2px;
 
   /* Primary CTAs carry the brand orange (matching the marketing site's
      .btn-primary). Deliberately the deeper orange, not --lj-gold itself:
@@ -148,12 +155,18 @@
   --lj-inset: #1C1C1F;
   --lj-hover: rgba(255, 255, 255, 0.05);
   --lj-active: rgba(255, 255, 255, 0.08);
+  --lj-scrim: rgba(0, 0, 0, 0.65);
   --lj-ink: #FAFAFA;
   --lj-text: #C7C7CC;
   --lj-muted: #92929A;
-  /* Was #62626A — ~3.1:1 on --lj-bg, same AA failure as light mode's
-     --lj-faint. #7C7C86 clears ~4.6:1. */
-  --lj-faint: #7C7C86;
+  /* #62626A → #7C7C86 → #8A8A94. The middle value still failed AA against
+     the raised surfaces (4.45 on --lj-surface, 4.12 on --lj-inset) — it
+     only cleared against --lj-bg. #8A8A94 clears on all three (5.0 worst
+     case), which matters because faint text sits inside cards far more
+     often than directly on the page ground. */
+  --lj-faint: #8A8A94;
+  /* Non-interactive only — never for text a user has to read. */
+  --lj-disabled: #5A5A62;
   --lj-border: #26262A;
   --lj-border-subtle: #1F1F22;
   --lj-border-strong: #36363C;
@@ -192,6 +205,25 @@
    App frame
    ════════════════════════════════════════════════════════════════════ */
 
+/* Token-level motion kill switch. The ~25 per-component reduced-motion
+   rules further down stay (they null out specific keyframes), but this
+   means any NEW component inherits the behaviour instead of needing its
+   own opt-in — which is how the existing ones came to be written one at
+   a time in the first place. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --lj-t-fast: 0ms;
+    --lj-t-base: 0ms;
+    --lj-t-slow: 0ms;
+  }
+  .lj-app *, .lj-app *::before, .lj-app *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 .lj-app {
   display: grid;
   grid-template-columns: var(--lj-sidebar-w) 1fr;
@@ -207,8 +239,8 @@
    border. Filled controls opt into the inverse ring below — a deep-orange
    ring on a deep-orange button is invisible. */
 .lj-app *:focus-visible {
-  outline: 2px solid var(--lj-focus);
-  outline-offset: 2px;
+  outline: var(--lj-focus-width) solid var(--lj-focus);
+  outline-offset: var(--lj-focus-offset);
   border-radius: var(--lj-r-sm);
 }
 .lj-app .lj-btn-primary:focus-visible,
@@ -578,7 +610,7 @@
 
 /* ── Mobile shell ── */
 .lj-menu-toggle { display: none; }
-.lj-scrim { position: fixed; inset: 0; background: rgba(10, 10, 10, 0.45); z-index: 55; }
+.lj-scrim { position: fixed; inset: 0; background: var(--lj-scrim); z-index: 55; }
 @media (max-width: 900px) {
   .lj-app { grid-template-columns: 1fr; }
   .lj-sidebar {
