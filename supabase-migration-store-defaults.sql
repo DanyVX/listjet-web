@@ -35,3 +35,18 @@ comment on column stores.generation_defaults is
 -- `authenticated` here so the browser could write this column directly
 -- would open every other column on the row to client-side writes too,
 -- including `status`. Defaults are saved via PATCH /api/stores instead.
+
+-- ─────────────────────────────────────────────────────────────
+-- Welcome-email idempotency
+-- ─────────────────────────────────────────────────────────────
+-- The welcome email is triggered by the client after signup (there's no
+-- server-side hook on Supabase Auth signup we control), so the trigger
+-- can fire more than once — a double-submit, a retried request, or a
+-- customer signing up, bouncing, and coming back.
+--
+-- A timestamp rather than a boolean: knowing WHEN it went out is what
+-- lets you answer "did this customer ever actually receive anything?"
+-- when they say they got no email. Set only after a successful send, so
+-- a provider outage leaves it null and the next attempt retries.
+alter table users
+  add column if not exists welcome_email_sent_at timestamptz;

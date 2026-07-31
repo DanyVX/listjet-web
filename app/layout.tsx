@@ -4,6 +4,7 @@ import "./globals.css";
 import ScrollProgress from "@/components/ScrollProgress";
 import { SITE_URL } from "@/lib/site";
 import { StoreProvider } from "@/lib/StoreContext";
+import SupportChat from "@/components/SupportChat";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -100,6 +101,7 @@ export default function RootLayout({
         <StoreProvider>
           <div id="main">{children}</div>
         </StoreProvider>
+        <SupportChat />
       </body>
     </html>
   );

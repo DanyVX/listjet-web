@@ -1,8 +1,14 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import crypto from "crypto";
 import { planFromPriceId } from "@/lib/paddle";
 import { reportError } from "@/lib/observability";
+import { PLAN_INFO, PLAN_LIMITS } from "@/lib/plans";
+import {
+  sendUpgradeEmail,
+  sendPaymentFailedEmail,
+  sendCanceledEmail,
+} from "@/lib/email";
 
 /**
  * Paddle Billing webhook endpoint.
@@ -131,6 +137,40 @@ export async function POST(req: NextRequest) {
     reportError("Paddle webhook missing event_id — cannot dedupe", { type, subId: data.id });
   }
 
+  /*
+   * Lifecycle email, fired via after() so it runs once the 200 is already
+   * on its way back to Paddle. This is the money path: a slow or failing
+   * mail provider must never turn a successful entitlement update into a
+   * webhook timeout, which Paddle would retry and (thanks to the
+   * idempotency guard above) silently drop.
+   *
+   * Looks the address up from auth rather than trusting the event, since
+   * Paddle's customer email and the ListJet account email can differ.
+   */
+  function notify(uid: string, sendFn: (email: string) => Promise<boolean>) {
+    after(async () => {
+      try {
+        const { data: authUser } = await supabase.auth.admin.getUserById(uid);
+        const email = authUser?.user?.email;
+        if (email) await sendFn(email);
+      } catch (err) {
+        reportError("lifecycle email failed", err, { userId: uid });
+      }
+    });
+  }
+
+  // Snapshot before any update: every email below is sent on a TRANSITION,
+  // not on a state. subscription.updated fires for unrelated changes (card
+  // swap, quantity change) and arrives with status 'active' each time —
+  // without this, every one of those would re-send the upgrade email.
+  const { data: previous } = await supabase
+    .from("users")
+    .select("plan, stripe_subscription_status")
+    .eq("id", userId)
+    .single();
+  const previousPlan = previous?.plan ?? "none";
+  const previousStatus = previous?.stripe_subscription_status ?? null;
+
   if (type === "subscription.activated" || type === "subscription.updated") {
     const priceId = data.items?.[0]?.price?.id ?? "";
     const plan = planFromPriceId(priceId);
@@ -181,6 +221,13 @@ export async function POST(req: NextRequest) {
         reportError("Supabase update failed", error);
         return NextResponse.json({ error: "DB update failed" }, { status: 500 });
       }
+      // Only on the transition into active — a subscription.updated for an
+      // unrelated field (a card change, a quantity change) also arrives
+      // with status 'active', and re-sending the welcome each time would
+      // be spam.
+      if (previousPlan !== plan) {
+        notify(userId, (email) => sendUpgradeEmail(email, PLAN_INFO[plan].name, PLAN_LIMITS[plan]));
+      }
     } else if (["paused", "past_due"].includes(status)) {
       // Grace period. past_due is ONE failed card charge — Paddle will retry
       // it over the following days, and most recover. Downgrading instantly
@@ -199,6 +246,12 @@ export async function POST(req: NextRequest) {
         reportError("Supabase status update failed", error);
         return NextResponse.json({ error: "DB update failed" }, { status: 500 });
       }
+      // The highest-value email in the set: an unnoticed past_due becomes
+      // an involuntary cancellation, which is the cheapest churn there is
+      // to prevent.
+      if (status === "past_due" && previousStatus !== "past_due") {
+        notify(userId, sendPaymentFailedEmail);
+      }
     } else if (status === "canceled") {
       // Drop back to the Free tier's single-store allowance. Existing
       // stores beyond that are left intact (not deleted) — process-listings
@@ -213,6 +266,7 @@ export async function POST(req: NextRequest) {
         reportError("Supabase downgrade failed", error);
         return NextResponse.json({ error: "DB update failed" }, { status: 500 });
       }
+      if (previousPlan !== "none") notify(userId, sendCanceledEmail);
     }
   }
 
@@ -225,6 +279,7 @@ export async function POST(req: NextRequest) {
       reportError("Supabase cancel downgrade failed", error);
       return NextResponse.json({ error: "DB update failed" }, { status: 500 });
     }
+    if (previousPlan !== "none") notify(userId, sendCanceledEmail);
   }
 
   return NextResponse.json({ received: true });
