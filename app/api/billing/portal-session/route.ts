@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
 import { PADDLE_API_HOST } from "@/lib/paddle";
+import { reportError } from "@/lib/observability";
 
 /**
  * POST /api/billing/portal-session
@@ -91,7 +92,7 @@ export async function POST(req: NextRequest) {
     const data = await res.json().catch(() => ({}));
 
     if (!res.ok) {
-      console.error("Paddle portal-session failed", { status: res.status, data });
+      reportError("Paddle portal-session failed", { status: res.status, data });
       return NextResponse.json(
         { error: "Couldn't open the payment portal. Please try again or contact support." },
         { status: 502 }
@@ -112,7 +113,7 @@ export async function POST(req: NextRequest) {
     const url = subLink || payload.data?.urls?.general?.overview;
 
     if (!url) {
-      console.error("Paddle portal-session response missing a usable URL", data);
+      reportError("Paddle portal-session response missing a usable URL", data);
       return NextResponse.json(
         { error: "Couldn't open the payment portal. Please try again or contact support." },
         { status: 502 }

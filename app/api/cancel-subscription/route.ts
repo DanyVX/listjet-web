@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
+import { reportError } from "@/lib/observability";
 
 /**
  * POST /api/cancel-subscription
@@ -74,7 +75,7 @@ export async function POST(req: NextRequest) {
     const data = await res.json().catch(() => ({}));
 
     if (!res.ok) {
-      console.error("Paddle cancel failed", { status: res.status, data });
+      reportError("Paddle cancel failed", { status: res.status, data });
       return NextResponse.json(
         { error: "Couldn't cancel your subscription. Please try again or contact support." },
         { status: 502 }

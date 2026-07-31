@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
 import { PADDLE_API_HOST, PADDLE_PRICE_IDS } from "@/lib/paddle";
 import type { PlanId } from "@/lib/plans";
+import { reportError } from "@/lib/observability";
 
 /*
  * /api/update-store-quantity
@@ -85,7 +86,7 @@ export async function POST(req: NextRequest) {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      console.error("Paddle subscription update failed", { status: res.status, data });
+      reportError("Paddle subscription update failed", { status: res.status, data });
       return NextResponse.json(
         { error: "Couldn't update your store count. Please try again or contact support." },
         { status: 502 }

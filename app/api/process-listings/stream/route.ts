@@ -2,6 +2,7 @@ import { NextRequest, NextResponse, after } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
 import { PLAN_LIMITS, PLAN_DAILY_LIMITS, type PlanId } from "@/lib/plans";
 import { resolveOwnedStore } from "@/lib/stores-server";
+import { reportError } from "@/lib/observability";
 
 export const maxDuration = 300;
 
@@ -143,7 +144,7 @@ export async function POST(req: NextRequest) {
   });
 
   if (reserveError) {
-    console.error("reserve_listing_usage failed", reserveError);
+    reportError("reserve_listing_usage failed", reserveError);
     return NextResponse.json({ error: "Could not check your usage quota. Please try again in a moment." }, { status: 503 });
   }
 
@@ -171,7 +172,7 @@ export async function POST(req: NextRequest) {
       p_release: amount,
       p_daily_tracking: true,
     });
-    if (error) console.error("release_listing_usage failed", error);
+    if (error) reportError("release_listing_usage failed", error);
   }
 
   /**

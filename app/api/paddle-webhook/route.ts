@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import crypto from "crypto";
 import { planFromPriceId } from "@/lib/paddle";
+import { reportError } from "@/lib/observability";
 
 /**
  * Paddle Billing webhook endpoint.
@@ -100,7 +101,7 @@ export async function POST(req: NextRequest) {
   if (!userId) {
     // Can't attribute this event to a user — acknowledge so Paddle stops retrying,
     // but log it for manual review.
-    console.error("Paddle webhook without customData.userId", { type, subId: data.id });
+    reportError("Paddle webhook without customData.userId", { type, subId: data.id });
     return NextResponse.json({ received: true });
   }
 
@@ -122,12 +123,12 @@ export async function POST(req: NextRequest) {
       if (dupeError.code === "23505") {
         return NextResponse.json({ received: true, duplicate: true });
       }
-      console.error("Failed to record Paddle event id", dupeError);
+      reportError("Failed to record Paddle event id", dupeError);
       // Fall through and process anyway rather than dropping a real event
       // over a logging failure.
     }
   } else {
-    console.error("Paddle webhook missing event_id — cannot dedupe", { type, subId: data.id });
+    reportError("Paddle webhook missing event_id — cannot dedupe", { type, subId: data.id });
   }
 
   if (type === "subscription.activated" || type === "subscription.updated") {
@@ -149,9 +150,10 @@ export async function POST(req: NextRequest) {
     // retrying — which buys time to fix the env var and have the retry
     // land the entitlement without any manual repair.
     if (status === "active" && !plan) {
-      console.error(
+      reportError(
         "Paddle webhook: ACTIVE subscription with unrecognised price ID — customer paid but got no plan. " +
         "Check NEXT_PUBLIC_PADDLE_PRICE_STARTER/_PROFESSIONAL/_BUSINESS match this Paddle environment.",
+        new Error("Unrecognised Paddle price ID on active subscription"),
         {
           eventId,
           eventType: type,
@@ -176,7 +178,7 @@ export async function POST(req: NextRequest) {
         })
         .eq("id", userId);
       if (error) {
-        console.error("Supabase update failed", error);
+        reportError("Supabase update failed", error);
         return NextResponse.json({ error: "DB update failed" }, { status: 500 });
       }
     } else if (["paused", "past_due"].includes(status)) {
@@ -194,7 +196,7 @@ export async function POST(req: NextRequest) {
         .update({ stripe_subscription_status: status })
         .eq("id", userId);
       if (error) {
-        console.error("Supabase status update failed", error);
+        reportError("Supabase status update failed", error);
         return NextResponse.json({ error: "DB update failed" }, { status: 500 });
       }
     } else if (status === "canceled") {
@@ -208,7 +210,7 @@ export async function POST(req: NextRequest) {
         .update({ plan: "none", store_limit: 1, stripe_subscription_status: status })
         .eq("id", userId);
       if (error) {
-        console.error("Supabase downgrade failed", error);
+        reportError("Supabase downgrade failed", error);
         return NextResponse.json({ error: "DB update failed" }, { status: 500 });
       }
     }
@@ -220,7 +222,7 @@ export async function POST(req: NextRequest) {
       .update({ plan: "none", store_limit: 1, stripe_subscription_status: "canceled" })
       .eq("id", userId);
     if (error) {
-      console.error("Supabase cancel downgrade failed", error);
+      reportError("Supabase cancel downgrade failed", error);
       return NextResponse.json({ error: "DB update failed" }, { status: 500 });
     }
   }

@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/lib/supabase";
 import { PLAN_LIMITS, PLAN_DAILY_LIMITS, type PlanId } from "@/lib/plans";
 import { resolveOwnedStore, type OwnedStore } from "@/lib/stores-server";
+import { reportError } from "@/lib/observability";
 
 /**
  * Shared front half of every generation entry point.
@@ -160,7 +161,7 @@ export async function prepareGeneration(
       p_release: amount,
       p_daily_tracking: true,
     });
-    if (error) console.error("release_listing_usage failed", error);
+    if (error) reportError("release_listing_usage failed", error, { userId, amount });
   }
 
   const { data: reserveRows, error: reserveError } = await admin.rpc("reserve_listing_usage", {
@@ -172,7 +173,7 @@ export async function prepareGeneration(
   });
 
   if (reserveError) {
-    console.error("reserve_listing_usage failed", reserveError);
+    reportError("reserve_listing_usage failed", reserveError, { userId, requestedMax });
     return {
       error: NextResponse.json(
         { error: "Could not check your usage quota. Please try again in a moment." },

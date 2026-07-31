@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse, after } from "next/server";
 import { prepareGeneration, buildPipelinePayload } from "@/lib/generation-request";
+import { reportError } from "@/lib/observability";
 
 /*
  * POST /api/jobs — enqueue a generation.
@@ -84,7 +85,7 @@ export async function POST(req: NextRequest) {
   if (insertError || !job) {
     // Nothing will ever claim this job, so the reservation has to come back
     // here — it's the one failure the worker can't reconcile.
-    console.error("generation_jobs insert failed", insertError);
+    reportError("generation_jobs insert failed", insertError);
     await release(granted);
     return NextResponse.json(
       { error: "Couldn't queue your generation. Please try again." },

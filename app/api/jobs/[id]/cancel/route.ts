@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
+import { reportError } from "@/lib/observability";
 
 /*
  * POST /api/jobs/[id]/cancel
@@ -69,7 +70,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
         p_release: job.granted,
         p_daily_tracking: true,
       });
-      if (releaseError) console.error("release_listing_usage failed on cancel", releaseError);
+      if (releaseError) reportError("release_listing_usage failed on cancel", releaseError);
       return NextResponse.json({ status: "canceled" });
     }
     // Fell through: the worker claimed it first. Treat as running.
@@ -83,7 +84,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     .eq("status", "running");
 
   if (flagError) {
-    console.error("cancel flag write failed", flagError);
+    reportError("cancel flag write failed", flagError);
     return NextResponse.json({ error: "Couldn't cancel this run." }, { status: 500 });
   }
 

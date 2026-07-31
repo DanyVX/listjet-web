@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
+import { reportError } from "@/lib/observability";
 
 // Marketplace -> the country/currency/site_id that always go with it.
 // Deriving these server-side (rather than trusting client-supplied
@@ -72,7 +73,7 @@ export async function POST(req: NextRequest) {
   });
 
   if (error) {
-    console.error("create_store_if_within_limit failed", error);
+    reportError("create_store_if_within_limit failed", error);
     return NextResponse.json({ error: "Could not create the store. Please try again." }, { status: 500 });
   }
 
@@ -162,7 +163,7 @@ export async function PATCH(req: NextRequest) {
 
   const { error: updateError } = await admin.from("stores").update(updates).eq("id", storeId);
   if (updateError) {
-    console.error("store update failed", updateError);
+    reportError("store update failed", updateError);
     return NextResponse.json({ error: "Could not update the store." }, { status: 500 });
   }
 
