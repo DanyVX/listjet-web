@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
 import { PADDLE_API_HOST } from "@/lib/paddle";
+import { reportError } from "@/lib/observability";
 
 /**
  * GET /api/billing/transactions
@@ -114,7 +115,7 @@ export async function GET(req: NextRequest) {
     const listData = await listRes.json().catch(() => ({}));
 
     if (!listRes.ok) {
-      console.error("Paddle transactions list failed", { status: listRes.status, listData });
+      reportError("Paddle transactions list failed", { status: listRes.status, listData });
       return NextResponse.json(
         { error: "Couldn't load your billing history. Please try again." },
         { status: 502 }

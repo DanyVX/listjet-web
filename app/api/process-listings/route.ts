@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
 import { PLAN_LIMITS, PLAN_DAILY_LIMITS, type PlanId } from "@/lib/plans";
 import { resolveOwnedStore } from "@/lib/stores-server";
+import { reportError } from "@/lib/observability";
 
 export const maxDuration = 300; // allow long generations (Vercel Pro; hobby caps lower)
 
@@ -134,6 +135,11 @@ export async function POST(req: NextRequest) {
       { status: 400 }
     );
   }
+  // Stays at 200 while /api/jobs allows 500. This route is synchronous and
+  // still bounded by Vercel's 300s function ceiling, so a 500-item run here
+  // would be accepted and then guaranteed to time out. The higher cap is a
+  // property of the job queue (no request attached), not of the product —
+  // see MAX_ITEMS_PER_RUN in lib/generation-request.ts.
   if (itemIds.length > 200) {
     return NextResponse.json(
       { error: "Up to 200 item numbers per run — split larger batches into multiple runs." },
@@ -160,7 +166,7 @@ export async function POST(req: NextRequest) {
   });
 
   if (reserveError) {
-    console.error("reserve_listing_usage failed", reserveError);
+    reportError("reserve_listing_usage failed", reserveError);
     return NextResponse.json(
       { error: "Could not check your usage quota. Please try again in a moment." },
       { status: 503 }
@@ -197,7 +203,7 @@ export async function POST(req: NextRequest) {
       p_release: amount,
       p_daily_tracking: true,
     });
-    if (error) console.error("release_listing_usage failed", error);
+    if (error) reportError("release_listing_usage failed", error);
   }
 
   const apiUrl = process.env.PYTHON_API_URL;

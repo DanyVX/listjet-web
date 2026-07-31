@@ -20,6 +20,7 @@ import { NextResponse, type NextRequest } from "next/server";
  */
 
 const PROTECTED = [
+  "/admin",
   "/dashboard",
   "/tool",
   "/inventory",

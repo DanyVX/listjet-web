@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
+import { reportError } from "@/lib/observability";
 
 // Marketplace -> the country/currency/site_id that always go with it.
 // Deriving these server-side (rather than trusting client-supplied
@@ -23,6 +24,66 @@ const MARKETPLACES: Record<string, { country: string; currency: string; site_id:
  * enforced atomically — `stores` deliberately has no insert policy for
  * `authenticated`, so a direct client-side insert can't bypass the limit.
  */
+
+/*
+ * Whitelist for stores.generation_defaults.
+ *
+ * Every field is a short string, a bounded number, or a fixed enum, and
+ * anything not listed is dropped rather than rejected — a newer client
+ * sending a field this deploy doesn't know about should save the rest
+ * instead of failing the whole request.
+ *
+ * Deliberately does NOT accept anything the pipeline treats as
+ * authoritative (item ids, account_id, locked columns, quota). These are
+ * form pre-fills only; the generation route re-validates everything it
+ * receives regardless of where the client got it from.
+ */
+const DEFAULT_ENUMS: Record<string, readonly string[]> = {
+  mode: ["search", "items"],
+  strategy: ["multiplier", "formula", "auto"],
+  returnPaidBy: ["Seller", "Buyer"],
+  descTheme: ["dark", "light", "slate"],
+};
+const DEFAULT_STRINGS = [
+  "seller", "keyword", "condition", "location", "postal", "dispatch",
+  "returnWithin", "shippingService", "quantity", "maxItems", "minPrice",
+  "maxPrice", "multiplier", "source_buffer", "price_offset", "ad_rate",
+  "marketplace_fee", "other_deduction", "target_profit", "descAccent", "descBg",
+];
+
+function sanitizeDefaults(input: Record<string, unknown>): Record<string, unknown> | null {
+  // A generous ceiling on key count — the real form has ~25 fields, so
+  // anything an order of magnitude past that is not a legitimate client.
+  if (Object.keys(input).length > 60) return null;
+
+  const out: Record<string, unknown> = {};
+
+  for (const [key, allowed] of Object.entries(DEFAULT_ENUMS)) {
+    const v = input[key];
+    if (typeof v === "string" && allowed.includes(v)) out[key] = v;
+  }
+  for (const key of DEFAULT_STRINGS) {
+    const v = input[key];
+    if (typeof v === "string" && v.length <= 120) out[key] = v;
+  }
+  if (typeof input.returnsAccepted === "boolean") out.returnsAccepted = input.returnsAccepted;
+
+  // Nested pricing object gets the same treatment rather than a pass.
+  if (input.pricing && typeof input.pricing === "object" && !Array.isArray(input.pricing)) {
+    const p = input.pricing as Record<string, unknown>;
+    const pricing: Record<string, unknown> = {};
+    if (typeof p.strategy === "string" && DEFAULT_ENUMS.strategy.includes(p.strategy)) {
+      pricing.strategy = p.strategy;
+    }
+    for (const key of DEFAULT_STRINGS) {
+      const v = p[key];
+      if (typeof v === "string" && v.length <= 40) pricing[key] = v;
+    }
+    if (Object.keys(pricing).length > 0) out.pricing = pricing;
+  }
+
+  return out;
+}
 
 async function getAuthedUser(req: NextRequest) {
   const authHeader = req.headers.get("authorization") ?? "";
@@ -72,7 +133,7 @@ export async function POST(req: NextRequest) {
   });
 
   if (error) {
-    console.error("create_store_if_within_limit failed", error);
+    reportError("create_store_if_within_limit failed", error);
     return NextResponse.json({ error: "Could not create the store. Please try again." }, { status: 500 });
   }
 
@@ -156,13 +217,35 @@ export async function PATCH(req: NextRequest) {
     updates.status = body.status;
   }
 
+  // Per-store generation defaults: a jsonb blob the tool pre-fills its
+  // form from. Whitelisted key-by-key rather than stored as-received —
+  // this lands in a jsonb column that the tool later reads back and puts
+  // straight into form state, so an unbounded object would let a client
+  // stash arbitrary payloads of arbitrary size on a row we then trust.
+  if (body.generation_defaults !== undefined) {
+    if (body.generation_defaults === null) {
+      updates.generation_defaults = null; // explicit "reset to app defaults"
+    } else if (
+      typeof body.generation_defaults === "object" &&
+      !Array.isArray(body.generation_defaults)
+    ) {
+      const cleaned = sanitizeDefaults(body.generation_defaults as Record<string, unknown>);
+      if (!cleaned) {
+        return NextResponse.json({ error: "Those defaults couldn't be saved." }, { status: 400 });
+      }
+      updates.generation_defaults = cleaned;
+    } else {
+      return NextResponse.json({ error: "Invalid defaults." }, { status: 400 });
+    }
+  }
+
   if (Object.keys(updates).length === 0) {
     return NextResponse.json({ error: "Nothing to update." }, { status: 400 });
   }
 
   const { error: updateError } = await admin.from("stores").update(updates).eq("id", storeId);
   if (updateError) {
-    console.error("store update failed", updateError);
+    reportError("store update failed", updateError);
     return NextResponse.json({ error: "Could not update the store." }, { status: 500 });
   }
 

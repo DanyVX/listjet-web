@@ -2,6 +2,8 @@ import Link from "next/link";
 import Reveal from "@/components/Reveal";
 import Faq from "@/components/Faq";
 import { faqs } from "@/lib/faqs";
+import { ENTERPRISE } from "@/lib/plans";
+import PricingTiers from "@/components/PricingTiers";
 import { pageMetadata } from "@/lib/site";
 
 export const metadata = pageMetadata({
@@ -42,78 +44,7 @@ export default function Pricing() {
             </p>
           </Reveal>
 
-          <div className="grid-4-plans">
-            <Reveal>
-              <div className="price-card">
-                <h3 style={{ fontSize: "1rem", fontWeight: 600, marginBottom: "0.75rem" }}>Free</h3>
-                <div className="price-num">$0<span style={{ fontSize: "1rem", color: "var(--text-secondary)", fontWeight: 400 }}>/mo</span></div>
-                <p className="price-desc">Try ListJet, no card required</p>
-                <ul className="price-feat">
-                  <li>25 listings / month, up to 10 / day</li>
-                  <li>Any eBay seller as source</li>
-                  <li>Custom pricing formula</li>
-                  <li>CSV export</li>
-                </ul>
-                <p className="price-example">Free forever — upgrade any time</p>
-                <Link href="/signup" className="btn btn-secondary btn-lg" style={{ width: "100%", textAlign: "center" }}>
-                  Start free
-                </Link>
-              </div>
-            </Reveal>
-
-            <Reveal delay={80}>
-              <div className="price-card">
-                <h3 style={{ fontSize: "1rem", fontWeight: 600, marginBottom: "0.75rem" }}>Starter</h3>
-                <div className="price-num">$19<span style={{ fontSize: "1rem", color: "var(--text-secondary)", fontWeight: 400 }}>/mo</span></div>
-                <p className="price-desc">Getting started with dropshipping</p>
-                <ul className="price-feat">
-                  <li>600 listings / month (no separate daily cap)</li>
-                  <li>Everything in Free</li>
-                  <li>Duplicate protection</li>
-                  <li>eBay Motors + general</li>
-                </ul>
-                <p className="price-example">2× the volume of comparable tools, for less</p>
-                <Link href="/signup" className="btn btn-secondary btn-lg" style={{ width: "100%", textAlign: "center" }}>
-                  Get started
-                </Link>
-              </div>
-            </Reveal>
-
-            <Reveal delay={160}>
-              <div className="price-card featured">
-                <div className="price-badge">Most popular</div>
-                <h3 style={{ fontSize: "1rem", fontWeight: 700, margin: "0.5rem 0 0.75rem" }}>Professional</h3>
-                <div className="price-num">$49<span style={{ fontSize: "1rem", color: "var(--text-secondary)", fontWeight: 400 }}>/mo</span></div>
-                <p className="price-desc">Running a steady eBay store</p>
-                <ul className="price-feat">
-                  <li>1,600 listings / month (no separate daily cap)</li>
-                  <li>Everything in Starter</li>
-                  <li>Faster generation during peak hours</li>
-                </ul>
-                <p className="price-example">≈ 3¢ per listing — under half the market rate</p>
-                <Link href="/signup" className="btn btn-primary btn-lg" style={{ width: "100%", textAlign: "center" }}>
-                  Get started
-                </Link>
-              </div>
-            </Reveal>
-
-            <Reveal delay={240}>
-              <div className="price-card">
-                <h3 style={{ fontSize: "1rem", fontWeight: 600, marginBottom: "0.75rem" }}>Business</h3>
-                <div className="price-num">$99<span style={{ fontSize: "1rem", color: "var(--text-secondary)", fontWeight: 400 }}>/mo</span></div>
-                <p className="price-desc">Your full-time operation</p>
-                <ul className="price-feat">
-                  <li>3,000 listings / month (no separate daily cap)</li>
-                  <li>Everything in Professional</li>
-                  <li>Built for large single-day runs</li>
-                </ul>
-                <p className="price-example">≈ 3¢ per listing at full-time scale</p>
-                <Link href="/signup" className="btn btn-secondary btn-lg" style={{ width: "100%", textAlign: "center" }}>
-                  Get started
-                </Link>
-              </div>
-            </Reveal>
-          </div>
+          <PricingTiers />
 
           <Reveal delay={300}>
             <div
@@ -139,7 +70,7 @@ export default function Pricing() {
               </div>
               <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "0.5rem" }}>
                 <a
-                  href="mailto:danyworks948@gmail.com?subject=ListJet%20Enterprise"
+                  href={ENTERPRISE.contact}
                   className="btn btn-secondary btn-lg"
                 >
                   Contact us

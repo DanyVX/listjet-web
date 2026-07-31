@@ -4,6 +4,7 @@ import "./globals.css";
 import ScrollProgress from "@/components/ScrollProgress";
 import { SITE_URL } from "@/lib/site";
 import { StoreProvider } from "@/lib/StoreContext";
+import SupportChat from "@/components/SupportChat";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -61,6 +62,8 @@ const themeInit = `
 })();
 `;
 
+const plausibleDomain = process.env.NEXT_PUBLIC_PLAUSIBLE_DOMAIN;
+
 export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
@@ -68,6 +71,29 @@ export default function RootLayout({
     <html lang="en" className={`${inter.variable} ${jetbrainsMono.variable}`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInit }} />
+        {/*
+          Plausible: cookieless, no consent banner needed, and only mounted
+          when NEXT_PUBLIC_PLAUSIBLE_DOMAIN is set so local dev and preview
+          deploys never count toward production numbers. The `.manual`
+          variant would need explicit pageview calls; we use the default
+          script and add custom events on top via lib/analytics.ts.
+        */}
+        {plausibleDomain && (
+          <>
+            <script
+              defer
+              data-domain={plausibleDomain}
+              src="https://plausible.io/js/script.tagged-events.js"
+            />
+            {/* The stub queues custom events fired before the script lands. */}
+            <script
+              dangerouslySetInnerHTML={{
+                __html:
+                  "window.plausible=window.plausible||function(){(window.plausible.q=window.plausible.q||[]).push(arguments)}",
+              }}
+            />
+          </>
+        )}
       </head>
       <body>
         <a href="#main" className="skip-link">Skip to content</a>
@@ -75,6 +101,7 @@ export default function RootLayout({
         <StoreProvider>
           <div id="main">{children}</div>
         </StoreProvider>
+        <SupportChat />
       </body>
     </html>
   );

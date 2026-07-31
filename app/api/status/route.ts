@@ -25,11 +25,17 @@ export async function GET() {
   let api: ServiceState = "unconfigured";
   let apiDetail = "Backend URL not configured.";
   let ebayCreds: ServiceState = "unconfigured";
+  let worker: ServiceState = "unconfigured";
+  let workerDetail = "Not checked — backend unreachable.";
 
   if (apiUrl) {
     try {
       const res = await fetch(`${apiUrl.replace(/\/$/, "")}/health`, {
-        signal: AbortSignal.timeout(5000),
+        // 3s, not 5s: an uptime monitor hitting this every minute needs a
+        // verdict faster than a user would wait, and Render's free tier can
+        // take far longer than 5s to cold-start anyway — that's "degraded"
+        // either way, so waiting longer buys nothing.
+        signal: AbortSignal.timeout(3000),
         cache: "no-store",
       });
       if (res.ok) {
@@ -37,18 +43,41 @@ export async function GET() {
         api = "operational";
         apiDetail = "Backend reachable.";
         ebayCreds = data.creds ? "operational" : "down";
+
+        // Worker liveness is the check that actually predicts customer
+        // pain: the API can answer /health perfectly while the background
+        // job loop has died, and then every queued generation just sits
+        // there. Stale = last poll older than 3 poll intervals (~15s),
+        // with slack for clock skew between the two hosts.
+        const w = (data.worker ?? {}) as { enabled?: boolean; last_poll_at?: string | null; running_job?: string | null };
+        if (!w.enabled) {
+          worker = "unconfigured";
+          workerDetail = "Job worker not configured on the backend.";
+        } else if (!w.last_poll_at) {
+          worker = "degraded";
+          workerDetail = "Job worker has not polled yet.";
+        } else {
+          const ageMs = Date.now() - new Date(w.last_poll_at).getTime();
+          if (ageMs > 60_000) {
+            worker = "down";
+            workerDetail = `Job worker last polled ${Math.round(ageMs / 1000)}s ago — queued generations may be stuck.`;
+          } else {
+            worker = "operational";
+            workerDetail = w.running_job ? "Processing a generation." : "Idle and polling.";
+          }
+        }
       } else {
         api = "degraded";
         apiDetail = `Backend responded with HTTP ${res.status}.`;
       }
     } catch {
       api = "down";
-      apiDetail = "Backend did not respond within 5s.";
+      apiDetail = "Backend did not respond within 3s.";
     }
   }
 
   const overall: ServiceState =
-    api === "operational" && ebayCreds === "operational"
+    api === "operational" && ebayCreds === "operational" && worker !== "down"
       ? "operational"
       : api === "down"
       ? "down"
@@ -60,6 +89,7 @@ export async function GET() {
     services: [
       { name: "Application", state: "operational" as ServiceState, detail: "You're looking at it." },
       { name: "Generation API", state: api, detail: apiDetail },
+      { name: "Job worker", state: worker, detail: workerDetail },
       { name: "eBay credentials", state: ebayCreds, detail: ebayCreds === "unconfigured" ? "Not checked — backend unreachable." : ebayCreds === "operational" ? "Configured on the backend." : "Backend reachable but missing eBay credentials." },
     ],
   });

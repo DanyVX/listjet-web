@@ -1,7 +1,14 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import crypto from "crypto";
 import { planFromPriceId } from "@/lib/paddle";
+import { reportError } from "@/lib/observability";
+import { PLAN_INFO, PLAN_LIMITS } from "@/lib/plans";
+import {
+  sendUpgradeEmail,
+  sendPaymentFailedEmail,
+  sendCanceledEmail,
+} from "@/lib/email";
 
 /**
  * Paddle Billing webhook endpoint.
@@ -21,6 +28,15 @@ import { planFromPriceId } from "@/lib/paddle";
  *
  * This endpoint is the SINGLE source of truth for users.plan and
  * users.store_limit — no client-facing route ever writes those columns.
+ *
+ * ⚠️ The stripe_* column names are historical. ListJet has never used
+ * Stripe — the schema was written before Paddle was chosen and the names
+ * were never migrated. They hold PADDLE values:
+ *   stripe_customer_id         → Paddle customer id      (ctm_…)
+ *   stripe_subscription_id     → Paddle subscription id  (sub_…)
+ *   stripe_subscription_status → Paddle subscription status
+ * Renaming them is a breaking migration across several routes for zero
+ * functional gain, so they stay — but nothing here talks to Stripe.
  *
  * Subscription status → entitlement:
  *   active              → grant the mapped plan + purchased store count
@@ -100,7 +116,7 @@ export async function POST(req: NextRequest) {
   if (!userId) {
     // Can't attribute this event to a user — acknowledge so Paddle stops retrying,
     // but log it for manual review.
-    console.error("Paddle webhook without customData.userId", { type, subId: data.id });
+    reportError("Paddle webhook without customData.userId", { type, subId: data.id });
     return NextResponse.json({ received: true });
   }
 
@@ -122,13 +138,47 @@ export async function POST(req: NextRequest) {
       if (dupeError.code === "23505") {
         return NextResponse.json({ received: true, duplicate: true });
       }
-      console.error("Failed to record Paddle event id", dupeError);
+      reportError("Failed to record Paddle event id", dupeError);
       // Fall through and process anyway rather than dropping a real event
       // over a logging failure.
     }
   } else {
-    console.error("Paddle webhook missing event_id — cannot dedupe", { type, subId: data.id });
+    reportError("Paddle webhook missing event_id — cannot dedupe", { type, subId: data.id });
   }
+
+  /*
+   * Lifecycle email, fired via after() so it runs once the 200 is already
+   * on its way back to Paddle. This is the money path: a slow or failing
+   * mail provider must never turn a successful entitlement update into a
+   * webhook timeout, which Paddle would retry and (thanks to the
+   * idempotency guard above) silently drop.
+   *
+   * Looks the address up from auth rather than trusting the event, since
+   * Paddle's customer email and the ListJet account email can differ.
+   */
+  function notify(uid: string, sendFn: (email: string) => Promise<boolean>) {
+    after(async () => {
+      try {
+        const { data: authUser } = await supabase.auth.admin.getUserById(uid);
+        const email = authUser?.user?.email;
+        if (email) await sendFn(email);
+      } catch (err) {
+        reportError("lifecycle email failed", err, { userId: uid });
+      }
+    });
+  }
+
+  // Snapshot before any update: every email below is sent on a TRANSITION,
+  // not on a state. subscription.updated fires for unrelated changes (card
+  // swap, quantity change) and arrives with status 'active' each time —
+  // without this, every one of those would re-send the upgrade email.
+  const { data: previous } = await supabase
+    .from("users")
+    .select("plan, stripe_subscription_status")
+    .eq("id", userId)
+    .single();
+  const previousPlan = previous?.plan ?? "none";
+  const previousStatus = previous?.stripe_subscription_status ?? null;
 
   if (type === "subscription.activated" || type === "subscription.updated") {
     const priceId = data.items?.[0]?.price?.id ?? "";
@@ -149,9 +199,10 @@ export async function POST(req: NextRequest) {
     // retrying — which buys time to fix the env var and have the retry
     // land the entitlement without any manual repair.
     if (status === "active" && !plan) {
-      console.error(
+      reportError(
         "Paddle webhook: ACTIVE subscription with unrecognised price ID — customer paid but got no plan. " +
         "Check NEXT_PUBLIC_PADDLE_PRICE_STARTER/_PROFESSIONAL/_BUSINESS match this Paddle environment.",
+        new Error("Unrecognised Paddle price ID on active subscription"),
         {
           eventId,
           eventType: type,
@@ -176,8 +227,15 @@ export async function POST(req: NextRequest) {
         })
         .eq("id", userId);
       if (error) {
-        console.error("Supabase update failed", error);
+        reportError("Supabase update failed", error);
         return NextResponse.json({ error: "DB update failed" }, { status: 500 });
+      }
+      // Only on the transition into active — a subscription.updated for an
+      // unrelated field (a card change, a quantity change) also arrives
+      // with status 'active', and re-sending the welcome each time would
+      // be spam.
+      if (previousPlan !== plan) {
+        notify(userId, (email) => sendUpgradeEmail(email, PLAN_INFO[plan].name, PLAN_LIMITS[plan]));
       }
     } else if (["paused", "past_due"].includes(status)) {
       // Grace period. past_due is ONE failed card charge — Paddle will retry
@@ -194,8 +252,14 @@ export async function POST(req: NextRequest) {
         .update({ stripe_subscription_status: status })
         .eq("id", userId);
       if (error) {
-        console.error("Supabase status update failed", error);
+        reportError("Supabase status update failed", error);
         return NextResponse.json({ error: "DB update failed" }, { status: 500 });
+      }
+      // The highest-value email in the set: an unnoticed past_due becomes
+      // an involuntary cancellation, which is the cheapest churn there is
+      // to prevent.
+      if (status === "past_due" && previousStatus !== "past_due") {
+        notify(userId, sendPaymentFailedEmail);
       }
     } else if (status === "canceled") {
       // Drop back to the Free tier's single-store allowance. Existing
@@ -208,9 +272,10 @@ export async function POST(req: NextRequest) {
         .update({ plan: "none", store_limit: 1, stripe_subscription_status: status })
         .eq("id", userId);
       if (error) {
-        console.error("Supabase downgrade failed", error);
+        reportError("Supabase downgrade failed", error);
         return NextResponse.json({ error: "DB update failed" }, { status: 500 });
       }
+      if (previousPlan !== "none") notify(userId, sendCanceledEmail);
     }
   }
 
@@ -220,9 +285,10 @@ export async function POST(req: NextRequest) {
       .update({ plan: "none", store_limit: 1, stripe_subscription_status: "canceled" })
       .eq("id", userId);
     if (error) {
-      console.error("Supabase cancel downgrade failed", error);
+      reportError("Supabase cancel downgrade failed", error);
       return NextResponse.json({ error: "DB update failed" }, { status: 500 });
     }
+    if (previousPlan !== "none") notify(userId, sendCanceledEmail);
   }
 
   return NextResponse.json({ received: true });

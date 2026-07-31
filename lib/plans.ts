@@ -1,3 +1,5 @@
+import { supportMailto } from "@/lib/site";
+
 export type PlanId = "none" | "starter" | "professional" | "business";
 
 // "none" is the Free tier: every account without a paid subscription
@@ -38,9 +40,33 @@ export const PLAN_INFO: Record<
   business: { name: "Business", price: 99, listings: 3000, daily: 3000 },
 };
 
+/*
+ * Annual pricing. Two months free — the standard SaaS discount, and the
+ * one customers already expect, so it needs no explaining.
+ *
+ * Displayed as the equivalent monthly rate (annual / 12) rather than the
+ * yearly total, because that's the number people compare across tools.
+ * The yearly total is shown alongside it so nobody is surprised at
+ * checkout by a single large charge.
+ *
+ * These are display values only. What a customer is actually charged is
+ * whatever the Paddle price says — see NEXT_PUBLIC_PADDLE_PRICE_*_ANNUAL.
+ * Keep the two in step: if they disagree, Paddle wins and the page lies.
+ */
+export const ANNUAL_MONTHS_CHARGED = 10;
+
+export function annualTotal(monthlyPrice: number): number {
+  return monthlyPrice * ANNUAL_MONTHS_CHARGED;
+}
+
+/** Equivalent monthly rate when paying annually, rounded to whole units. */
+export function annualPerMonth(monthlyPrice: number): number {
+  return Math.round((monthlyPrice * ANNUAL_MONTHS_CHARGED) / 12);
+}
+
 // Enterprise is contact-only — custom limits, no self-serve checkout.
 export const ENTERPRISE = {
   name: "Enterprise",
   priceLabel: "$249+",
-  contact: "mailto:danyworks948@gmail.com?subject=ListJet%20Enterprise",
+  contact: supportMailto("ListJet Enterprise"),
 };

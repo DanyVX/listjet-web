@@ -13,10 +13,49 @@ export const PADDLE_PRICE_IDS: Record<Exclude<PlanId, "none">, string> = {
   business: process.env.NEXT_PUBLIC_PADDLE_PRICE_BUSINESS ?? "",
 };
 
-/** Reverse lookup: Paddle price ID → plan id (used by the webhook). */
+/**
+ * Annual equivalents. Entirely optional — create the yearly prices in
+ * Paddle and set these three env vars, and the annual/monthly toggle
+ * appears on the pricing page. Leave them unset and the toggle stays
+ * hidden and everything behaves exactly as it did before.
+ *
+ * Separate env vars rather than a single price ID with a billing-cycle
+ * parameter because a Paddle price *is* the billing cycle — a yearly
+ * subscription is a different price object, not the monthly one bought
+ * differently.
+ */
+export const PADDLE_ANNUAL_PRICE_IDS: Record<Exclude<PlanId, "none">, string> = {
+  starter: process.env.NEXT_PUBLIC_PADDLE_PRICE_STARTER_ANNUAL ?? "",
+  professional: process.env.NEXT_PUBLIC_PADDLE_PRICE_PROFESSIONAL_ANNUAL ?? "",
+  business: process.env.NEXT_PUBLIC_PADDLE_PRICE_BUSINESS_ANNUAL ?? "",
+};
+
+export type BillingCycle = "monthly" | "annual";
+
+/** True only when all three annual prices are configured. Partial
+ *  configuration is treated as not configured — a toggle that silently
+ *  drops one tier back to monthly pricing would overcharge someone. */
+export const ANNUAL_AVAILABLE = Object.values(PADDLE_ANNUAL_PRICE_IDS).every((id) => !!id);
+
+export function priceIdFor(plan: Exclude<PlanId, "none">, cycle: BillingCycle): string {
+  return cycle === "annual" && ANNUAL_AVAILABLE
+    ? PADDLE_ANNUAL_PRICE_IDS[plan]
+    : PADDLE_PRICE_IDS[plan];
+}
+
+/**
+ * Reverse lookup: Paddle price ID → plan id (used by the webhook).
+ *
+ * MUST cover annual prices too. The webhook returns 500 on an active
+ * subscription whose price it can't map — correct behaviour, but it
+ * means an annual purchase would fail entitlement entirely if this only
+ * knew about the monthly IDs.
+ */
 export function planFromPriceId(priceId: string): Exclude<PlanId, "none"> | null {
-  for (const [plan, id] of Object.entries(PADDLE_PRICE_IDS)) {
-    if (id && id === priceId) return plan as Exclude<PlanId, "none">;
+  for (const table of [PADDLE_PRICE_IDS, PADDLE_ANNUAL_PRICE_IDS]) {
+    for (const [plan, id] of Object.entries(table)) {
+      if (id && id === priceId) return plan as Exclude<PlanId, "none">;
+    }
   }
   return null;
 }
