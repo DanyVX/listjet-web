@@ -6,6 +6,7 @@ import { showToast } from "@/components/ToastHost";
 import { useStore, type Store } from "@/lib/StoreContext";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { IconStore, IconPlus, IconCheck, IconX } from "@/components/Icons";
+import { track } from "@/lib/analytics";
 
 async function authedFetch(path: string, init: RequestInit = {}) {
   const { data } = await supabaseBrowser.auth.getSession();
@@ -54,6 +55,7 @@ export default function StoresPage() {
         method: "POST",
         body: JSON.stringify({ name: newName, ebay_seller_username: newUsername, marketplace: newMarketplace }),
       });
+      track("store_created", { marketplace: newMarketplace });
       showToast("Store created");
       setNewName("");
       setNewUsername("");

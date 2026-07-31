@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { PADDLE_CLIENT_TOKEN, PADDLE_ENV, PADDLE_PRICE_IDS } from "@/lib/paddle";
 import type { PlanId } from "@/lib/plans";
+import { track } from "@/lib/analytics";
 
 declare global {
   interface Window {
@@ -62,6 +63,10 @@ export function usePaddle() {
         setError("This plan isn't available yet.");
         return;
       }
+      // Fired here rather than at each button so every entry point into
+      // checkout (billing page, pricing page, upgrade prompts) is counted.
+      track("checkout_started", { plan, stores: Math.max(1, Math.floor(storeCount)) });
+
       window.Paddle.Checkout.open({
         // Quantity carries how many stores the subscription includes — the
         // webhook reads it back into users.store_limit (see

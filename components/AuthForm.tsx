@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { IconShield, IconCheck, IconBolt } from "@/components/Icons";
+import { track } from "@/lib/analytics";
 
 // Focused, chromeless auth screen — split into a trust panel (why this is
 // safe) and a minimal form. No marketing nav/footer around it (see
@@ -42,6 +43,8 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
     setNotice("");
     setBusy(true);
 
+    if (mode === "signup") track("signup_started");
+
     try {
       if (mode === "signup") {
         const { data: signupData, error: signupError } = await supabaseBrowser.auth.signUp({
@@ -54,10 +57,12 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
         if (!signupData.session) {
           // Email confirmation is required — there's no session yet, so
           // redirecting to /dashboard would just bounce back to /login.
+          track("signup_completed", { confirmation: "email_required" });
           setNotice("Account created. Check your email to confirm it, then log in.");
           setPassword("");
           return;
         }
+        track("signup_completed", { confirmation: "none" });
         setNotice("Account created — redirecting…");
       } else {
         const { error: loginError } =

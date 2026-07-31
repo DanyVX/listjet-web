@@ -8,6 +8,7 @@ import Tooltip from "@/components/Tooltip";
 import { showToast } from "@/components/ToastHost";
 import { pushNotification } from "@/lib/notifications";
 import { useAutosave } from "@/lib/useAutosave";
+import { track } from "@/lib/analytics";
 import { useGenerationStream, type CsvFile } from "@/lib/useGenerationStream";
 import { useGenerationJob } from "@/lib/useGenerationJob";
 import { applyColumnEdits } from "@/lib/csv";
@@ -600,6 +601,11 @@ export default function Tool() {
     if (hex.test(descBg)) descColors.background = descBg;
     if (Object.keys(descColors).length > 0) payload.description_colors = descColors;
 
+    track("generation_started", {
+      mode,
+      items: typeof payload.max_items === "number" ? payload.max_items : (payload.item_ids as unknown[] | undefined)?.length ?? 0,
+      marketplace: currentStore?.marketplace ?? "unknown",
+    });
     await start(payload, token);
   }
 
@@ -608,6 +614,7 @@ export default function Tool() {
   useEffect(() => {
     if (state.result?.status === "success") {
       const v = state.result.validation;
+      track("generation_completed", { rows: state.result.rows ?? 0, score: v?.score ?? 0 });
       showToast(`${state.result.rows} listing${state.result.rows === 1 ? "" : "s"} generated`);
       pushNotification(
         "export",
@@ -633,6 +640,11 @@ export default function Tool() {
 
   useEffect(() => {
     if (state.error) {
+      // 403 from the generate path is always the quota gate (auth failures
+      // are 401), so it's the one failure worth counting separately — it's
+      // the signal that someone is ready to upgrade.
+      if (state.error.statusCode === 403) track("limit_hit");
+      track("generation_failed", { status: state.error.statusCode });
       pushNotification("error", "Generation failed", state.error.message);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -788,6 +800,7 @@ export default function Tool() {
   function generateCsv() {
     if (state.result?.status !== "success") return;
     recordRun(state.result);
+    track("csv_downloaded", { rows: state.result.rows ?? 0, edited_titles: editedTitleCount });
     setExported(true);
     showToast(
       editedTitleCount > 0
