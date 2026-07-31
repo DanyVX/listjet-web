@@ -6,6 +6,25 @@ import type { Metadata } from "next";
 export const SITE_URL =
   process.env.NEXT_PUBLIC_SITE_URL ?? "https://listjet-web.vercel.app";
 
+/**
+ * Support inbox. One constant so changing it is one edit, not a grep
+ * across seven pages — legal pages, the footer, and the Enterprise
+ * contact link all referenced the literal address independently, which
+ * is exactly how a stale address survives a migration.
+ *
+ * Still a Gmail address by choice. A support@ on the custom domain is
+ * strictly better for trust, but a deliverable inbox someone actually
+ * reads beats a professional-looking one that bounces.
+ */
+export const SUPPORT_EMAIL = "danyworks948@gmail.com";
+
+/** mailto: link for support, with an optional prefilled subject. */
+export function supportMailto(subject?: string): string {
+  return subject
+    ? `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(subject)}`
+    : `mailto:${SUPPORT_EMAIL}`;
+}
+
 const OG_IMAGE = {
   url: "/og.png",
   width: 1200,

@@ -1,4 +1,4 @@
-import { pageMetadata } from "@/lib/site";
+import { pageMetadata, SUPPORT_EMAIL, supportMailto } from "@/lib/site";
 
 export const metadata = pageMetadata({
   title: "Refund Policy — ListJet",
@@ -44,7 +44,7 @@ export default function RefundPolicy() {
 
         <h2>How to request one</h2>
         <p>
-          Email <a href="mailto:danyworks948@gmail.com">danyworks948@gmail.com</a> or message us on{" "}
+          Email <a href={supportMailto()}>{SUPPORT_EMAIL}</a> or message us on{" "}
           <a href="https://wa.me/14195737201">WhatsApp: +1 (419) 573-7201</a> with
           your account email and a short description of the issue.
         </p>

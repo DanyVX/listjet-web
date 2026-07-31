@@ -3,11 +3,12 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabaseBrowser } from "@/lib/supabase-browser";
-import { PLAN_INFO, PLAN_LIMITS, ENTERPRISE, type PlanId } from "@/lib/plans";
+import { PLAN_INFO, PLAN_LIMITS, ENTERPRISE, annualPerMonth, annualTotal, ANNUAL_MONTHS_CHARGED, type PlanId } from "@/lib/plans";
 import AppShell from "@/components/AppShell";
 import EmptyState from "@/components/EmptyState";
 import UsageBar from "@/components/UsageBar";
 import { usePaddle } from "@/lib/usePaddle";
+import { ANNUAL_AVAILABLE, type BillingCycle } from "@/lib/paddle";
 import { showToast } from "@/components/ToastHost";
 import { IconDownload, IconCard } from "@/components/Icons";
 
@@ -59,6 +60,11 @@ export default function BillingPage() {
   const [invoices, setInvoices] = useState<Invoice[] | null>(null);
   const [invoicesError, setInvoicesError] = useState("");
   const { ready: paddleReady, error: paddleError, openCheckout } = usePaddle();
+  // Which billing period the plan table is showing (and would check out
+  // with). Defaults to monthly — the lower commitment is the right thing
+  // to show first, and the annual saving is more persuasive as an
+  // opt-in than as a price the customer has to talk themselves down from.
+  const [cycle, setCycle] = useState<BillingCycle>("monthly");
   const [storeCount, setStoreCount] = useState(1);
   const [storeCountTouched, setStoreCountTouched] = useState(false);
   const [savingStoreCount, setSavingStoreCount] = useState(false);
@@ -470,7 +476,30 @@ export default function BillingPage() {
             </div>
           </div>
 
-          <h2 className="lj-h2" style={{ marginBottom: "var(--lj-s3)" }}>Plans</h2>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "var(--lj-s3)", marginBottom: "var(--lj-s3)", flexWrap: "wrap" }}>
+            <h2 className="lj-h2" style={{ margin: 0 }}>Plans</h2>
+            {ANNUAL_AVAILABLE && (
+              <div className="billing-toggle" role="group" aria-label="Billing period">
+                <button
+                  type="button"
+                  className={`billing-toggle-btn ${cycle === "monthly" ? "active" : ""}`}
+                  onClick={() => setCycle("monthly")}
+                  aria-pressed={cycle === "monthly"}
+                >
+                  Monthly
+                </button>
+                <button
+                  type="button"
+                  className={`billing-toggle-btn ${cycle === "annual" ? "active" : ""}`}
+                  onClick={() => setCycle("annual")}
+                  aria-pressed={cycle === "annual"}
+                >
+                  Annual
+                  <span className="billing-toggle-save">{12 - ANNUAL_MONTHS_CHARGED} months free</span>
+                </button>
+              </div>
+            )}
+          </div>
           <div className="lj-card">
             {PLANS.map((p) => {
               const active = plan === p.id && !pendingCancel;
@@ -488,14 +517,22 @@ export default function BillingPage() {
                   <div className="lj-plan-quota">
                     {PLAN_INFO[p.id].listings.toLocaleString()}/mo
                   </div>
-                  <div className="lj-plan-price">${PLAN_INFO[p.id].price}<small>/mo</small></div>
+                  <div className="lj-plan-price">
+                    ${cycle === "annual" ? annualPerMonth(PLAN_INFO[p.id].price) : PLAN_INFO[p.id].price}
+                    <small>/mo</small>
+                    {cycle === "annual" && (
+                      <small style={{ display: "block" }}>
+                        ${annualTotal(PLAN_INFO[p.id].price)} billed yearly
+                      </small>
+                    )}
+                  </div>
                   {active ? (
                     <button className="lj-btn lj-btn-outline lj-btn-sm" disabled>Current plan</button>
                   ) : (
                     <button
                       className={`lj-btn lj-btn-sm ${featured ? "lj-btn-primary" : "lj-btn-outline"}`}
                       disabled={!paddleReady}
-                      onClick={() => openCheckout(p.id, userId, email, storeCount)}
+                      onClick={() => openCheckout(p.id, userId, email, storeCount, cycle)}
                       title={paddleReady ? undefined : (paddleError || "Checkout is still connecting — try again in a moment")}
                     >
                       {paddleReady ? `Choose ${PLAN_INFO[p.id].name}` : paddleError ? "Unavailable" : "Connecting…"}

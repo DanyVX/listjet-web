@@ -3,6 +3,7 @@
 import Nav from "@/components/Nav";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { SUPPORT_EMAIL, supportMailto } from "@/lib/site";
 
 // Auth screens (/login, /signup) are deliberately chromeless: no marketing
 // nav, no shared footer. They're a focused, single-purpose destination —
@@ -42,7 +43,7 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
           <div className="footer-col">
             <h4>Contact</h4>
             <a href="https://wa.me/14195737201" target="_blank" rel="noopener noreferrer">WhatsApp: +1 (419) 573-7201</a>
-            <a href="mailto:danyworks948@gmail.com">danyworks948@gmail.com</a>
+            <a href={supportMailto()}>{SUPPORT_EMAIL}</a>
           </div>
           <div className="footer-col">
             <h4>Legal</h4>

@@ -3,6 +3,8 @@ import Reveal from "@/components/Reveal";
 import Magnetic from "@/components/Magnetic";
 import TiltCard from "@/components/TiltCard";
 import ProductPreview from "@/components/ProductPreview";
+import DemoVideo from "@/components/DemoVideo";
+import Testimonials from "@/components/Testimonials";
 import Faq from "@/components/Faq";
 import { faqs } from "@/lib/faqs";
 import {
@@ -125,6 +127,10 @@ export default function Home() {
           </a>
         </div>
       </div>
+
+      {/* Demo + testimonials both self-hide until they have real content
+          to show — see components/DemoVideo.tsx and lib/testimonials.ts. */}
+      <DemoVideo />
 
       {/* ── HOW IT WORKS ─────────────────────────────── */}
       <section id="how" className="section section-gray">
@@ -363,6 +369,8 @@ export default function Home() {
           </p>
         </div>
       </section>
+
+      <Testimonials />
 
       {/* ── FAQ ───────────────────────────────────────── */}
       <section className="section">

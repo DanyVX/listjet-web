@@ -1,4 +1,4 @@
-import { pageMetadata } from "@/lib/site";
+import { pageMetadata, SUPPORT_EMAIL, supportMailto } from "@/lib/site";
 
 export const metadata = pageMetadata({
   title: "Terms of Service — ListJet",
@@ -100,7 +100,7 @@ export default function Terms() {
 
         <h2>10. Contact</h2>
         <p>
-          Questions about these terms: <a href="mailto:danyworks948@gmail.com">danyworks948@gmail.com</a> or{" "}
+          Questions about these terms: <a href={supportMailto()}>{SUPPORT_EMAIL}</a> or{" "}
           <a href="https://wa.me/14195737201">WhatsApp: +1 (419) 573-7201</a>
         </p>
       </div>
