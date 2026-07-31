@@ -88,6 +88,46 @@ delay would be a bad first impression for paying customers.
 - [ ] Same loop re-tested in **production** with a real card before opening signups
 - [ ] Backend (`PYTHON_API_URL`) reachable and warmed up
 - [ ] Someone is watching Vercel function logs for the first week for webhook failures
+- [ ] `SENTRY_DSN` set on both Vercel and Render, with an alert rule on the unrecognised-price-ID error
+- [ ] UptimeRobot monitors created (see **Monitoring & uptime** below)
+
+## Monitoring & uptime
+
+Three layers, all of which no-op cleanly if you skip them:
+
+**Errors — Sentry.** Set `SENTRY_DSN` in Vercel and on Render. Without
+it the app just logs to console as before. Everything routes through
+`reportError()` (web) / `report_error()` (API), so the console line you
+read while debugging always stays. Alerts worth configuring first:
+
+- `Paddle webhook: ACTIVE subscription with unrecognised price ID` —
+  a customer paid and got nothing. Page yourself on this one.
+- `produced no parseable JSON` — the generation pipeline died.
+- `job crashed` / `generation worker tick failed` — the background
+  worker is unhealthy.
+
+**Analytics — Plausible.** Set `NEXT_PUBLIC_PLAUSIBLE_DOMAIN` to the
+domain you registered there. Leave it unset on preview deploys.
+
+**Uptime — UptimeRobot** (free tier is enough):
+
+| Monitor | URL | Interval | Alert when |
+|---|---|---|---|
+| Web app | `https://<your-domain>/` | 5 min | Not HTTP 200 |
+| Full stack | `https://<your-domain>/api/status` | 5 min | Keyword `"overall":"operational"` **not** found |
+| Backend direct | `https://<render-app>.onrender.com/health` | 5 min | Not HTTP 200 |
+
+`/api/status` is the one that matters — it pings the Python backend with
+a 3s timeout and reports four things: the app, the generation API, the
+**job worker** (stale if it hasn't polled in 60s, which is what makes
+queued generations silently sit forever), and whether eBay credentials
+are configured. Use UptimeRobot's *keyword* monitor type rather than
+HTTP-status: the route returns 200 even when a dependency is degraded,
+because a status page that 500s tells you nothing.
+
+The backend-direct monitor doubles as a keep-warm ping for Render's free
+tier, which spins down after ~15 minutes idle — a cold start is 30s+ of
+a customer staring at a spinner.
 
 ## Custom domain
 Vercel project → Settings → Domains → add yours → follow the DNS
