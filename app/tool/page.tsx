@@ -8,6 +8,7 @@ import Tooltip from "@/components/Tooltip";
 import { showToast } from "@/components/ToastHost";
 import { pushNotification } from "@/lib/notifications";
 import { useAutosave } from "@/lib/useAutosave";
+import FirstRunGuide from "@/components/FirstRunGuide";
 import { track } from "@/lib/analytics";
 import { useGenerationStream, type CsvFile } from "@/lib/useGenerationStream";
 import { useGenerationJob } from "@/lib/useGenerationJob";
@@ -264,6 +265,18 @@ export default function Tool() {
   // a seller can see the cost of a run before generating, without having to
   // find the sidebar (which is off-canvas by default on mobile).
   const [quotaRemaining, setQuotaRemaining] = useState<number | null>(null);
+
+  // Has this account ever completed a run? Drives the first-run guide.
+  // null while unknown — the guide treats that as "already generated" so
+  // it can't flash onto the screen of a long-time customer mid-load.
+  const [hasGenerated, setHasGenerated] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!userId) return;
+    supabaseBrowser
+      .from("generation_runs")
+      .select("id", { count: "exact", head: true })
+      .then(({ count }) => setHasGenerated((count ?? 0) > 0));
+  }, [userId]);
   useEffect(() => {
     if (!userId) return;
     supabaseBrowser
@@ -1069,6 +1082,11 @@ export default function Tool() {
         </div>
       ) : (
         <div className="lj-composer">
+          <FirstRunGuide
+            userId={userId}
+            hasStore={!!currentStore}
+            hasGenerated={hasGenerated !== false}
+          />
           {showRestoreBanner && (
             <div className="lj-banner lj-banner-info">
               <span className="lj-banner-dot" />
