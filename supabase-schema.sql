@@ -17,6 +17,11 @@ create table if not exists users (
   id                        uuid primary key references auth.users(id) on delete cascade,
   email                     text unique not null,
   plan                      text default 'none',
+  -- ⚠️ Historical names. ListJet has never used Stripe — these columns
+  -- predate the choice of Paddle and were never renamed. They hold Paddle
+  -- values: customer id (ctm_…), subscription id (sub_…), and Paddle's
+  -- subscription status. Renaming them is a breaking migration across
+  -- several routes for zero functional gain.
   stripe_customer_id        text,
   stripe_subscription_id    text,
   stripe_subscription_status text,

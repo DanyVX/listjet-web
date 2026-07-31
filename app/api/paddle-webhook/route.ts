@@ -29,6 +29,15 @@ import {
  * This endpoint is the SINGLE source of truth for users.plan and
  * users.store_limit — no client-facing route ever writes those columns.
  *
+ * ⚠️ The stripe_* column names are historical. ListJet has never used
+ * Stripe — the schema was written before Paddle was chosen and the names
+ * were never migrated. They hold PADDLE values:
+ *   stripe_customer_id         → Paddle customer id      (ctm_…)
+ *   stripe_subscription_id     → Paddle subscription id  (sub_…)
+ *   stripe_subscription_status → Paddle subscription status
+ * Renaming them is a breaking migration across several routes for zero
+ * functional gain, so they stay — but nothing here talks to Stripe.
+ *
  * Subscription status → entitlement:
  *   active              → grant the mapped plan + purchased store count
  *   past_due / paused   → KEEP the plan, record the status only. past_due is

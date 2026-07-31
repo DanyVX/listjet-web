@@ -11,6 +11,17 @@ export const metadata = pageMetadata({
 // user-facing. Add new releases to the top.
 const releases: { date: string; title: string; items: string[] }[] = [
   {
+    date: "July 31, 2026",
+    title: "Preview before you export, store defaults, and background runs",
+    items: [
+      "Preview every listing before the CSV exists — read the titles, prices and photos, edit any title inline with a live character count, then press Generate CSV when you're happy",
+      "Large batches now run in the background: start a run of several hundred listings, close the tab, and come back to it finished",
+      "Save your pricing, shipping and returns settings as defaults for a store, so every run starts from your numbers instead of ours",
+      "Free plan daily cap is 10 listings a day (25 a month). Paid plans still have no separate daily cap — run the whole month in one batch if you want",
+      "Fixed a bug where batches above roughly 20 items could hang instead of finishing",
+    ],
+  },
+  {
     date: "July 24, 2026",
     title: "Multi-store support, UK marketplace, and live inventory",
     items: [
