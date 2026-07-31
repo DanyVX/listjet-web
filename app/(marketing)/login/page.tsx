@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import AuthForm from "@/components/AuthForm";
 
 export const metadata: Metadata = {
@@ -21,5 +22,13 @@ export const metadata: Metadata = {
 };
 
 export default function LoginPage() {
-  return <AuthForm mode="login" />;
+  // AuthForm reads ?next= via useSearchParams to resume the page the
+  // middleware bounced the user off. In the App Router that opts the
+  // subtree into client-side rendering and MUST sit under a Suspense
+  // boundary — without one, `next build` fails the whole route.
+  return (
+    <Suspense>
+      <AuthForm mode="login" />
+    </Suspense>
+  );
 }

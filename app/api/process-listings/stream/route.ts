@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
 import { PLAN_LIMITS, PLAN_DAILY_LIMITS, type PlanId } from "@/lib/plans";
 import { resolveOwnedStore } from "@/lib/stores-server";
@@ -80,6 +80,18 @@ export async function POST(req: NextRequest) {
   }
 
   const plan = (userRow.plan as PlanId) in PLAN_LIMITS ? (userRow.plan as PlanId) : "none";
+
+  // Free accounts spend from the eBay API keyset quota that every customer
+  // shares, so a throwaway signup can drain the pool paying customers rely
+  // on. Requiring a confirmed email raises the cost of churning out fake
+  // accounts. Paid users are exempt: they've already put a real card
+  // through Paddle, which is far stronger proof than an email round-trip.
+  if (plan === "none" && !authData.user.email_confirmed_at) {
+    return NextResponse.json(
+      { error: "Please confirm your email address first — check your inbox for the confirmation link." },
+      { status: 403 }
+    );
+  }
   // Quota scales with how many stores the account is entitled to — see the
   // matching comment in /api/process-listings/route.ts.
   const storeMultiplier = userRow.store_limit ?? 1;
@@ -157,6 +169,23 @@ export async function POST(req: NextRequest) {
     if (error) console.error("release_listing_usage failed", error);
   }
 
+  /**
+   * Durable release for anything that happens INSIDE the streaming
+   * lifecycle. Awaiting directly from pull() works while the stream is
+   * still open, but the moments we most need a refund (backend died,
+   * stream ended early, client vanished) are exactly the moments the
+   * response is ending — and on Vercel the function can be frozen as soon
+   * as it does. after() keeps the runtime alive until the RPC lands, so a
+   * refund can't be lost to a freeze. Pre-stream failures still await
+   * normally: no response has started, so there's nothing to race.
+   */
+  function releaseDurably(amount: number) {
+    if (amount <= 0) return;
+    after(async () => {
+      await release(amount);
+    });
+  }
+
   const apiUrl = process.env.PYTHON_API_URL;
   if (!apiUrl) {
     await release(granted);
@@ -225,7 +254,7 @@ export async function POST(req: NextRequest) {
       } catch {
         if (!settled) {
           settled = true;
-          await release(granted);
+          releaseDurably(granted);
         }
         controller.enqueue(sseError("Connection to the backend was lost. Your quota has been refunded — please retry."));
         controller.close();
@@ -237,7 +266,7 @@ export async function POST(req: NextRequest) {
           // Stream ended without a terminal event we recognised — treat as
           // nothing generated so the customer isn't charged for it.
           settled = true;
-          await release(granted);
+          releaseDurably(granted);
         }
         controller.close();
         return;
@@ -257,10 +286,10 @@ export async function POST(req: NextRequest) {
           if (evt.type === "result" && !settled) {
             settled = true;
             const rows = typeof evt.data?.rows === "number" ? evt.data.rows : 0;
-            await release(Math.max(0, granted - rows));
+            releaseDurably(Math.max(0, granted - rows));
           } else if (evt.type === "error" && !settled) {
             settled = true;
-            await release(granted);
+            releaseDurably(granted);
           }
         } catch {
           // not a JSON payload we understand — forward it, don't reconcile on it
@@ -271,7 +300,13 @@ export async function POST(req: NextRequest) {
       reader.cancel().catch(() => {});
       if (!settled) {
         settled = true;
-        release(granted).catch(() => {});
+        // The customer closed the tab / navigated away mid-run. This was
+        // previously fire-and-forget, which is the single worst place for
+        // it: the callback runs as the response tears down, and Vercel can
+        // freeze the function the moment it ends — killing the promise
+        // mid-flight and permanently eating quota the customer got no
+        // listings for. See releaseDurably().
+        releaseDurably(granted);
       }
     },
   });

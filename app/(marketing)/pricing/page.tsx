@@ -49,7 +49,7 @@ export default function Pricing() {
                 <div className="price-num">$0<span style={{ fontSize: "1rem", color: "var(--text-secondary)", fontWeight: 400 }}>/mo</span></div>
                 <p className="price-desc">Try ListJet, no card required</p>
                 <ul className="price-feat">
-                  <li>25 listings / month (no separate daily cap)</li>
+                  <li>25 listings / month, up to 10 / day</li>
                   <li>Any eBay seller as source</li>
                   <li>Custom pricing formula</li>
                   <li>CSV export</li>

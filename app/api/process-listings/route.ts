@@ -93,6 +93,18 @@ export async function POST(req: NextRequest) {
   }
 
   const plan = (userRow.plan as PlanId) in PLAN_LIMITS ? (userRow.plan as PlanId) : "none";
+
+  // Free accounts spend from the eBay API keyset quota that every customer
+  // shares, so a throwaway signup can drain the pool paying customers rely
+  // on. Requiring a confirmed email raises the cost of churning out fake
+  // accounts. Paid users are exempt: they've already put a real card
+  // through Paddle, which is far stronger proof than an email round-trip.
+  if (plan === "none" && !authData.user.email_confirmed_at) {
+    return NextResponse.json(
+      { error: "Please confirm your email address first — check your inbox for the confirmation link." },
+      { status: 403 }
+    );
+  }
   // Quota scales with how many stores the account is entitled to (not how
   // many it's actually created) — predictable, and matches "billing scales
   // by store count" without a separate quota table.

@@ -18,6 +18,21 @@ import { planFromPriceId } from "@/lib/paddle";
  * Idempotency: Paddle guarantees at-least-once delivery and retries on
  * timeout, so the same event_id can arrive more than once. We record every
  * processed event_id in `paddle_processed_events` and skip repeats.
+ *
+ * This endpoint is the SINGLE source of truth for users.plan and
+ * users.store_limit — no client-facing route ever writes those columns.
+ *
+ * Subscription status → entitlement:
+ *   active              → grant the mapped plan + purchased store count
+ *   past_due / paused   → KEEP the plan, record the status only. past_due is
+ *                         one failed charge that Paddle retries over the
+ *                         following days and usually recovers; revoking
+ *                         access instantly punishes a customer for a card
+ *                         blip. The billing page warns them instead.
+ *   canceled            → downgrade to Free (plan "none", store_limit 1)
+ *
+ * An `active` event whose price ID maps to no plan returns 500 on purpose
+ * so Paddle retries — see the comment at that branch.
  */
 
 const WEBHOOK_SECRET = process.env.PADDLE_WEBHOOK_SECRET ?? "";
@@ -125,6 +140,30 @@ export async function POST(req: NextRequest) {
     const rawQuantity = data.items?.[0]?.quantity;
     const storeLimit = typeof rawQuantity === "number" && rawQuantity >= 1 ? Math.floor(rawQuantity) : 1;
 
+    // An active subscription we can't map to a plan is the worst failure
+    // mode in the whole system: the customer's card was charged and they
+    // get nothing, silently. It happens when NEXT_PUBLIC_PADDLE_PRICE_*
+    // holds a sandbox price ID in production (or a typo), so the incoming
+    // pri_… matches none of them. Previously this fell through to a 200
+    // and vanished. Now it's loud and it returns 500 so Paddle keeps
+    // retrying — which buys time to fix the env var and have the retry
+    // land the entitlement without any manual repair.
+    if (status === "active" && !plan) {
+      console.error(
+        "Paddle webhook: ACTIVE subscription with unrecognised price ID — customer paid but got no plan. " +
+        "Check NEXT_PUBLIC_PADDLE_PRICE_STARTER/_PROFESSIONAL/_BUSINESS match this Paddle environment.",
+        {
+          eventId,
+          eventType: type,
+          userId,
+          priceId: priceId || "(missing — data.items was empty)",
+          subscriptionId: data.id ?? null,
+          itemCount: data.items?.length ?? 0,
+        }
+      );
+      return NextResponse.json({ error: "Unrecognised price ID" }, { status: 500 });
+    }
+
     if (status === "active" && plan) {
       const { error } = await supabase
         .from("users")
@@ -140,24 +179,50 @@ export async function POST(req: NextRequest) {
         console.error("Supabase update failed", error);
         return NextResponse.json({ error: "DB update failed" }, { status: 500 });
       }
-    } else if (["paused", "past_due", "canceled"].includes(status)) {
+    } else if (["paused", "past_due"].includes(status)) {
+      // Grace period. past_due is ONE failed card charge — Paddle will retry
+      // it over the following days, and most recover. Downgrading instantly
+      // (the previous behaviour) meant a customer whose card blipped lost
+      // access mid-cycle for something that usually fixes itself.
+      //
+      // So: record the status but KEEP the plan. The UI reads
+      // stripe_subscription_status and warns the customer to update their
+      // card (see app/billing/page.tsx). Only a real cancellation — handled
+      // below and in subscription.canceled — actually revokes access.
+      const { error } = await supabase
+        .from("users")
+        .update({ stripe_subscription_status: status })
+        .eq("id", userId);
+      if (error) {
+        console.error("Supabase status update failed", error);
+        return NextResponse.json({ error: "DB update failed" }, { status: 500 });
+      }
+    } else if (status === "canceled") {
       // Drop back to the Free tier's single-store allowance. Existing
       // stores beyond that are left intact (not deleted) — process-listings
       // and the store-creation limit both key off store_limit going
       // forward, so this only blocks NEW generations/stores until the
       // customer archives down or re-subscribes.
-      await supabase
+      const { error } = await supabase
         .from("users")
         .update({ plan: "none", store_limit: 1, stripe_subscription_status: status })
         .eq("id", userId);
+      if (error) {
+        console.error("Supabase downgrade failed", error);
+        return NextResponse.json({ error: "DB update failed" }, { status: 500 });
+      }
     }
   }
 
   if (type === "subscription.canceled") {
-    await supabase
+    const { error } = await supabase
       .from("users")
       .update({ plan: "none", store_limit: 1, stripe_subscription_status: "canceled" })
       .eq("id", userId);
+    if (error) {
+      console.error("Supabase cancel downgrade failed", error);
+      return NextResponse.json({ error: "DB update failed" }, { status: 500 });
+    }
   }
 
   return NextResponse.json({ received: true });
