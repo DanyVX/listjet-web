@@ -13,6 +13,9 @@ export type Store = {
   ebay_seller_username: string | null;
   status: "active" | "archived";
   created_at: string;
+  /** Per-store pre-fill for the generation form. null = never configured,
+   *  in which case /tool falls back to its own hardcoded defaults. */
+  generation_defaults: Record<string, unknown> | null;
 };
 
 const CURRENT_STORE_KEY = "lj_current_store_id";

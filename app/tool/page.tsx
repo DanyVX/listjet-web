@@ -258,7 +258,7 @@ export default function Tool() {
   // Which store this run belongs to — scopes dedupe/quota server-side and,
   // once a store is selected, the autosave draft too (a store's in-progress
   // form shouldn't bleed into another store's).
-  const { currentStore, stores: userStores, loading: storesLoading } = useStore();
+  const { currentStore, stores: userStores, loading: storesLoading, refresh: refreshStores } = useStore();
 
   // How much of this month's quota is left — shown right in the composer so
   // a seller can see the cost of a run before generating, without having to
@@ -328,6 +328,82 @@ export default function Tool() {
     dismissRestored();
     setRestoreBannerDismissed(true);
     showToast("Restored your previous draft.", "info");
+  }
+
+  /*
+   * Per-store defaults.
+   *
+   * Applied on store change, and only to fields the store actually has a
+   * saved value for — so a store configured before a field existed keeps
+   * the app default for it rather than getting an empty string.
+   *
+   * Ordering against the localStorage draft matters: this runs on store
+   * switch, while applyRestored() only runs when the customer clicks
+   * "restore". A draft is a half-finished run and should win over a
+   * default when the customer explicitly asks for it, which is exactly
+   * what that ordering gives us.
+   */
+  const appliedDefaultsFor = useRef<string | null>(null);
+  useEffect(() => {
+    const storeId = currentStore?.id;
+    if (!storeId || appliedDefaultsFor.current === storeId) return;
+    appliedDefaultsFor.current = storeId;
+
+    const d = currentStore?.generation_defaults as Partial<FormSnapshot> | null | undefined;
+    if (!d) return;
+
+    if (d.mode === "search" || d.mode === "items") setMode(d.mode);
+    if (typeof d.seller === "string") setSeller(d.seller);
+    if (typeof d.keyword === "string") setKeyword(d.keyword);
+    if (typeof d.minPrice === "string") setMinPrice(d.minPrice);
+    if (typeof d.maxPrice === "string") setMaxPrice(d.maxPrice);
+    if (typeof d.condition === "string") setCondition(d.condition);
+    if (typeof d.quantity === "string") setQuantity(d.quantity);
+    if (typeof d.maxItems === "string") setMaxItems(d.maxItems);
+    if (typeof d.location === "string") setLocation(d.location);
+    if (typeof d.postal === "string") setPostal(d.postal);
+    if (typeof d.dispatch === "string") setDispatch(d.dispatch);
+    if (typeof d.returnsAccepted === "boolean") setReturnsAccepted(d.returnsAccepted);
+    if (typeof d.returnWithin === "string") setReturnWithin(d.returnWithin);
+    if (d.returnPaidBy === "Seller" || d.returnPaidBy === "Buyer") setReturnPaidBy(d.returnPaidBy);
+    if (typeof d.shippingService === "string") setShippingService(d.shippingService);
+    if (d.pricing) setPricing((p) => ({ ...p, ...d.pricing }));
+    if (d.descTheme) setDescTheme(d.descTheme);
+    if (typeof d.descAccent === "string") setDescAccent(d.descAccent);
+    if (typeof d.descBg === "string") setDescBg(d.descBg);
+    // siteId is deliberately NOT restored from defaults — it's derived
+    // from the store's marketplace, and letting a stale saved value
+    // override it would put US listings on the UK site.
+  }, [currentStore]);
+
+  const [savingDefaults, setSavingDefaults] = useState(false);
+
+  /** Persist the form as this store's starting point for future runs. */
+  async function saveStoreDefaults() {
+    if (!currentStore) {
+      showToast("Select a store first.", "error");
+      return;
+    }
+    setSavingDefaults(true);
+    try {
+      const { data: s } = await supabaseBrowser.auth.getSession();
+      const res = await fetch("/api/stores", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${s.session?.access_token ?? ""}`,
+        },
+        body: JSON.stringify({ store_id: currentStore.id, generation_defaults: snapshot }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || "Couldn't save your defaults.");
+      await refreshStores();
+      showToast(`Saved as defaults for ${currentStore.name}.`);
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : "Couldn't save your defaults.", "error");
+    } finally {
+      setSavingDefaults(false);
+    }
   }
 
   useEffect(() => {
@@ -1939,6 +2015,21 @@ export default function Tool() {
                   {quotaRemaining.toLocaleString()} left this month
                 </span>
               )}
+              {/* Sits next to Generate rather than in Settings: the moment
+                  you want to save these values is right after you've
+                  finished tuning them, not on another page. */}
+              <button
+                className="lj-btn lj-btn-outline"
+                onClick={saveStoreDefaults}
+                disabled={savingDefaults || !currentStore}
+                title={
+                  currentStore
+                    ? `Pre-fill this form with these settings every time you use ${currentStore.name}`
+                    : "Select a store first"
+                }
+              >
+                {savingDefaults ? "Saving…" : "Save as store defaults"}
+              </button>
               <button
                 className="lj-btn lj-btn-primary lj-btn-lg"
                 onClick={() => generate()}
