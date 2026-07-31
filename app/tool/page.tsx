@@ -9,6 +9,7 @@ import { showToast } from "@/components/ToastHost";
 import { pushNotification } from "@/lib/notifications";
 import { useAutosave } from "@/lib/useAutosave";
 import { useGenerationStream, type CsvFile } from "@/lib/useGenerationStream";
+import { useGenerationJob } from "@/lib/useGenerationJob";
 import { applyColumnEdits } from "@/lib/csv";
 import ProcessingPipeline from "@/components/pipeline/ProcessingPipeline";
 import ValidationPanel from "@/components/pipeline/ValidationPanel";
@@ -232,7 +233,19 @@ export default function Tool() {
   // then a title edit is still freely changeable, which is the whole
   // point of the review step.
   const [exported, setExported] = useState(false);
-  const { state, start, cancel, reset } = useGenerationStream();
+  // Two transports, one UI. Jobs are the default: they have no request
+  // timeout ceiling (Vercel's 300s limit killed large runs and isn't ours
+  // to raise) and survive the tab closing. The old SSE stream is kept
+  // behind the flag as a fallback — set NEXT_PUBLIC_GENERATION_MODE=stream
+  // to switch back without a deploy of new code.
+  //
+  // Both hooks are called unconditionally: React requires a stable hook
+  // order, so branching the CALL would break the rules of hooks. Only the
+  // selected one is ever started, so the other stays inert.
+  const streamHook = useGenerationStream();
+  const jobHook = useGenerationJob();
+  const useJobs = process.env.NEXT_PUBLIC_GENERATION_MODE !== "stream";
+  const { state, start, cancel, reset } = useJobs ? jobHook : streamHook;
 
   // Logged-in user id — scopes the autosave draft so one person's in-progress
   // form never surfaces to another (or after a fresh login).

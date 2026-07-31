@@ -172,6 +172,10 @@ function initialState(): GenerationState {
 
 const MAX_LOG = 400;
 
+export function initialGenerationState(): GenerationState {
+  return initialState();
+}
+
 export function useGenerationStream() {
   const [state, setState] = useState<GenerationState>(initialState());
   const abortRef = useRef<AbortController | null>(null);
@@ -285,7 +289,11 @@ export function useGenerationStream() {
   return { state, start, cancel, reset };
 }
 
-function applyEvent(evt: Record<string, unknown>, setState: (fn: (s: GenerationState) => GenerationState) => void) {
+// Exported so the job-polling hook (lib/useGenerationJob.ts) renders the
+// exact same pipeline UI. Jobs store the identical @@EVT@@ payloads in
+// generation_jobs.progress, so both transports share one reducer rather
+// than growing a second, drifting copy.
+export function applyEvent(evt: Record<string, unknown>, setState: (fn: (s: GenerationState) => GenerationState) => void) {
   const type = evt.type as string;
 
   if (type === "stage") {

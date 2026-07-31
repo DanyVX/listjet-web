@@ -118,6 +118,11 @@ export async function POST(req: NextRequest) {
       { status: 400 }
     );
   }
+  // Stays at 200 while /api/jobs allows 500. This route is synchronous and
+  // still bounded by Vercel's 300s function ceiling, so a 500-item run here
+  // would be accepted and then guaranteed to time out. The higher cap is a
+  // property of the job queue (no request attached), not of the product —
+  // see MAX_ITEMS_PER_RUN in lib/generation-request.ts.
   if (itemIds.length > 200) {
     return NextResponse.json(
       { error: "Up to 200 item numbers per run — split larger batches into multiple runs." },
