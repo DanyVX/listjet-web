@@ -79,7 +79,7 @@ function formatPriorListing(d: PriorListing): string {
 }
 
 // Fields whose UI value is a PERCENT but the backend expects a decimal
-// (e.g. the user sees "13.25", the API gets 0.1325). Everything else
+// (e.g. the user sees "13.6", the API gets 0.136). Everything else
 // (multiplier ×, source_buffer ×, price_offset $) is sent as typed.
 const PERCENT_FIELDS = ["marketplace_fee", "ad_rate", "other_deduction", "target_profit"] as const;
 
@@ -89,13 +89,17 @@ const DEFAULT_PRICING = {
   // "auto": ListJet solves the price the same way as "formula", then shows
   //         the real profit once the order is placed and the sale settles.
   // Rate fields below are stored as PERCENTS (see PERCENT_FIELDS) so the UI
-  // reads "13.25%" not "0.1325"; they're divided by 100 before the payload.
+  // reads "13.6%" not "0.136"; they're divided by 100 before the payload.
   strategy: "multiplier" as "multiplier" | "formula" | "auto",
   multiplier: "2",
   source_buffer: "1.00",
   price_offset: "0.30",
   ad_rate: "0",
-  marketplace_fee: "13.25",
+  // eBay US final value fee for most categories, published rate as of
+  // 2026-07. Was 13.25 here while lib/ebayFees.ts used 13.6 — the tool and
+  // the fee calculator disagreed, so a price built here was slightly
+  // under-costed against what the calculator told the seller they'd net.
+  marketplace_fee: "13.6",
   other_deduction: "0",
   target_profit: "15",
 };
@@ -330,7 +334,7 @@ export default function Tool() {
     setPricing((p) => ({ ...p, strategy: s }));
   }
 
-  // A percent-stored rate field as a decimal (13.25 → 0.1325).
+  // A percent-stored rate field as a decimal (13.6 → 0.136).
   function rate(field: (typeof PERCENT_FIELDS)[number]): number {
     return (parseFloat(pricing[field]) || 0) / 100;
   }
@@ -545,7 +549,7 @@ export default function Tool() {
       pricing: {
         strategy: pricing.strategy,
         // Percent-stored rate fields go back to decimals for the backend
-        // (13.25 → 0.1325); everything else is sent as typed.
+        // (13.6 → 0.136); everything else is sent as typed.
         ...Object.fromEntries(
           Object.entries(pricing)
             .filter(([k]) => k !== "strategy")
@@ -1550,7 +1554,7 @@ export default function Tool() {
                         <label className="lj-field-label">
                           eBay fee
                           <Tooltip label="eBay fee">
-                            eBay&apos;s cut of each sale (final value fee). 13.25% is
+                            eBay&apos;s cut of each sale (final value fee). 13.6% is
                             what most categories pay — check yours in Seller Hub.
                           </Tooltip>
                         </label>
@@ -1636,7 +1640,7 @@ export default function Tool() {
                       <h3>Automatic pricing <span className="lj-badge">Beta</span></h3>
                       <span className="lj-caption">
                         ListJet lists at the same fee-solved price as Profit mode
-                        (13.25% eBay fee, $0.30 fixed fee, 15% target profit by
+                        (13.6% eBay fee, $0.30 fixed fee, 15% target profit by
                         default). Real profit — after the order is placed with your
                         supplier and eBay pays out — will show here once order
                         automation ships. No orders are placed or funds moved

@@ -223,6 +223,12 @@ export default function BillingPage() {
   const used = row?.listings_used_this_month ?? 0;
   const pct = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0;
   const pendingCancel = row?.stripe_subscription_status === "canceled" && plan !== "none";
+  // The webhook keeps the plan on past_due (one failed charge that Paddle
+  // retries) rather than revoking access — so the only thing telling the
+  // customer their card failed is this banner. Without it they'd find out
+  // when the retries run out and the plan actually cancels.
+  const pastDue = row?.stripe_subscription_status === "past_due";
+  const paused = row?.stripe_subscription_status === "paused";
   const onFree = plan === "none";
 
   return (
@@ -247,8 +253,8 @@ export default function BillingPage() {
             <div className="lj-card">
               <div className="lj-card-head">
                 <h2 className="lj-h2">Current plan</h2>
-                <span className={`lj-badge ${pendingCancel ? "lj-badge-warn" : "lj-badge-ok"}`}>
-                  {pendingCancel ? "Ending soon" : "Active"}
+                <span className={`lj-badge ${pastDue ? "lj-badge-err" : pendingCancel || paused ? "lj-badge-warn" : "lj-badge-ok"}`}>
+                  {pastDue ? "Payment failed" : paused ? "Paused" : pendingCancel ? "Ending soon" : "Active"}
                 </span>
               </div>
               <div className="lj-card-section">
@@ -260,9 +266,37 @@ export default function BillingPage() {
                 </div>
                 {onFree && (
                   <p className="lj-caption" style={{ marginBottom: "var(--lj-s3)" }}>
-                    {PLAN_INFO.none.listings} listings/month.
-                    Upgrade below for more volume.
+                    {PLAN_INFO.none.listings} listings/month, up to {PLAN_INFO.none.daily}/day.
+                    Upgrade below for more volume and no daily cap.
                   </p>
+                )}
+                {pastDue && (
+                  <div className="lj-banner lj-banner-err" style={{ marginBottom: "var(--lj-s3)" }}>
+                    <span className="lj-banner-dot" />
+                    <div className="lj-banner-body">
+                      <strong>Your last payment failed.</strong> Update your payment method to keep
+                      your plan — we&apos;ll retry the charge automatically. Your {PLAN_INFO[plan].name}{" "}
+                      plan is still active for now.
+                    </div>
+                    <div className="lj-banner-actions">
+                      <button
+                        className="lj-btn lj-btn-primary lj-btn-sm"
+                        onClick={managePaymentMethod}
+                        disabled={portalLoading}
+                      >
+                        {portalLoading ? (<><span className="lj-spinner" />Opening…</>) : "Update payment method"}
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {paused && (
+                  <div className="lj-banner lj-banner-warn" style={{ marginBottom: "var(--lj-s3)" }}>
+                    <span className="lj-banner-dot" />
+                    <div className="lj-banner-body">
+                      Your subscription is paused. Your {PLAN_INFO[plan].name} plan stays active until
+                      it resumes or cancels.
+                    </div>
+                  </div>
                 )}
                 {pendingCancel && (
                   <div className="lj-banner lj-banner-warn" style={{ marginBottom: "var(--lj-s3)" }}>

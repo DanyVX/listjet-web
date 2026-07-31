@@ -133,9 +133,9 @@ export default function Docs() {
             already accounts for what eBay and ads will take.
           </p>
           <p>
-            Example: a $10 source item with a 1.10× buffer, no offset, 13.25%
+            Example: a $10 source item with a 1.10× buffer, no offset, 13.6%
             marketplace fee, and a 15% target profit (no ads) lists at
-            (10 × 1.10) / (1 − 0.1325 − 0.15) ≈ <strong>$15.33</strong>.
+            (10 × 1.10) / (1 − 0.136 − 0.15) ≈ <strong>$15.41</strong>.
           </p>
 
           <h2 id="export">5. Review & export your CSV</h2>

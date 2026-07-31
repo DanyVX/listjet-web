@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { IconShield, IconCheck, IconBolt } from "@/components/Icons";
@@ -11,6 +11,24 @@ import { IconShield, IconCheck, IconBolt } from "@/components/Icons";
 // app/(marketing)/layout.tsx), so this owns the whole viewport.
 export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
   const router = useRouter();
+  const searchParams = useSearchParams();
+
+  /**
+   * Where to land after signing in. middleware.ts sets ?next=<path> when it
+   * bounces someone off a protected page, so they resume exactly where they
+   * were headed rather than always landing on /dashboard.
+   *
+   * Only same-origin ABSOLUTE PATHS are honoured. Without that check this is
+   * an open redirect: ?next=https://evil.example would send a freshly
+   * authenticated user straight off-site. Rejecting anything not starting
+   * with a single "/" blocks both absolute URLs and protocol-relative
+   * "//evil.example" forms.
+   */
+  function destination(): string {
+    const next = searchParams.get("next");
+    if (next && next.startsWith("/") && !next.startsWith("//")) return next;
+    return "/dashboard";
+  }
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -46,7 +64,7 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
           await supabaseBrowser.auth.signInWithPassword({ email, password });
         if (loginError) throw loginError;
       }
-      router.push("/dashboard");
+      router.push(destination());
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
