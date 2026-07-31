@@ -192,23 +192,6 @@ export async function POST(req: NextRequest) {
     });
   }
 
-  /**
-   * Durable release for anything that happens INSIDE the streaming
-   * lifecycle. Awaiting directly from pull() works while the stream is
-   * still open, but the moments we most need a refund (backend died,
-   * stream ended early, client vanished) are exactly the moments the
-   * response is ending — and on Vercel the function can be frozen as soon
-   * as it does. after() keeps the runtime alive until the RPC lands, so a
-   * refund can't be lost to a freeze. Pre-stream failures still await
-   * normally: no response has started, so there's nothing to race.
-   */
-  function releaseDurably(amount: number) {
-    if (amount <= 0) return;
-    after(async () => {
-      await release(amount);
-    });
-  }
-
   const apiUrl = process.env.PYTHON_API_URL;
   if (!apiUrl) {
     await release(granted);
