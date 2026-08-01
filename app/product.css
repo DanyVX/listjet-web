@@ -421,7 +421,7 @@
   -webkit-backdrop-filter: blur(10px);
   position: sticky;
   top: 0;
-  z-index: 30;
+  z-index: var(--z-sticky);
 }
 .lj-header-title {
   font-size: var(--lj-fs-md);
@@ -610,14 +610,14 @@
 
 /* ── Mobile shell ── */
 .lj-menu-toggle { display: none; }
-.lj-scrim { position: fixed; inset: 0; background: var(--lj-scrim); z-index: 55; }
+.lj-scrim { position: fixed; inset: 0; background: var(--lj-scrim); z-index: var(--z-scrim); }
 @media (max-width: 900px) {
   .lj-app { grid-template-columns: 1fr; }
   .lj-sidebar {
     position: fixed;
     left: 0;
     top: 0;
-    z-index: 60;
+    z-index: var(--z-modal);
     width: var(--lj-sidebar-w);
     transform: translateX(-100%);
     transition: transform var(--lj-t-base) var(--lj-ease-out);
@@ -1287,7 +1287,7 @@ a.lj-stat .lj-stat-value { transition: color var(--lj-t-fast) var(--lj-ease); }
 .lj-tooltip-trigger:hover, .lj-tooltip-trigger:focus-visible { border-color: var(--lj-muted); color: var(--lj-ink); }
 .lj-tooltip-bubble {
   position: absolute;
-  z-index: 60;
+  z-index: var(--z-modal);
   bottom: calc(100% + 7px);
   left: 50%;
   transform: translateX(-50%);
@@ -1329,11 +1329,11 @@ a.lj-stat .lj-stat-value { transition: color var(--lj-t-fast) var(--lj-ease); }
    Floating layers — menus, popovers, command palette, toasts
    ════════════════════════════════════════════════════════════════════ */
 
-.lj-layer-scrim { position: fixed; inset: 0; z-index: 45; }
+.lj-layer-scrim { position: fixed; inset: 0; z-index: var(--z-drawer-scrim); }
 
 .lj-pop {
   position: absolute;
-  z-index: 50;
+  z-index: var(--z-drawer);
   background: var(--lj-surface);
   border: 1px solid var(--lj-border);
   border-radius: var(--lj-r-lg);
@@ -1387,7 +1387,7 @@ a.lj-stat .lj-stat-value { transition: color var(--lj-t-fast) var(--lj-ease); }
 .lj-status-pop-foot { padding: var(--lj-s1) var(--lj-s3) var(--lj-s2); font-size: var(--lj-fs-xs); color: var(--lj-faint); border-top: 1px solid var(--lj-border-subtle); margin-top: var(--lj-s1); }
 
 /* ── Command palette ── */
-.lj-cmdk-scrim { position: fixed; inset: 0; background: rgba(8, 8, 8, 0.4); z-index: 90; backdrop-filter: blur(2px); }
+.lj-cmdk-scrim { position: fixed; inset: 0; background: rgba(8, 8, 8, 0.4); z-index: var(--z-palette-scrim); backdrop-filter: blur(2px); }
 .lj-cmdk {
   position: fixed;
   top: 16vh;
@@ -1395,7 +1395,7 @@ a.lj-stat .lj-stat-value { transition: color var(--lj-t-fast) var(--lj-ease); }
   transform: translateX(-50%);
   width: min(560px, 92vw);
   max-height: 55vh;
-  z-index: 91;
+  z-index: var(--z-palette);
   background: var(--lj-surface);
   border: 1px solid var(--lj-border);
   border-radius: var(--lj-r-lg);
@@ -1461,7 +1461,7 @@ a.lj-stat .lj-stat-value { transition: color var(--lj-t-fast) var(--lj-ease); }
   top: calc(var(--lj-header-h) - 8px);
   right: var(--lj-s6);
   width: 320px;
-  z-index: 50;
+  z-index: var(--z-drawer);
   background: var(--lj-surface);
   border: 1px solid var(--lj-border);
   border-radius: var(--lj-r-lg);
@@ -1509,7 +1509,7 @@ a.lj-stat .lj-stat-value { transition: color var(--lj-t-fast) var(--lj-ease); }
   position: fixed;
   bottom: var(--lj-s5);
   right: var(--lj-s5);
-  z-index: 100;
+  z-index: var(--z-toast);
   display: flex;
   flex-direction: column;
   gap: var(--lj-s2);
