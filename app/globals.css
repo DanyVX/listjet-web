@@ -32,20 +32,55 @@
   --radius-core-xl: 32px;
   --radius-core-round: 99999px;
 
+  /* ── Z-index scale ──
+     Every stacking value above the page belongs here. Before this, 24
+     magic numbers were spread across two stylesheets and the only way to
+     know whether a new overlay would land above or below an existing one
+     was to grep for the highest number and add ten. Named tiers make the
+     ordering the thing you read, not the thing you reverse-engineer.
+
+     Values that are 0, 1, or -1 stay inline: those create a local
+     stacking context inside one component (lifting text above a
+     decorative ::before, say) and never interact with page layering. */
+  --z-base: 1;
+  --z-sticky: 30;      /* sticky table headers, in-page sticky bars */
+  --z-drawer-scrim: 45;
+  --z-drawer: 50;      /* slide-over panels, sidebar on mobile */
+  --z-scrim: 55;       /* full-page scrim behind a modal */
+  --z-modal: 60;
+  --z-palette-scrim: 90;
+  --z-palette: 91;     /* command palette sits above modals by design */
+  --z-toast: 100;      /* must clear everything — it reports on it */
+  --z-progress: 200;   /* the scroll/progress hairline, above all chrome */
+
   --border-core-sm: 1px;
   --border-core-md: 1.25px;
   --border-core-lg: 2px;
 
-  /* Brand palette: orange / black / white. The --navy and --gold variable
-     names are kept (each is referenced across hundreds of declarations and
-     renaming them would be pure churn) but the VALUES are now near-black
-     and orange respectively. Read --navy as "the dark structural color"
-     and --gold as "the brand accent". */
-  --navy: #0A0A0A;
-  --navy-deep: #1A1A1D;
-  --gold: #E8590C;
-  --gold-light: #FF8A4F;
-  --gold-soft: rgba(232, 89, 12, 0.13);
+  /* ── Brand palette: orange / black / white ──
+     Role-based names. --navy and --gold were the originals and were
+     actively misleading: --navy is near-black and --gold is orange, so
+     the name told you the wrong colour every time you read it.
+
+     The old names are kept below as ALIASES pointing at these, not as
+     independent values. That distinction matters: CSS has no type
+     checker, so a missed reference in a rename fails silently and
+     invisibly — you find it when a customer sees an unstyled button.
+     Aliasing makes the rename impossible to get wrong, and call sites
+     can migrate incrementally. Drop the aliases once
+     `grep -c -- "--navy\|--gold"` reaches zero. */
+  --brand-ink: #0A0A0A;        /* the dark structural colour */
+  --brand-ink-soft: #1A1A1D;
+  --brand-accent: #E8590C;     /* the orange */
+  --brand-accent-light: #FF8A4F;
+  --brand-accent-soft: rgba(232, 89, 12, 0.13);
+
+  /* Back-compat aliases — see above. Not independent values. */
+  --navy: var(--brand-ink);
+  --navy-deep: var(--brand-ink-soft);
+  --gold: var(--brand-accent);
+  --gold-light: var(--brand-accent-light);
+  --gold-soft: var(--brand-accent-soft);
 
   --bg-page: #FFFFFF;
   --bg-section: #F7F7F8;
@@ -112,9 +147,13 @@
 }
 
 [data-theme="dark"] {
-  --gold: #FF7A3D;
-  --gold-light: #FF9160;
-  --gold-soft: rgba(255, 122, 61, 0.16);
+  /* Override the ROLE tokens, not the aliases. --gold and friends are
+     defined in :root as var(--brand-accent), so they follow these
+     automatically — overriding the alias here instead would leave
+     --brand-accent stuck on the light value and the two would drift. */
+  --brand-accent: #FF7A3D;
+  --brand-accent-light: #FF9160;
+  --brand-accent-soft: rgba(255, 122, 61, 0.16);
   --bg-page: #08080A;
   --bg-section: #0E0E11;
   --bg-card: #141416;
@@ -176,7 +215,7 @@
   position: absolute;
   top: -100px;
   left: 12px;
-  z-index: 100;
+  z-index: var(--z-toast);
   padding: 0.6rem 1rem;
   background: var(--gold);
   color: var(--navy);
@@ -332,7 +371,7 @@ a { color: inherit; text-decoration: none; }
   background: transparent;
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  z-index: 50;
+  z-index: var(--z-drawer);
   transition: background 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
 }
 .nav.scrolled {
@@ -799,7 +838,7 @@ main { animation: page-fade-in 0.2s ease; }
 /* ── Scroll progress bar ────────────────────────────── */
 .scroll-progress {
   position: fixed; top: 0; left: 0; height: 2px; background: var(--accent);
-  z-index: 200; transition: width 80ms linear;
+  z-index: var(--z-progress); transition: width 80ms linear;
 }
 
 /* ── Magnetic buttons ───────────────────────────────── */
