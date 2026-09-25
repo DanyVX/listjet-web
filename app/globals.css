@@ -751,6 +751,28 @@ a { color: inherit; text-decoration: none; }
 .feature-card h3 { font-size: 1.02rem; font-weight: 600; margin-bottom: 0.4rem; letter-spacing: -0.01em; }
 .feature-card p { color: var(--text-secondary); font-size: 0.88rem; line-height: 1.55; }
 
+/* ── Profit calculator (marketing landing page) ──────── */
+.profit-calc { padding: 2rem; max-width: 720px; margin: 0 auto; }
+.profit-calc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; align-items: start; }
+@media (max-width: 720px) { .profit-calc-grid { grid-template-columns: 1fr; } }
+.profit-calc-inputs .field-row { margin-bottom: 0.25rem; }
+.profit-calc-output { display: flex; flex-direction: column; justify-content: center; min-height: 100%; }
+.profit-calc-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.6rem; }
+@media (max-width: 480px) { .profit-calc-stats { grid-template-columns: 1fr 1fr; } }
+.profit-calc-stats .stat { padding: 0.9rem; text-align: center; }
+.profit-calc-stats .stat-num { font-size: 1.35rem; }
+.profit-calc-highlight { background: var(--accent-soft); }
+.profit-calc-highlight .stat-num { color: var(--accent); }
+.profit-calc-cta-line { margin-top: 1rem; font-size: 0.88rem; line-height: 1.6; }
+.profit-calc-warning {
+  background: rgba(226, 75, 74, 0.08);
+  border: 1px solid rgba(226, 75, 74, 0.25);
+  border-radius: var(--radius-input);
+  padding: 0.9rem 1rem;
+  font-size: 0.88rem;
+  color: var(--text-primary);
+}
+
 /* ── Comparison table ───────────────────────────────── */
 .compare {
   border: 1px solid var(--border);

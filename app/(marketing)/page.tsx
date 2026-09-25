@@ -3,6 +3,7 @@ import Reveal from "@/components/Reveal";
 import Magnetic from "@/components/Magnetic";
 import TiltCard from "@/components/TiltCard";
 import ProductPreview from "@/components/ProductPreview";
+import ProfitCalculator from "@/components/ProfitCalculator";
 import DemoVideo from "@/components/DemoVideo";
 import Testimonials from "@/components/Testimonials";
 import Faq from "@/components/Faq";
@@ -195,6 +196,29 @@ export default function Home() {
                 <p className="text-body">Drop the file into eBay Seller Hub&apos;s upload tool. You review everything — nothing goes live without you.</p>
               </div>
             </div>
+          </Reveal>
+        </div>
+      </section>
+
+      {/* ── PROFIT CALCULATOR — try the real formula before signing up ── */}
+      <section className="section">
+        <div className="container-narrow">
+          <Reveal>
+            <div style={{ textAlign: "center" }}>
+              <div className="eyebrow" style={{ justifyContent: "center", display: "flex" }}>
+                Try it yourself
+              </div>
+              <h2 className="h2" style={{ marginBottom: "0.5rem" }}>
+                What would you actually keep?
+              </h2>
+              <p className="sub" style={{ maxWidth: 480, margin: "0 auto 2.5rem" }}>
+                Plug in a real supplier price — this is the exact formula
+                ListJet runs on every item. No signup required.
+              </p>
+            </div>
+          </Reveal>
+          <Reveal delay={100}>
+            <ProfitCalculator />
           </Reveal>
         </div>
       </section>

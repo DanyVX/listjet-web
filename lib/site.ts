@@ -2,9 +2,12 @@ import type { Metadata } from "next";
 
 // Canonical origin for absolute URLs (sitemap, robots, structured data, og:url).
 // Set NEXT_PUBLIC_SITE_URL once the custom domain is attached; the Vercel
-// subdomain stays as the fallback so nothing breaks before then.
+// subdomain stays as the fallback so nothing breaks before then. `||` (not
+// `??`) on purpose: .env.local.example ships the key blank, so a fresh
+// checkout has "" here, not undefined — `??` would let that empty string
+// through and `new URL("")` throws, 500ing every page.
 export const SITE_URL =
-  process.env.NEXT_PUBLIC_SITE_URL ?? "https://listjet-web.vercel.app";
+  process.env.NEXT_PUBLIC_SITE_URL || "https://listjet-web.vercel.app";
 
 /**
  * Support inbox. One constant so changing it is one edit, not a grep
