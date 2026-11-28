@@ -9,6 +9,7 @@ import {
   type GenerationResult,
 } from "@/lib/useGenerationStream";
 import { supabaseBrowser } from "@/lib/supabase-browser";
+import { jobRecoveryKey, readRecoveryJob, writeRecoveryJob, clearRecoveryJob } from "@/lib/job-recovery";
 
 /**
  * Job-based generation: enqueue, then poll.
@@ -33,6 +34,8 @@ const MAX_POLL_MS = 45 * 60 * 1000;
 
 type JobRow = {
   id: string;
+  store_id: string;
+  request_context: { quantity: number; location: string };
   status: "queued" | "running" | "succeeded" | "failed" | "canceled";
   progress: Record<string, unknown> | null;
   result: GenerationResult | null;
@@ -41,11 +44,17 @@ type JobRow = {
   quota_status?: "not_charged" | "held" | "released" | "release_pending" | "unknown";
 };
 
-export function useGenerationJob() {
+export function useGenerationJob(userId: string | null, storeId: string | null) {
   const [state, setState] = useState<GenerationState>(initialGenerationState());
   const [jobId, setJobId] = useState<string | null>(null);
+  const [jobStoreId, setJobStoreId] = useState<string | null>(null);
+  const [requestContext, setRequestContext] = useState<{ quantity: number; location: string } | null>(null);
+  const [recoveryAvailable, setRecoveryAvailable] = useState(true);
   const jobIdRef = useRef<string | null>(null);
   const stopRef = useRef(false);
+  const scopeKey = userId && storeId ? jobRecoveryKey(userId, storeId) : null;
+  const currentScope = useRef(scopeKey);
+  currentScope.current = scopeKey;
   // Progress is throttled server-side to one write per ~2s, so the same
   // event arrives on several consecutive polls. Replaying it would re-run
   // the reducer and make item counters jump around.
@@ -60,14 +69,20 @@ export function useGenerationJob() {
   }, []);
 
   const reset = useCallback(() => {
+    if (scopeKey) {
+      try { clearRecoveryJob(window.localStorage, scopeKey); } catch { /* Storage may be disabled. */ }
+    }
     stopRef.current = true;
     jobIdRef.current = null;
     lastEventRef.current = "";
     setJobId(null);
+    setJobStoreId(null);
+    setRequestContext(null);
+    setRecoveryAvailable(true);
     setState(initialGenerationState());
-  }, []);
+  }, [scopeKey]);
 
-  const poll = useCallback(async (id: string, token: string) => {
+  const poll = useCallback(async (id: string, token: string, expectedStore: string) => {
     const startedAt = Date.now();
     stopRef.current = false;
 
@@ -93,6 +108,7 @@ export function useGenerationJob() {
         const res = await fetch(`/api/jobs/${id}`, {
           headers: { Authorization: `Bearer ${token}` },
         });
+        if (stopRef.current || jobIdRef.current !== id) return;
         if (!res.ok) {
           // A single failed poll is usually a blip; only give up on 404
           // (job genuinely gone) rather than on any transient error.
@@ -111,6 +127,15 @@ export function useGenerationJob() {
       } catch {
         continue; // network blip — try again next tick
       }
+
+      if (stopRef.current || jobIdRef.current !== id) return;
+      if (job.store_id !== expectedStore) {
+        setState((s) => ({ ...s, running: false, finishedAt: Date.now(), error: {
+          statusCode: 404, message: "This run belongs to a different store. Select that store to view it.",
+        } }));
+        return;
+      }
+      if (job.request_context) setRequestContext(job.request_context);
 
       if (job.progress) {
         const fingerprint = JSON.stringify(job.progress);
@@ -139,6 +164,12 @@ export function useGenerationJob() {
 
   const start = useCallback(
     async (payload: Record<string, unknown>, token: string) => {
+      const startingScope = scopeKey;
+      const startingStore = storeId;
+      if (!startingScope || !startingStore) {
+        setState((s) => ({ ...s, running: false, error: { statusCode: 0, message: "Select a store and sign in before starting a run." } }));
+        return;
+      }
       setState({ ...initialGenerationState(), running: true, startedAt: Date.now() });
       lastEventRef.current = "";
 
@@ -150,6 +181,7 @@ export function useGenerationJob() {
           body: JSON.stringify(payload),
         });
       } catch {
+        if (currentScope.current !== startingScope) return;
         setState((s) => ({
           ...s,
           running: false,
@@ -160,6 +192,8 @@ export function useGenerationJob() {
 
       const data = await res.json().catch(() => ({}));
 
+      if (!res.ok && currentScope.current !== startingScope) return;
+
       if (!res.ok) {
         setState((s) => ({
           ...s,
@@ -169,11 +203,20 @@ export function useGenerationJob() {
         return;
       }
 
+      if (typeof data.job_id !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(data.job_id)) {
+        setState((s) => ({ ...s, running: false, error: { statusCode: 0, message: "The server did not return a job ID. Check your runs before retrying." } }));
+        return;
+      }
+      let saved = false;
+      try { saved = writeRecoveryJob(window.localStorage, startingScope, data.job_id); } catch { /* Storage may be disabled. */ }
+      if (currentScope.current !== startingScope) return;
+      setRecoveryAvailable(saved);
       jobIdRef.current = data.job_id;
+      setJobStoreId(startingStore);
       setJobId(data.job_id);
-      void poll(data.job_id, token);
+      void poll(data.job_id, token, startingStore);
     },
-    [poll]
+    [poll, scopeKey, storeId]
   );
 
   /** Ask the server to stop. A queued job cancels immediately; a running one
@@ -203,12 +246,48 @@ export function useGenerationJob() {
   const attach = useCallback(
     (id: string, token: string) => {
       jobIdRef.current = id;
+      setJobStoreId(storeId);
       setJobId(id);
       setState({ ...initialGenerationState(), running: true, startedAt: Date.now() });
-      void poll(id, token);
+      if (storeId) void poll(id, token, storeId);
     },
-    [poll]
+    [poll, storeId]
   );
 
-  return { state, start, cancel, reset, attach, jobId };
+  useEffect(() => {
+    let active = true;
+    stopRef.current = true;
+    jobIdRef.current = null;
+    setJobId(null);
+    setJobStoreId(null);
+    setRequestContext(null);
+    setRecoveryAvailable(true);
+    setState(initialGenerationState());
+    lastEventRef.current = "";
+    if (scopeKey && storeId) {
+      let id: string | null = null;
+      try { id = readRecoveryJob(window.localStorage, scopeKey); } catch { /* Storage may be disabled. */ }
+      if (id) {
+        void supabaseBrowser.auth.getSession().then(({ data, error }) => {
+          if (!active || !id) return;
+          if (!error && data.session?.user.id === userId && data.session.access_token) {
+            attach(id, data.session.access_token);
+          } else {
+            setState((s) => ({ ...s, error: { statusCode: 401, code: "AUTH_ERROR", job_id: id, quota_status: "unknown", message: "Sign in to restore this run." } }));
+          }
+        }).catch(() => {
+          if (active && id) setState((s) => ({ ...s, error: { statusCode: 0, code: "NETWORK_ERROR", job_id: id, quota_status: "unknown", message: "Could not restore this run. Check your connection and try again." } }));
+        });
+      }
+    }
+    return () => { active = false; stopRef.current = true; jobIdRef.current = null; };
+  }, [scopeKey, storeId, userId, attach]);
+
+  const forgetRecovery = useCallback(() => {
+    if (scopeKey) {
+      try { clearRecoveryJob(window.localStorage, scopeKey); } catch { /* Storage may be disabled. */ }
+    }
+  }, [scopeKey]);
+
+  return { state, start, cancel, reset, attach, jobId, jobStoreId, forgetRecovery, requestContext, recoveryAvailable };
 }

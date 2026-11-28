@@ -244,11 +244,6 @@ export default function Tool() {
   // Both hooks are called unconditionally: React requires a stable hook
   // order, so branching the CALL would break the rules of hooks. Only the
   // selected one is ever started, so the other stays inert.
-  const streamHook = useGenerationStream();
-  const jobHook = useGenerationJob();
-  const useJobs = process.env.NEXT_PUBLIC_GENERATION_MODE !== "stream";
-  const { state, start, cancel, reset } = useJobs ? jobHook : streamHook;
-
   // Logged-in user id — scopes the autosave draft so one person's in-progress
   // form never surfaces to another (or after a fresh login).
   const [userId, setUserId] = useState<string | null>(null);
@@ -260,6 +255,25 @@ export default function Tool() {
   // once a store is selected, the autosave draft too (a store's in-progress
   // form shouldn't bleed into another store's).
   const { currentStore, stores: userStores, loading: storesLoading, refresh: refreshStores } = useStore();
+
+  const streamHook = useGenerationStream();
+  const jobHook = useGenerationJob(userId, currentStore?.id ?? null);
+  const useJobs = process.env.NEXT_PUBLIC_GENERATION_MODE !== "stream";
+  const { state, start, cancel, reset } = useJobs ? jobHook : streamHook;
+
+  // A recovered queued/running job starts in the same workflow as a new run.
+  useEffect(() => {
+    if (useJobs && jobHook.jobId && jobHook.state.running) {
+      setWorkflow((stage) => nextWorkflowStage(stage, "start"));
+    }
+  }, [useJobs, jobHook.jobId, jobHook.state.running]);
+
+  useEffect(() => {
+    setWorkflow("idle");
+    setTitleEdits({});
+    recordedRef.current = false;
+    setSyncError("");
+  }, [userId, currentStore?.id]);
 
   // How much of this month's quota is left — shown right in the composer so
   // a seller can see the cost of a run before generating, without having to
@@ -812,7 +826,7 @@ export default function Tool() {
               sku: l.sku,
               title: titleEdits[l.sku] ?? l.title,
               price: l.price,
-              quantity: parseInt(quantity) || 1,
+              quantity: useJobs ? (jobHook.requestContext?.quantity ?? (parseInt(quantity) || 1)) : (parseInt(quantity) || 1),
               category: l.category,
               category_name: l.category_name ?? null,
               image: l.image,
@@ -862,6 +876,10 @@ export default function Tool() {
   }
 
   function download(file?: CsvFile, titleColumn?: "Title" | "ITEM TITLE", skuColumn?: "CustomLabel" | "SKU") {
+    if (useJobs && jobHook.jobStoreId !== currentStore?.id) {
+      showToast("Select the store for this run before downloading.", "error");
+      return;
+    }
     const eligibility = getExportEligibility(state.result?.validation, titleEdits);
     if (!eligibility.canExport) { showToast(eligibility.reason, "error"); return; }
     if (!file?.content || !file.filename) return;
@@ -908,6 +926,10 @@ export default function Tool() {
 
   function generateCsv() {
     if (state.result?.status !== "success") return;
+    if (useJobs && jobHook.jobStoreId !== currentStore?.id) {
+      showToast("Select the store for this run before preparing the CSV.", "error");
+      return;
+    }
     const eligibility = getExportEligibility(state.result.validation, titleEdits);
     if (!eligibility.canExport) {
       showToast(eligibility.reason, "error");
@@ -915,6 +937,7 @@ export default function Tool() {
       return;
     }
     recordRun(state.result);
+    if (useJobs) jobHook.forgetRecovery();
     track("csv_prepared", { rows: state.result.rows ?? 0, edited_titles: editedTitleCount });
     setWorkflow((stage) => nextWorkflowStage(stage, "prepare"));
     void syncExport();
@@ -1004,6 +1027,11 @@ export default function Tool() {
     >
       {inRunPhase ? (
         <div className="lj-composer">
+          {useJobs && !jobHook.recoveryAvailable && state.running && (
+            <div className="lj-banner lj-banner-warn" role="status">
+              This browser could not save the recovery link. Keep this page open to follow your run.
+            </div>
+          )}
           {/* ── Run context: what this run is, always visible ── */}
           <div className="lj-run-context">
             {state.running && <span className="lj-pulse-dot sm" aria-hidden />}
@@ -1105,8 +1133,8 @@ export default function Tool() {
                 <ListingsTable
                   listings={state.result.listings}
                   focusedRow={focusedRow}
-                  location={location.trim()}
-                  quantity={parseInt(quantity) || 1}
+                  location={useJobs ? (jobHook.requestContext?.location ?? location.trim()) : location.trim()}
+                  quantity={useJobs ? (jobHook.requestContext?.quantity ?? (parseInt(quantity) || 1)) : (parseInt(quantity) || 1)}
                   titleEdits={titleEdits}
                   onTitleEdit={(sku, title) => setTitleEdits((prev) => ({ ...prev, [sku]: title }))}
                 />

@@ -28,7 +28,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
   const { data: job, error } = await admin
     .from("generation_jobs")
     .select(
-      "id, user_id, status, progress, result, error, error_code, quota_status, granted, run_id, created_at, started_at, finished_at"
+      "id, user_id, store_id, status, progress, result, request, error, error_code, quota_status, granted, run_id, created_at, started_at, finished_at"
     )
     .eq("id", id)
     .single();
@@ -41,7 +41,13 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     return NextResponse.json({ error: "Job not found." }, { status: 404 });
   }
 
-  const { user_id: _ownerId, ...safe } = job;
+  const { user_id: _ownerId, request, ...safe } = job;
+  // Do not expose the complete request; these fields are needed to display
+  // and save a recovered preview with its original settings.
+  const requestContext = {
+    quantity: typeof request?.quantity === "number" && Number.isInteger(request.quantity) && request.quantity > 0 ? request.quantity : 1,
+    location: typeof request?.location === "string" ? request.location : "",
+  };
   const quotaStatus = safe.quota_status === "held" && !["queued", "running"].includes(safe.status) ? "unknown" : safe.quota_status;
-  return NextResponse.json({ ...safe, quota_status: quotaStatus });
+  return NextResponse.json({ ...safe, request_context: requestContext, quota_status: quotaStatus });
 }
