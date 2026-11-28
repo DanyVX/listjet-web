@@ -245,13 +245,17 @@ export function useGenerationJob(userId: string | null, storeId: string | null) 
    *  after the customer navigates away and comes back. */
   const attach = useCallback(
     (id: string, token: string) => {
+      if (!scopeKey || !storeId) return;
+      let saved = false;
+      try { saved = writeRecoveryJob(window.localStorage, scopeKey, id); } catch { /* Storage may be disabled. */ }
+      setRecoveryAvailable(saved);
       jobIdRef.current = id;
       setJobStoreId(storeId);
       setJobId(id);
       setState({ ...initialGenerationState(), running: true, startedAt: Date.now() });
       if (storeId) void poll(id, token, storeId);
     },
-    [poll, storeId]
+    [poll, scopeKey, storeId]
   );
 
   useEffect(() => {
