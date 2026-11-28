@@ -32,6 +32,7 @@ export type AnalyticsEvent =
   | "generation_started"
   | "generation_completed"
   | "generation_failed"
+  | "csv_prepared"
   | "csv_downloaded"
   | "checkout_started"
   | "upgrade_completed"
