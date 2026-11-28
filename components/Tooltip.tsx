@@ -9,12 +9,15 @@ import { useId, useState } from "react";
 export default function Tooltip({
   label,
   children,
+  id: suppliedId,
 }: {
   label: string;
+  id?: string;
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
-  const id = useId();
+  const generatedId = useId();
+  const id = suppliedId ?? generatedId;
 
   return (
     <span
@@ -36,11 +39,9 @@ export default function Tooltip({
       >
         ?
       </button>
-      {open && (
-        <span role="tooltip" id={id} className="lj-tooltip-bubble">
-          {children}
-        </span>
-      )}
+      <span role="tooltip" id={id} className="lj-tooltip-bubble" hidden={!open}>
+        {children}
+      </span>
     </span>
   );
 }

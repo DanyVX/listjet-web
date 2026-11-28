@@ -254,7 +254,7 @@ export async function POST(req: NextRequest) {
     if (!upstream.ok) {
       await release(granted); // nothing was generated — give the whole reservation back
       const msg = (data as { detail?: string }).detail || `Backend error (${upstream.status})`;
-      return NextResponse.json({ error: msg }, { status: upstream.status });
+      return NextResponse.json({ ...data, message: msg, error: msg, quota_status: "unknown" }, { status: upstream.status });
     }
 
     // ── 3. Reconcile: give back whatever was reserved but not produced ──

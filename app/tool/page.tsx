@@ -12,6 +12,10 @@ import FirstRunGuide from "@/components/FirstRunGuide";
 import { track } from "@/lib/analytics";
 import { useGenerationStream, type CsvFile } from "@/lib/useGenerationStream";
 import { useGenerationJob } from "@/lib/useGenerationJob";
+import { nextTabIndex } from "@/lib/tab-navigation";
+import { nextWorkflowStage, type WorkflowStage } from "@/lib/workflow";
+import { getExportEligibility } from "@/lib/export-eligibility";
+import { formatStoreCurrency } from "@/lib/currency";
 import { applyColumnEdits } from "@/lib/csv";
 import ProcessingPipeline from "@/components/pipeline/ProcessingPipeline";
 import ValidationPanel from "@/components/pipeline/ValidationPanel";
@@ -24,9 +28,10 @@ import { STORE_TIERS, categoriesFor, computeEbayFees, effectiveFvfPct } from "@/
 import { PLAN_LIMITS, type PlanId } from "@/lib/plans";
 import { useStore } from "@/lib/StoreContext";
 
-// A prior-listing record from the dedupe registry — when/how an item was
-// listed before, so the seller sees it explicitly instead of a bare flag.
+// A prior processing record from the dedupe registry.
 type PriorListing = {
+  match_state?: "previewed" | "rejected" | "exported" | "confirmed_uploaded" | "legacy_processed";
+  matched_at?: string;
   first_seen?: string;
   our_price?: number;
   ebay_item_num?: string;
@@ -59,26 +64,19 @@ function isEmptySnapshot(s: FormSnapshot): boolean {
   );
 }
 
-/**
- * Human sentence for a previously-listed item, e.g.
- * "Listed before on Jul 16, 2026 at $49.99 — eBay #123456789".
- * Returns a generic fallback when the registry has no detail.
- */
+/** Describe the prior processing state without implying an eBay upload. */
 function formatPriorListing(d: PriorListing): string {
-  const parts: string[] = [];
-  if (d.first_seen) {
-    const dt = new Date(d.first_seen);
-    parts.push(
-      "Listed before on " +
-        (isNaN(dt.getTime()) ? d.first_seen : dt.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }))
-    );
-  } else {
-    parts.push("Listed before");
-  }
-  if (d.our_price && d.our_price > 0) parts.push(`at $${d.our_price.toFixed(2)}`);
-  let s = parts.join(" ");
-  if (d.ebay_item_num) s += ` — eBay #${d.ebay_item_num}`;
-  return s;
+  const labels = {
+    previewed: "Previously previewed (export status not verified)",
+    rejected: "Previously rejected",
+    exported: "Previously exported",
+    confirmed_uploaded: "Confirmed uploaded to eBay",
+    legacy_processed: "Previously processed (legacy record)",
+  };
+  const label = labels[d.match_state ?? "legacy_processed"];
+  const date = d.matched_at || d.first_seen;
+  const parsed = date ? new Date(date) : null;
+  return parsed && !Number.isNaN(parsed.getTime()) ? `${label} · ${parsed.toLocaleDateString()}` : label;
 }
 
 // Fields whose UI value is a PERCENT but the backend expects a decimal
@@ -234,7 +232,9 @@ export default function Tool() {
   // offered for download — once the user presses "Generate CSV". Until
   // then a title edit is still freely changeable, which is the whole
   // point of the review step.
-  const [exported, setExported] = useState(false);
+  const [workflow, setWorkflow] = useState<WorkflowStage>("idle");
+  const exported = workflow === "csv_prepared" || workflow === "csv_downloaded" || workflow === "confirmed_uploaded";
+  const [syncError, setSyncError] = useState("");
   // Two transports, one UI. Jobs are the default: they have no request
   // timeout ceiling (Vercel's 300s limit killed large runs and isn't ours
   // to raise) and survive the tab closing. The old SSE stream is kept
@@ -579,7 +579,8 @@ export default function Tool() {
     setFocusedRow(null);
     setTitleEdits({});
     recordedRef.current = false;
-    setExported(false);
+    setWorkflow((stage) => nextWorkflowStage(stage, "reset"));
+    setSyncError("");
 
     const itemIds = readyItems.map((q) => q.id);
     const problems: string[] = [];
@@ -695,6 +696,7 @@ export default function Tool() {
       items: typeof payload.max_items === "number" ? payload.max_items : (payload.item_ids as unknown[] | undefined)?.length ?? 0,
       marketplace: currentStore?.marketplace ?? "unknown",
     });
+    setWorkflow((stage) => nextWorkflowStage(stage, "start"));
     await start(payload, token);
   }
 
@@ -702,12 +704,13 @@ export default function Tool() {
   // toasts + notification history, and clear the queue on success.
   useEffect(() => {
     if (state.result?.status === "success") {
+      setWorkflow((stage) => nextWorkflowStage(stage, "preview_ready"));
       const v = state.result.validation;
       track("generation_completed", { rows: state.result.rows ?? 0, score: v?.score ?? 0 });
       showToast(`${state.result.rows} listing${state.result.rows === 1 ? "" : "s"} generated`);
       pushNotification(
         "export",
-        `Exported ${state.result.rows} listing${state.result.rows === 1 ? "" : "s"}`,
+        `Preview ready: ${state.result.rows} listing${state.result.rows === 1 ? "" : "s"} generated`,
         `${state.result.keyword} · ${state.result.supplier}`
       );
       if (v && v.critical_count + v.warning_count > 0) {
@@ -859,6 +862,8 @@ export default function Tool() {
   }
 
   function download(file?: CsvFile, titleColumn?: "Title" | "ITEM TITLE", skuColumn?: "CustomLabel" | "SKU") {
+    const eligibility = getExportEligibility(state.result?.validation, titleEdits);
+    if (!eligibility.canExport) { showToast(eligibility.reason, "error"); return; }
     if (!file?.content || !file.filename) return;
     const content =
       titleColumn && skuColumn
@@ -870,6 +875,8 @@ export default function Tool() {
     a.href = url;
     a.download = file.filename;
     a.click();
+    setWorkflow((stage) => nextWorkflowStage(stage, "download"));
+    showToast(`Download started (${file.filename})`);
     URL.revokeObjectURL(url);
   }
 
@@ -886,11 +893,31 @@ export default function Tool() {
   // Storage, then revealing the download buttons. Downloads themselves stay
   // live against titleEdits, so a title changed after this still lands in
   // the next downloaded file.
+  async function syncExport() {
+    if (!useJobs || !jobHook.jobId) { setSyncError("Duplicate tracking could not be updated for this run. Use the job-based generation mode for tracking."); return; }
+    try {
+      const { data } = await supabaseBrowser.auth.getSession();
+      if (!data.session?.access_token) throw new Error("Please sign in to retry duplicate tracking.");
+      const response = await fetch(`/api/jobs/${jobHook.jobId}/export`, { method: "POST", headers: { Authorization: `Bearer ${data.session.access_token}` } });
+      if (!response.ok) throw new Error("Duplicate tracking could not be updated. You can still download your CSV.");
+      setSyncError("");
+    } catch (e) {
+      setSyncError(e instanceof Error ? e.message : "Duplicate tracking could not be updated.");
+    }
+  }
+
   function generateCsv() {
     if (state.result?.status !== "success") return;
+    const eligibility = getExportEligibility(state.result.validation, titleEdits);
+    if (!eligibility.canExport) {
+      showToast(eligibility.reason, "error");
+      document.getElementById("validation-report")?.focus();
+      return;
+    }
     recordRun(state.result);
-    track("csv_downloaded", { rows: state.result.rows ?? 0, edited_titles: editedTitleCount });
-    setExported(true);
+    track("csv_prepared", { rows: state.result.rows ?? 0, edited_titles: editedTitleCount });
+    setWorkflow((stage) => nextWorkflowStage(stage, "prepare"));
+    void syncExport();
     showToast(
       editedTitleCount > 0
         ? `CSV built with ${editedTitleCount} edited title${editedTitleCount === 1 ? "" : "s"}`
@@ -962,7 +989,7 @@ export default function Tool() {
     ? "Paste eBay item numbers or listing URLs — each one is verified as you add it."
     : !detailsReady
     ? "Add your item location so the batch passes eBay's requirements."
-    : `${readyItems.length} item${readyItems.length === 1 ? "" : "s"} ready${priceSummary !== null ? ` · est. total $${priceSummary.toFixed(2)}` : ""}`;
+    : `${readyItems.length} item${readyItems.length === 1 ? "" : "s"} ready${priceSummary !== null ? ` · est. total ${formatStoreCurrency(priceSummary, currentStore?.currency ?? "USD")}` : ""}`;
 
   return (
     <AppShell
@@ -998,7 +1025,11 @@ export default function Tool() {
             <ProcessingPipeline state={state} />
           )}
 
-          {state.error && <SmartError info={state.error} onRetry={() => generate()} />}
+          {state.error && <SmartError info={state.error} onRetry={() => generate()} onCheckStatus={useJobs && state.error.job_id ? async () => {
+            const { data } = await supabaseBrowser.auth.getSession();
+            if (data.session?.access_token && state.error?.job_id) { setWorkflow((stage) => nextWorkflowStage(stage, "start")); jobHook.attach(state.error.job_id, data.session.access_token); }
+            else showToast("Please sign in to check the job status.", "error");
+          } : undefined} />}
 
           {state.result?.status === "empty" && (
             <div className="lj-banner lj-banner-info">
@@ -1019,15 +1050,13 @@ export default function Tool() {
               <div className="lj-banner-body">
                 {state.result!.duplicates!.length} item
                 {state.result!.duplicates!.length === 1 ? " was" : "s were"} skipped because
-                you&apos;ve listed {state.result!.duplicates!.length === 1 ? "it" : "them"} before.
+                they were previously processed.
                 Want to keep {state.result!.duplicates!.length === 1 ? "it" : "them"} this time?
                 <Tooltip label="Duplicate detection">
                   ListJet automatically checks every item against your own listing
-                  history on your account, so the same item never gets generated twice
-                  by accident. The date/price below is exactly when it was first listed.
+                  history on your account. A prior match does not necessarily mean an item was uploaded.
                 </Tooltip>
-                {/* Show exactly when/how each was listed before, so it's an
-                    explicit "already listed" record — not just a flag. */}
+                {/* Describe the recorded state for each repeat. */}
                 <ul className="lj-dup-list">
                   {state.result!.duplicates!.slice(0, 50).map((d) => (
                     <li key={d.item_id} className="lj-dup-row">
@@ -1055,18 +1084,23 @@ export default function Tool() {
 
           {state.result?.status === "success" && (
             <>
+              {state.result.exportTrackingMode === "ephemeral_stream" && <div className="lj-banner lj-banner-warn">This preview uses streaming mode. Export tracking cannot be verified for this run; use job mode for verified tracking.</div>}
+              {syncError && <div className="lj-banner lj-banner-warn" role="alert">{syncError} {useJobs && <button className="lj-btn lj-btn-outline" onClick={() => void syncExport()}>Retry tracking sync</button>}</div>}
               <SuccessScreen
                 result={state.result}
                 state={state}
                 exported={exported}
                 editedCount={editedTitleCount}
+                titleEdits={titleEdits}
                 onGenerateCsv={generateCsv}
                 onDownloadEbay={() => download(state.result?.ebay_csv, "Title", "CustomLabel")}
                 onDownloadTracking={() => download(state.result?.tracking_csv, "ITEM TITLE", "SKU")}
               />
-              {state.result.validation && (
-                <ValidationPanel validation={state.result.validation} onNavigateToRow={setFocusedRow} />
-              )}
+              <div id="validation-report" tabIndex={-1}>
+                {state.result.validation ? <ValidationPanel validation={state.result.validation} onNavigateToRow={setFocusedRow} /> : (
+                  <div className="lj-banner lj-banner-warn" role="alert">Validation not checked. Run the preview again before exporting. <button onClick={() => generate()}>Run preview again</button></div>
+                )}
+              </div>
               {state.result.listings && (
                 <ListingsTable
                   listings={state.result.listings}
@@ -1144,6 +1178,18 @@ export default function Tool() {
                   key={t.id}
                   type="button"
                   role="tab"
+                  id={`setup-tab-${t.id}`}
+                  aria-controls={`setup-panel-${t.id}`}
+                  tabIndex={activeTab === t.id ? 0 : -1}
+                  onKeyDown={(event) => {
+                    const ids = ["source", "fulfilment", "pricing", "design"] as const;
+                    const index = ids.indexOf(t.id);
+                    const next = nextTabIndex(event.key, index, ids.length);
+                    if (next === null) return;
+                    event.preventDefault();
+                    setActiveTab(ids[next]);
+                    document.getElementById(`setup-tab-${ids[next]}`)?.focus();
+                  }}
                   aria-selected={activeTab === t.id}
                   className={`lj-tab ${activeTab === t.id ? "active" : ""} ${t.done ? "done" : ""}`}
                   onClick={() => setActiveTab(t.id)}
@@ -1155,17 +1201,17 @@ export default function Tool() {
             </div>
 
             {/* ── 1 · Source ── */}
-            <section className="lj-tab-panel" role="tabpanel" hidden={activeTab !== "source"}>
+            <section className="lj-tab-panel" role="tabpanel" id="setup-panel-source" aria-labelledby="setup-tab-source" tabIndex={0} hidden={activeTab !== "source"}>
               <div className="lj-tab-panel-head">
                 <div className="lj-tab-panel-title">
                   <h2>Where do the items come from?</h2>
                   <p>Search a supplier&apos;s store, or paste exact eBay item numbers.</p>
                 </div>
-                <div className="lj-seg" role="tablist" aria-label="Item source">
+                <div className="lj-seg" role="group" aria-label="Item source">
                   <button
                     type="button"
-                    role="tab"
-                    aria-selected={mode === "search"}
+
+                    aria-pressed={mode === "search"}
                     className={`lj-seg-btn ${mode === "search" ? "active" : ""}`}
                     onClick={() => setMode("search")}
                   >
@@ -1173,8 +1219,8 @@ export default function Tool() {
                   </button>
                   <button
                     type="button"
-                    role="tab"
-                    aria-selected={mode === "items"}
+
+                    aria-pressed={mode === "items"}
                     className={`lj-seg-btn ${mode === "items" ? "active" : ""}`}
                     onClick={() => setMode("items")}
                   >
@@ -1190,7 +1236,7 @@ export default function Tool() {
                       <div className="lj-field">
                         <label className="lj-field-label" htmlFor="gen-seller">Supplier username</label>
                         <input
-                          id="gen-seller"
+                          id="gen-seller" aria-invalid={error.includes("Supplier eBay username") ? "true" : undefined} aria-describedby={error.includes("Supplier eBay username") ? "generation-form-error" : undefined}
                           className="lj-input"
                           value={seller}
                           onChange={(e) => setSeller(e.target.value)}
@@ -1200,7 +1246,7 @@ export default function Tool() {
                       <div className="lj-field">
                         <label className="lj-field-label" htmlFor="gen-keyword">Keyword</label>
                         <input
-                          id="gen-keyword"
+                          id="gen-keyword" aria-invalid={error.includes("Keyword is required") ? "true" : undefined} aria-describedby={error.includes("Keyword is required") ? "generation-form-error" : undefined}
                           className="lj-input"
                           value={keyword}
                           onChange={(e) => setKeyword(e.target.value)}
@@ -1260,7 +1306,7 @@ export default function Tool() {
                     {queue.length === 0 ? (
                       <p className="lj-caption">
                         Add items from any seller — no search needed. Each one is verified as
-                        you add it, and if you&apos;ve listed one before you&apos;ll be asked
+                        you add it, and if one was processed before you&apos;ll be asked
                         whether to keep or skip it. You can paste several at once.
                       </p>
                     ) : (
@@ -1282,7 +1328,7 @@ export default function Tool() {
                                   {q.alreadyListed && (
                                     <em className="note-warn">
                                       {" — "}
-                                      {q.priorListing ? formatPriorListing(q.priorListing) : "you've listed this before"}
+                                      {q.priorListing ? formatPriorListing(q.priorListing) : "Previously processed (legacy record)"}
                                       {kept ? " (keeping it)" : ". Keep it anyway?"}
                                     </em>
                                   )}
@@ -1318,7 +1364,7 @@ export default function Tool() {
                               />
                             ) : (
                               included && q.price && (
-                                <span className="lj-queue-price">${previewPrice(parseFloat(q.price))}</span>
+                                <span className="lj-queue-price">{formatStoreCurrency(Number(previewPrice(parseFloat(q.price))), currentStore?.currency ?? "USD")}</span>
                               )
                             )}
                             {included && (
@@ -1361,7 +1407,7 @@ export default function Tool() {
                     <label className="lj-field-label" htmlFor="gen-site">
                       {currentStore && currentStore.country !== "US" ? "Marketplace" : "Listing category"}
                       {(!currentStore || currentStore.country === "US") && (
-                        <Tooltip label="Listing category">
+                        <Tooltip id="hint-gen-site" label="Listing category">
                           Which eBay category set to build listings for — not which
                           marketplace. eBay Motors uses auto-parts-specific fields like
                           ConditionID and fitment; general eBay covers everything else. To
@@ -1376,7 +1422,7 @@ export default function Tool() {
                       </div>
                     ) : (
                       <span className="lj-select-wrap">
-                        <select id="gen-site" className="lj-select" value={siteId} onChange={(e) => setSiteId(e.target.value)}>
+                        <select id="gen-site" aria-describedby="hint-gen-site" className="lj-select" value={siteId} onChange={(e) => setSiteId(e.target.value)}>
                           <option value="US">eBay US (general)</option>
                           <option value="eBayMotors">eBay Motors (auto parts)</option>
                         </select>
@@ -1389,7 +1435,7 @@ export default function Tool() {
             </section>
 
             {/* ── 2 · Shipping & returns ── */}
-            <section className="lj-tab-panel" role="tabpanel" hidden={activeTab !== "fulfilment"}>
+            <section className="lj-tab-panel" role="tabpanel" id="setup-panel-fulfilment" aria-labelledby="setup-tab-fulfilment" tabIndex={0} hidden={activeTab !== "fulfilment"}>
               <div className="lj-tab-panel-head">
                 <div className="lj-tab-panel-title">
                   <h2>Shipping &amp; returns</h2>
@@ -1401,14 +1447,14 @@ export default function Tool() {
                   <div className="lj-field">
                     <label className="lj-field-label" htmlFor="gen-loc">
                       Item location
-                      <Tooltip label="Item location">
+                      <Tooltip id="hint-gen-loc" label="Item location">
                         eBay requires a location on every listing. This exact
                         {currentStore && currentStore.country !== "US" ? " location" : " city and state"}
                         appears on everything in the batch.
                       </Tooltip>
                     </label>
                     <input
-                      id="gen-loc"
+                      id="gen-loc" aria-invalid={error.includes("Location") ? "true" : undefined} aria-describedby={error.includes("Location") ? "hint-gen-loc generation-form-error" : "hint-gen-loc"}
                       className="lj-input"
                       value={location}
                       onChange={(e) => setLocation(e.target.value)}
@@ -1420,7 +1466,7 @@ export default function Tool() {
                       {currentStore && currentStore.country !== "US" ? "Postcode" : "ZIP"}
                     </label>
                     <input
-                      id="gen-zip"
+                      id="gen-zip" aria-invalid={error.includes("postcode") || error.includes("ZIP") ? "true" : undefined} aria-describedby={error.includes("postcode") || error.includes("ZIP") ? "generation-form-error" : undefined}
                       className="lj-input lj-mono"
                       value={postal}
                       onChange={(e) => setPostal(e.target.value)}
@@ -1439,14 +1485,14 @@ export default function Tool() {
                   <div className="lj-field">
                     <label className="lj-field-label" htmlFor="gen-dispatch">
                       Dispatch time
-                      <Tooltip label="Dispatch time">
+                      <Tooltip id="hint-gen-dispatch" label="Dispatch time">
                         Business days after payment before you dispatch (eBay handling
                         time). Buyers see this as the estimated delivery window, so keep
                         it realistic for your supplier.
                       </Tooltip>
                     </label>
                     <span className="lj-select-wrap">
-                      <select id="gen-dispatch" className="lj-select" value={dispatch} onChange={(e) => setDispatch(e.target.value)}>
+                      <select id="gen-dispatch" aria-describedby="hint-gen-dispatch" className="lj-select" value={dispatch} onChange={(e) => setDispatch(e.target.value)}>
                         <option value="0">Same business day</option>
                         <option value="1">1 business day</option>
                         <option value="2">2 business days</option>
@@ -1459,14 +1505,14 @@ export default function Tool() {
                   <div className="lj-field">
                     <label className="lj-field-label" htmlFor="gen-returns">
                       Returns
-                      <Tooltip label="Returns">
+                      <Tooltip id="hint-gen-returns" label="Returns">
                         Whether buyers can return items. eBay ranks listings that accept
                         returns higher, but you can turn them off for final-sale items.
                       </Tooltip>
                     </label>
                     <span className="lj-select-wrap">
                       <select
-                        id="gen-returns"
+                        id="gen-returns" aria-describedby="hint-gen-returns"
                         className="lj-select"
                         value={returnsAccepted ? "yes" : "no"}
                         onChange={(e) => setReturnsAccepted(e.target.value === "yes")}
@@ -1497,7 +1543,7 @@ export default function Tool() {
                   <div className="lj-field">
                     <label className="lj-field-label" htmlFor="gen-return-paid">
                       Return shipping paid by
-                      <Tooltip label="Return shipping">
+                      <Tooltip id="hint-gen-return-paid" label="Return shipping">
                         Who covers return postage. &quot;Seller&quot; shows as free
                         returns and ranks best; &quot;Buyer&quot; keeps returns
                         available without you paying the postage.
@@ -1505,7 +1551,7 @@ export default function Tool() {
                     </label>
                     <span className="lj-select-wrap">
                       <select
-                        id="gen-return-paid"
+                        id="gen-return-paid" aria-describedby="hint-gen-return-paid"
                         className="lj-select"
                         value={returnPaidBy}
                         onChange={(e) => setReturnPaidBy(e.target.value as "Seller" | "Buyer")}
@@ -1519,14 +1565,14 @@ export default function Tool() {
                   <div className="lj-field">
                     <label className="lj-field-label" htmlFor="gen-shipping-service">
                       Shipping carrier
-                      <Tooltip label="Shipping carrier">
+                      <Tooltip id="hint-gen-shipping-service" label="Shipping carrier">
                         The exact eBay shipping-service code your account uses (not just a
                         carrier name) — check one of your own live listings if unsure. Leave
                         blank to use the default for your marketplace.
                       </Tooltip>
                     </label>
                     <input
-                      id="gen-shipping-service"
+                      id="gen-shipping-service" aria-describedby="hint-gen-shipping-service"
                       className="lj-input"
                       value={shippingService}
                       onChange={(e) => setShippingService(e.target.value)}
@@ -1547,7 +1593,7 @@ export default function Tool() {
             </section>
 
             {/* ── 3 · Pricing ── */}
-            <section className="lj-tab-panel" role="tabpanel" hidden={activeTab !== "pricing"}>
+            <section className="lj-tab-panel" role="tabpanel" id="setup-panel-pricing" aria-labelledby="setup-tab-pricing" tabIndex={0} hidden={activeTab !== "pricing"}>
               <div className="lj-tab-panel-head">
                 <div className="lj-tab-panel-title">
                   <h2>Pricing</h2>
@@ -1564,10 +1610,10 @@ export default function Tool() {
                     of any pricing change is always visible. */}
                 <div className="lj-formula-preview">
                   <span>
-                    A <strong>$10.00</strong> source item lists at
+                    A <strong>{formatStoreCurrency(10, currentStore?.currency ?? "USD")}</strong> source item lists at
                   </span>
                   <span className="lj-formula-arrow">→</span>
-                  <strong>${previewPrice(10)}</strong>
+                  <strong>{formatStoreCurrency(Number(previewPrice(10)), currentStore?.currency ?? "USD")}</strong>
                 </div>
 
                 {/* Pricing split into three focused sub-tabs. */}
@@ -1581,6 +1627,16 @@ export default function Tool() {
                       key={st.id}
                       type="button"
                       role="tab"
+                      id={`pricing-tab-${st.id}`}
+                      aria-controls={`pricing-panel-${st.id}`}
+                      tabIndex={pricingTab === st.id ? 0 : -1}
+                      onKeyDown={(event) => {
+                        const ids = ["strategy", "bulk", "calculator"] as const;
+                        const next = nextTabIndex(event.key, ids.indexOf(st.id), ids.length);
+                        if (next === null) return;
+                        event.preventDefault(); setPricingTab(ids[next]);
+                        document.getElementById(`pricing-tab-${ids[next]}`)?.focus();
+                      }}
                       aria-selected={pricingTab === st.id}
                       className={`lj-subtab ${pricingTab === st.id ? "active" : ""}`}
                       onClick={() => setPricingTab(st.id)}
@@ -1592,12 +1648,12 @@ export default function Tool() {
                 </div>
 
                 {pricingTab === "strategy" && (
-                <div className="lj-subpanel">
-                <div className="lj-seg lj-seg-block" role="tablist" aria-label="Pricing strategy">
+                <div className="lj-subpanel" role="tabpanel" id="pricing-panel-strategy" aria-labelledby="pricing-tab-strategy" tabIndex={0}>
+                <div className="lj-seg lj-seg-block" role="group" aria-label="Pricing strategy">
                   <button
                     type="button"
-                    role="tab"
-                    aria-selected={pricing.strategy === "multiplier"}
+
+                    aria-pressed={pricing.strategy === "multiplier"}
                     className={`lj-seg-btn ${pricing.strategy === "multiplier" ? "active" : ""}`}
                     onClick={() => setStrategy("multiplier")}
                   >
@@ -1605,8 +1661,8 @@ export default function Tool() {
                   </button>
                   <button
                     type="button"
-                    role="tab"
-                    aria-selected={pricing.strategy === "formula"}
+
+                    aria-pressed={pricing.strategy === "formula"}
                     className={`lj-seg-btn ${pricing.strategy === "formula" ? "active" : ""}`}
                     onClick={() => setStrategy("formula")}
                   >
@@ -1614,8 +1670,8 @@ export default function Tool() {
                   </button>
                   <button
                     type="button"
-                    role="tab"
-                    aria-selected={pricing.strategy === "auto"}
+
+                    aria-pressed={pricing.strategy === "auto"}
                     className={`lj-seg-btn ${pricing.strategy === "auto" ? "active" : ""}`}
                     onClick={() => setStrategy("auto")}
                   >
@@ -1630,15 +1686,15 @@ export default function Tool() {
                     </p>
                     <div className="lj-form-row lj-form-row-3">
                       <div className="lj-field">
-                        <label className="lj-field-label">
+                        <label className="lj-field-label" htmlFor="pricing-multiplier">
                           Markup ×
-                          <Tooltip label="Markup">
+                          <Tooltip id="hint-pricing-multiplier" label="Markup">
                             Your listing price is the supplier&apos;s price times this
                             number. 2 doubles it (the default), 1.5 adds 50%, 3
                             triples it.
                           </Tooltip>
                         </label>
-                        <input
+                        <input id="pricing-multiplier" aria-describedby="hint-pricing-multiplier"
                           className="lj-input lj-mono"
                           value={pricing.multiplier}
                           onChange={(e) => setP("multiplier", e.target.value)}
@@ -1658,28 +1714,28 @@ export default function Tool() {
                     </p>
                     <div className="lj-form-row">
                       <div className="lj-field">
-                        <label className="lj-field-label">
+                        <label className="lj-field-label" htmlFor="pricing-target_profit">
                           Profit you want to keep
-                          <Tooltip label="Target profit">
+                          <Tooltip id="hint-pricing-target_profit" label="Target profit">
                             The share of the sale price left in your pocket after every
                             fee. 15% means you keep 15¢ of every dollar sold.
                           </Tooltip>
                         </label>
                         <div className="lj-input-suffix">
-                          <input className="lj-input lj-mono" value={pricing.target_profit} onChange={(e) => setP("target_profit", e.target.value)} inputMode="decimal" />
+                          <input id="pricing-target_profit" aria-describedby="hint-pricing-target_profit" className="lj-input lj-mono" value={pricing.target_profit} onChange={(e) => setP("target_profit", e.target.value)} inputMode="decimal" />
                           <span>%</span>
                         </div>
                       </div>
                       <div className="lj-field">
-                        <label className="lj-field-label">
+                        <label className="lj-field-label" htmlFor="pricing-marketplace_fee">
                           eBay fee
-                          <Tooltip label="eBay fee">
+                          <Tooltip id="hint-pricing-marketplace_fee" label="eBay fee">
                             eBay&apos;s cut of each sale (final value fee). 13.6% is
                             what most categories pay — check yours in Seller Hub.
                           </Tooltip>
                         </label>
                         <div className="lj-input-suffix">
-                          <input className="lj-input lj-mono" value={pricing.marketplace_fee} onChange={(e) => setP("marketplace_fee", e.target.value)} inputMode="decimal" />
+                          <input id="pricing-marketplace_fee" aria-describedby="hint-pricing-marketplace_fee" className="lj-input lj-mono" value={pricing.marketplace_fee} onChange={(e) => setP("marketplace_fee", e.target.value)} inputMode="decimal" />
                           <span>%</span>
                         </div>
                       </div>
@@ -1703,50 +1759,50 @@ export default function Tool() {
                       {advFeesOpen && (
                         <div className="lj-form-row lj-form-row-4" style={{ marginTop: "var(--lj-s3)" }}>
                           <div className="lj-field">
-                            <label className="lj-field-label">
+                            <label className="lj-field-label" htmlFor="pricing-ad_rate">
                               Promoted listings
-                              <Tooltip label="Promoted listings">
+                              <Tooltip id="hint-pricing-ad_rate" label="Promoted listings">
                                 Your ad rate if you promote listings — e.g. 3. Leave 0
                                 if you don&apos;t run ads.
                               </Tooltip>
                             </label>
                             <div className="lj-input-suffix">
-                              <input className="lj-input lj-mono" value={pricing.ad_rate} onChange={(e) => setP("ad_rate", e.target.value)} inputMode="decimal" />
+                              <input id="pricing-ad_rate" aria-describedby="hint-pricing-ad_rate" className="lj-input lj-mono" value={pricing.ad_rate} onChange={(e) => setP("ad_rate", e.target.value)} inputMode="decimal" />
                               <span>%</span>
                             </div>
                           </div>
                           <div className="lj-field">
-                            <label className="lj-field-label">
+                            <label className="lj-field-label" htmlFor="pricing-other_deduction">
                               Other deductions
-                              <Tooltip label="Other deductions">
+                              <Tooltip id="hint-pricing-other_deduction" label="Other deductions">
                                 Anything else taken out of each payout as a share of
                                 the price — financing repayments, extra overhead.
                               </Tooltip>
                             </label>
                             <div className="lj-input-suffix">
-                              <input className="lj-input lj-mono" value={pricing.other_deduction} onChange={(e) => setP("other_deduction", e.target.value)} inputMode="decimal" />
+                              <input id="pricing-other_deduction" aria-describedby="hint-pricing-other_deduction" className="lj-input lj-mono" value={pricing.other_deduction} onChange={(e) => setP("other_deduction", e.target.value)} inputMode="decimal" />
                               <span>%</span>
                             </div>
                           </div>
                           <div className="lj-field">
-                            <label className="lj-field-label">
+                            <label className="lj-field-label" htmlFor="pricing-source_buffer">
                               Cost buffer ×
-                              <Tooltip label="Cost buffer">
+                              <Tooltip id="hint-pricing-source_buffer" label="Cost buffer">
                                 Multiplies the supplier price to cover costs you pay on
                                 top of it — e.g. 1.07 if your supplier charges 7% tax.
                               </Tooltip>
                             </label>
-                            <input className="lj-input lj-mono" value={pricing.source_buffer} onChange={(e) => setP("source_buffer", e.target.value)} inputMode="decimal" />
+                            <input id="pricing-source_buffer" aria-describedby="hint-pricing-source_buffer" className="lj-input lj-mono" value={pricing.source_buffer} onChange={(e) => setP("source_buffer", e.target.value)} inputMode="decimal" />
                           </div>
                           <div className="lj-field">
-                            <label className="lj-field-label">
-                              Fixed fee $
-                              <Tooltip label="Fixed fee">
-                                Flat per-order cost — eBay&apos;s $0.30 per-order fee,
+                            <label className="lj-field-label" htmlFor="pricing-price_offset">
+                              Fixed fee ({currentStore?.currency ?? "USD"})
+                              <Tooltip id="hint-pricing-price_offset" label="Fixed fee">
+                                Flat per-order cost — for example, an eBay per-order fee,
                                 packaging, labels.
                               </Tooltip>
                             </label>
-                            <input className="lj-input lj-mono" value={pricing.price_offset} onChange={(e) => setP("price_offset", e.target.value)} inputMode="decimal" />
+                            <input id="pricing-price_offset" aria-describedby="hint-pricing-price_offset" className="lj-input lj-mono" value={pricing.price_offset} onChange={(e) => setP("price_offset", e.target.value)} inputMode="decimal" />
                           </div>
                         </div>
                       )}
@@ -1760,7 +1816,7 @@ export default function Tool() {
                       <h3>Automatic pricing <span className="lj-badge">Beta</span></h3>
                       <span className="lj-caption">
                         ListJet lists at the same fee-solved price as Profit mode
-                        (13.6% eBay fee, $0.30 fixed fee, 15% target profit by
+                        (13.6% eBay fee, 0.30 fixed fee, 15% target profit by
                         default). Real profit — after the order is placed with your
                         supplier and eBay pays out — will show here once order
                         automation ships. No orders are placed or funds moved
@@ -1777,19 +1833,19 @@ export default function Tool() {
                 )}
 
                 {pricingTab === "bulk" && (
-                  <div className="lj-subpanel">
+                  <div className="lj-subpanel" role="tabpanel" id="pricing-panel-bulk" aria-labelledby="pricing-tab-bulk" tabIndex={0}>
                     <PricingControls.BulkAdjustments bulk={bulk} onBulkChange={setBulk} embedded />
                   </div>
                 )}
 
                 {pricingTab === "calculator" && (
-                  <div className="lj-subpanel">
+                  <div className="lj-subpanel" role="tabpanel" id="pricing-panel-calculator" aria-labelledby="pricing-tab-calculator" tabIndex={0}>
                     <div className="lj-calc">
                       <div className="lj-calc-head">
                         <h3>eBay fee &amp; profit calculator</h3>
                         <span className="lj-caption">
                           Pick a category and eBay&apos;s real 2026 fees are applied for you —
-                          final value fee, the $0.30/$0.40 per-order fee, promoted listings and
+                          final value fee, the per-order fee, promoted listings and
                           international — so you see true profit before you list.
                         </span>
                       </div>
@@ -1797,16 +1853,16 @@ export default function Tool() {
                       {/* Fee drivers — category & store set the rate; no raw decimals. */}
                       <div className="lj-form-row lj-form-row-3">
                         <div className="lj-field">
-                          <label className="lj-field-label">
+                          <label className="lj-field-label" htmlFor="calc-category">
                             eBay category
-                            <Tooltip label="eBay category">
+                            <Tooltip id="hint-calc-category" label="eBay category">
                               Sets the final value fee. Most categories are ~13.6%; books &amp;
                               media are higher, heavy equipment far lower. Pick “Custom rate” to
                               type your own.
                             </Tooltip>
                           </label>
                           <span className="lj-select-wrap">
-                            <select className="lj-select" value={calc.category}
+                            <select id="calc-category" aria-describedby="hint-calc-category" className="lj-select" value={calc.category}
                               onChange={(e) => setCalc((c) => ({ ...c, category: e.target.value }))}>
                               {calcCategoryList.map((c) => (
                                 <option key={c.id} value={c.id}>{c.label}</option>
@@ -1815,15 +1871,15 @@ export default function Tool() {
                           </span>
                         </div>
                         <div className="lj-field">
-                          <label className="lj-field-label">
+                          <label className="lj-field-label" htmlFor="calc-storeTier">
                             Store subscription
-                            <Tooltip label="Store subscription">
+                            <Tooltip id="hint-calc-storeTier" label="Store subscription">
                               An eBay Store lowers the final value fee. The discount is
                               approximate — eBay&apos;s exact reduction depends on the category.
                             </Tooltip>
                           </label>
                           <span className="lj-select-wrap">
-                            <select className="lj-select" value={calc.storeTier}
+                            <select id="calc-storeTier" aria-describedby="hint-calc-storeTier" className="lj-select" value={calc.storeTier}
                               onChange={(e) => setCalc((c) => ({ ...c, storeTier: e.target.value }))}>
                               {STORE_TIERS.map((t) => (
                                 <option key={t.id} value={t.id}>{t.label}</option>
@@ -1833,18 +1889,18 @@ export default function Tool() {
                         </div>
                         {calc.category === "custom" ? (
                           <div className="lj-field">
-                            <label className="lj-field-label">Final value fee</label>
+                            <label className="lj-field-label" htmlFor="calc-customFvf">Final value fee</label>
                             <div className="lj-input-suffix">
-                              <input className="lj-input lj-mono" value={calc.customFvf} inputMode="decimal"
+                              <input id="calc-customFvf" className="lj-input lj-mono" value={calc.customFvf} inputMode="decimal"
                                 onChange={(e) => setCalc((c) => ({ ...c, customFvf: e.target.value }))} />
                               <span>%</span>
                             </div>
                           </div>
                         ) : (
                           <div className="lj-field">
-                            <label className="lj-field-label">Promoted listings</label>
+                            <label className="lj-field-label" htmlFor="calc-adRatePct">Promoted listings</label>
                             <div className="lj-input-suffix">
-                              <input className="lj-input lj-mono" value={calc.adRatePct} inputMode="decimal"
+                              <input id="calc-adRatePct" className="lj-input lj-mono" value={calc.adRatePct} inputMode="decimal"
                                 onChange={(e) => setCalc((c) => ({ ...c, adRatePct: e.target.value }))} />
                               <span>%</span>
                             </div>
@@ -1855,9 +1911,9 @@ export default function Tool() {
                       <div className="lj-form-row lj-form-row-3">
                         {calc.category === "custom" && (
                           <div className="lj-field">
-                            <label className="lj-field-label">Promoted listings</label>
+                            <label className="lj-field-label" htmlFor="calc-adRatePct">Promoted listings</label>
                             <div className="lj-input-suffix">
-                              <input className="lj-input lj-mono" value={calc.adRatePct} inputMode="decimal"
+                              <input id="calc-adRatePct" className="lj-input lj-mono" value={calc.adRatePct} inputMode="decimal"
                                 onChange={(e) => setCalc((c) => ({ ...c, adRatePct: e.target.value }))} />
                               <span>%</span>
                             </div>
@@ -1875,25 +1931,25 @@ export default function Tool() {
                       {/* Sale + your costs */}
                       <div className="lj-form-row lj-form-row-4">
                         <div className="lj-field">
-                          <label className="lj-field-label">Sale price $</label>
-                          <input className="lj-input lj-mono" value={calc.price} inputMode="decimal"
+                          <label className="lj-field-label" htmlFor="calc-price">Sale price ({currentStore?.currency ?? "USD"})</label>
+                          <input id="calc-price" className="lj-input lj-mono" value={calc.price} inputMode="decimal"
                             placeholder="0.00"
                             onChange={(e) => setCalc((c) => ({ ...c, price: e.target.value }))} />
                         </div>
                         <div className="lj-field">
-                          <label className="lj-field-label">Shipping charged $</label>
-                          <input className="lj-input lj-mono" value={calc.shipCharged} inputMode="decimal"
+                          <label className="lj-field-label" htmlFor="calc-shipCharged">Shipping charged ({currentStore?.currency ?? "USD"})</label>
+                          <input id="calc-shipCharged" className="lj-input lj-mono" value={calc.shipCharged} inputMode="decimal"
                             onChange={(e) => setCalc((c) => ({ ...c, shipCharged: e.target.value }))} />
                         </div>
                         <div className="lj-field">
-                          <label className="lj-field-label">Your item cost $</label>
-                          <input className="lj-input lj-mono" value={calc.itemCost} inputMode="decimal"
+                          <label className="lj-field-label" htmlFor="calc-itemCost">Your item cost ({currentStore?.currency ?? "USD"})</label>
+                          <input id="calc-itemCost" className="lj-input lj-mono" value={calc.itemCost} inputMode="decimal"
                             placeholder="0.00"
                             onChange={(e) => setCalc((c) => ({ ...c, itemCost: e.target.value }))} />
                         </div>
                         <div className="lj-field">
-                          <label className="lj-field-label">Your shipping cost $</label>
-                          <input className="lj-input lj-mono" value={calc.shipCost} inputMode="decimal"
+                          <label className="lj-field-label" htmlFor="calc-shipCost">Your shipping cost ({currentStore?.currency ?? "USD"})</label>
+                          <input id="calc-shipCost" className="lj-input lj-mono" value={calc.shipCost} inputMode="decimal"
                             onChange={(e) => setCalc((c) => ({ ...c, shipCost: e.target.value }))} />
                         </div>
                       </div>
@@ -1901,7 +1957,7 @@ export default function Tool() {
                       {(() => {
                         const r = calcResult;
                         if (!r) return <p className="lj-caption">Enter a sale price to see the breakdown.</p>;
-                        const money = (n: number) => `$${n.toFixed(2)}`;
+                        const money = (n: number) => formatStoreCurrency(n, currentStore?.currency ?? "USD");
                         return (
                           <div className="lj-calc-out">
                             <div className="lj-calc-line"><span>eBay final value fee ({calcEffFvf.toFixed(2)}%)</span><strong>−{money(r.fvf)}</strong></div>
@@ -1934,19 +1990,19 @@ export default function Tool() {
             </section>
 
             {/* ── 4 · Description design ── */}
-            <section className="lj-tab-panel" role="tabpanel" hidden={activeTab !== "design"}>
+            <section className="lj-tab-panel" role="tabpanel" id="setup-panel-design" aria-labelledby="setup-tab-design" tabIndex={0} hidden={activeTab !== "design"}>
               <div className="lj-tab-panel-head">
                 <div className="lj-tab-panel-title">
                   <h2>Description design</h2>
                   <p>The look of the HTML description on every listing.</p>
                 </div>
-                <div className="lj-seg" role="tablist" aria-label="Description theme">
+                <div className="lj-seg" role="group" aria-label="Description theme">
                   {(["dark", "light", "slate"] as const).map((t) => (
                     <button
                       key={t}
                       type="button"
-                      role="tab"
-                      aria-selected={descTheme === t}
+
+                      aria-pressed={descTheme === t}
                       className={`lj-seg-btn ${descTheme === t ? "active" : ""}`}
                       onClick={() => setDescTheme(t)}
                     >
@@ -1958,7 +2014,7 @@ export default function Tool() {
               <div className="lj-composer-fields">
                 <div className="lj-form-row lj-form-row-3">
                   <div className="lj-field">
-                    <label className="lj-field-label">
+                    <label className="lj-field-label" htmlFor="descAccent">
                       Accent colour
                       <Tooltip label="Accent colour">
                         Optional — the highlight colour used for headings, the top
@@ -1974,6 +2030,7 @@ export default function Tool() {
                         aria-label="Accent colour picker"
                       />
                       <input
+                        id="descAccent"
                         className="lj-input lj-mono"
                         value={descAccent}
                         onChange={(e) => setDescAccent(e.target.value)}
@@ -1987,7 +2044,7 @@ export default function Tool() {
                     </div>
                   </div>
                   <div className="lj-field">
-                    <label className="lj-field-label">
+                    <label className="lj-field-label" htmlFor="descBg">
                       Background colour
                       <Tooltip label="Background colour">
                         Optional — the card background. A dark colour keeps the
@@ -2004,6 +2061,7 @@ export default function Tool() {
                         aria-label="Background colour picker"
                       />
                       <input
+                        id="descBg"
                         className="lj-input lj-mono"
                         value={descBg}
                         onChange={(e) => setDescBg(e.target.value)}
@@ -2027,7 +2085,7 @@ export default function Tool() {
 
             {/* ── Action row ── */}
             <div className="lj-composer-foot">
-              <span className={`lj-composer-hint ${error ? "err" : ""}`}>{footHint}</span>
+              <span id="generation-form-error" role={error ? "alert" : undefined} className={`lj-composer-hint ${error ? "err" : ""}`}>{footHint}</span>
               {quotaRemaining !== null && (
                 <span className="lj-caption lj-mono" style={{ flex: "0 0 auto", whiteSpace: "nowrap" }} title="Listings left in your plan this month">
                   {quotaRemaining.toLocaleString()} left this month

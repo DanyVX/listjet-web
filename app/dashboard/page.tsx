@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { resolveLoad, type LoadState } from "@/lib/load-state";
 import { useRouter } from "next/navigation";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { PLAN_INFO, PLAN_LIMITS, type PlanId } from "@/lib/plans";
@@ -47,46 +48,58 @@ function runStatus(r: Run): { cls: string; label: string } {
 
 export default function DashboardPage() {
   const router = useRouter();
-  const { currentStore } = useStore();
-  const [user, setUser] = useState<UserRow | null>(null);
+  const { currentStore, loading: storeLoading } = useStore();
+  const [profileState, setProfileState] = useState<LoadState<UserRow>>({ status: "loading" });
+  const [runsState, setRunsState] = useState<LoadState<Run[]>>({ status: "loading" });
   const [displayName, setDisplayName] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [runs, setRuns] = useState<Run[] | null>(null);
+  const user = profileState.status === "loaded" ? profileState.data : null;
+  const loading = profileState.status === "loading";
+  const runs = runsState.status === "loaded" ? runsState.data : runsState.status === "empty" ? [] : null;
+  const profileError = profileState.status === "error" ? profileState.message : profileState.status === "unauthenticated" ? "Your session has expired. Please sign in again." : profileState.status === "empty" ? "Profile not found." : "";
+  const runsError = runsState.status === "error" ? runsState.message : runsState.status === "unauthenticated" ? "Please sign in again." : "";
+  const [profileRetry, setProfileRetry] = useState(0);
+  const [runsRetry, setRunsRetry] = useState(0);
 
   useEffect(() => {
+    let active = true;
     async function load() {
-      const { data: s } = await supabaseBrowser.auth.getSession();
-      if (!s.session) return;
-      setDisplayName((s.session.user.user_metadata?.display_name as string) ?? "");
-      const { data } = await supabaseBrowser
-        .from("users")
-        .select("email, plan, listings_used_this_month, usage_reset_at, created_at, store_limit")
-        .eq("id", s.session.user.id)
-        .single();
-      if (data) setUser(data as UserRow);
-      setLoading(false);
+      setProfileState({ status: "loading" });
+      try {
+        const { data: s, error: sessionError } = await supabaseBrowser.auth.getSession();
+        if (!active) return;
+        if (sessionError) { setProfileState({ status: "error", message: "Could not load your session." }); return; }
+        if (!s.session) { setProfileState({ status: "unauthenticated" }); return; }
+        setDisplayName((s.session.user.user_metadata?.display_name as string) ?? "");
+        const { data, error } = await supabaseBrowser.from("users")
+          .select("email, plan, listings_used_this_month, usage_reset_at, created_at, store_limit")
+          .eq("id", s.session.user.id).maybeSingle();
+        if (active) setProfileState(resolveLoad(true, error ? "Could not load your profile and usage." : null, data as UserRow | null, () => false));
+      } catch { if (active) setProfileState({ status: "error", message: "Could not load your profile and usage." }); }
     }
-    load();
-  }, []);
+    void load();
+    return () => { active = false; };
+  }, [profileRetry]);
 
-  // Separate from the profile load above so switching stores doesn't
-  // re-fetch the account row — only the store-scoped runs need to refresh.
   useEffect(() => {
+    let active = true;
     async function loadRuns() {
-      if (!currentStore) {
-        setRuns([]);
-        return;
-      }
-      const { data: runData } = await supabaseBrowser
-        .from("generation_runs")
-        .select("id, keyword, supplier, rows, warning_count, critical_count, created_at")
-        .eq("store_id", currentStore.id)
-        .order("created_at", { ascending: false })
-        .limit(8);
-      setRuns((runData as Run[]) ?? []);
+      setRunsState({ status: "loading" });
+      if (storeLoading) return;
+      try {
+        const { data: session, error: sessionError } = await supabaseBrowser.auth.getSession();
+        if (!active) return;
+        if (sessionError) { setRunsState({ status: "error", message: "Could not load your session." }); return; }
+        if (!session.session) { setRunsState({ status: "unauthenticated" }); return; }
+        if (!currentStore) { setRunsState({ status: "empty" }); return; }
+        const { data, error } = await supabaseBrowser.from("generation_runs")
+          .select("id, keyword, supplier, rows, warning_count, critical_count, created_at")
+          .eq("store_id", currentStore.id).order("created_at", { ascending: false }).limit(8);
+        if (active) setRunsState(resolveLoad(true, error ? "Could not load recent runs." : null, data as Run[] | null, (rows) => rows.length === 0));
+      } catch { if (active) setRunsState({ status: "error", message: "Could not load recent runs." }); }
     }
-    loadRuns();
-  }, [currentStore?.id]);
+    void loadRuns();
+    return () => { active = false; };
+  }, [currentStore?.id, storeLoading, runsRetry]);
 
   const needsAttention = runs?.find((r) => r.critical_count > 0);
   const plan: PlanId = user?.plan && user.plan in PLAN_LIMITS ? user.plan : "none";
@@ -103,7 +116,7 @@ export default function DashboardPage() {
     ? Math.max(1, Math.min(30, 30 - Math.ceil((new Date(user.usage_reset_at).getTime() - Date.now()) / 86400000)))
     : 1;
   const avgPerDay = used > 0 ? (used / daysElapsed).toFixed(1) : "0";
-  const isNew = !loading && runs !== null && runs.length === 0 && used === 0;
+  const isNew = profileState.status === "loaded" && runsState.status === "empty" && used === 0;
 
   return (
     <AppShell
@@ -114,7 +127,9 @@ export default function DashboardPage() {
         </Link>
       }
     >
-      {isNew ? (
+      {profileError ? (
+        <div className="lj-banner lj-banner-err" role="alert">{profileError} <button className="lj-btn lj-btn-outline" onClick={() => setProfileRetry((n) => n + 1)}>Retry profile</button></div>
+      ) : isNew ? (
         <div className="lj-card lj-hero">
           <div>
             <h2>Welcome to ListJet{displayName ? `, ${displayName}` : ""}</h2>
@@ -233,7 +248,9 @@ export default function DashboardPage() {
               )}
             </div>
 
-            {runs === null ? (
+            {runsError ? (
+              <div className="lj-banner lj-banner-err" role="alert">{runsError} <button className="lj-btn lj-btn-outline" onClick={() => setRunsRetry((n) => n + 1)}>Retry recent runs</button></div>
+            ) : runs === null ? (
               <div className="lj-table-wrap" style={{ padding: "var(--lj-s4)" }}>
                 {[0, 1, 2].map((i) => (
                   <div className="lj-skel" key={i} style={{ height: 16, margin: "var(--lj-s3) 0" }} />

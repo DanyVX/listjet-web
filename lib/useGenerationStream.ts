@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
+import { parseStructuredAppError } from "@/lib/error-presentation";
 
 // ── Shapes mirrored from listjet-api's @@EVT@@ events + server.py's SSE
 //    wrapper (see core/main.py emit() and server.py _stream_generation) ──
@@ -77,6 +78,9 @@ export type CsvFile = { filename: string | null; content: string | null; size_by
 export type DuplicateItem = {
   item_id: string;
   title: string;
+  match_state?: "previewed" | "rejected" | "exported" | "confirmed_uploaded" | "legacy_processed";
+  matched_at?: string;
+  match_reason?: string;
   /** When this item was first listed (ISO date), if known. */
   first_seen?: string;
   /** The price we listed it at last time. */
@@ -86,6 +90,7 @@ export type DuplicateItem = {
 };
 
 export type GenerationResult = {
+  exportTrackingMode?: "verified_job" | "ephemeral_stream";
   status: "success" | "empty";
   message?: string;
   /** Items skipped because this account already listed them before —
@@ -102,7 +107,12 @@ export type GenerationResult = {
   tracking_csv?: CsvFile;
 };
 
+import type { ListJetErrorCode, QuotaStatus } from "@/lib/error-presentation";
 export type SmartErrorInfo = {
+  code?: ListJetErrorCode;
+  quota_status?: QuotaStatus;
+  job_id?: string;
+  retry_after_seconds?: number;
   statusCode: number;
   message: string;
 };
@@ -217,14 +227,9 @@ export function useGenerationStream() {
     }
 
     if (!res.ok || !res.body) {
-      let message = `Backend error (${res.status})`;
-      try {
-        const data = await res.json();
-        message = data.error || message;
-      } catch {
-        // no JSON body — keep generic message
-      }
-      setState((s) => ({ ...s, running: false, error: { statusCode: res.status, message } }));
+      let data: unknown = {};
+      try { data = await res.json(); } catch { data = {}; }
+      setState((s) => ({ ...s, running: false, error: { statusCode: res.status, ...parseStructuredAppError(data, `Backend error (${res.status})`) } }));
       return;
     }
 
@@ -250,6 +255,7 @@ export function useGenerationStream() {
           } catch {
             continue;
           }
+          if (evt.type === "result" && evt.data && typeof evt.data === "object") evt.data = { ...(evt.data as object), exportTrackingMode: "ephemeral_stream" };
           applyEvent(evt, setState);
         }
       }
@@ -279,7 +285,7 @@ export function useGenerationStream() {
             error: {
               statusCode: 0,
               message:
-                "The generation ended unexpectedly. Your quota was not charged — please retry.",
+                "The generation ended unexpectedly. Your quota status could not be confirmed — check your account before retrying.",
             },
           }
         : s
@@ -363,7 +369,7 @@ export function applyEvent(evt: Record<string, unknown>, setState: (fn: (s: Gene
       ...s,
       running: false,
       finishedAt: Date.now(),
-      error: { statusCode: (evt.status_code as number) ?? 500, message: (evt.message as string) ?? "Something went wrong." },
+      error: { statusCode: (evt.status_code as number) ?? 500, ...parseStructuredAppError(evt) },
     }));
     return;
   }

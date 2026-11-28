@@ -28,7 +28,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
   const { data: job, error } = await admin
     .from("generation_jobs")
     .select(
-      "id, user_id, status, progress, result, error, granted, run_id, created_at, started_at, finished_at"
+      "id, user_id, status, progress, result, error, error_code, quota_status, granted, run_id, created_at, started_at, finished_at"
     )
     .eq("id", id)
     .single();
@@ -42,5 +42,6 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
   }
 
   const { user_id: _ownerId, ...safe } = job;
-  return NextResponse.json(safe);
+  const quotaStatus = safe.quota_status === "held" && !["queued", "running"].includes(safe.status) ? "unknown" : safe.quota_status;
+  return NextResponse.json({ ...safe, quota_status: quotaStatus });
 }

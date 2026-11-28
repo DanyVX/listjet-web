@@ -204,13 +204,12 @@ export default function ExportsPage() {
                 aria-label="Search exports"
               />
             </label>
-            <div className="lj-seg" role="tablist" aria-label="Filter by status">
+            <div className="lj-seg" role="group" aria-label="Filter by status">
               {FILTERS.map((f) => (
                 <button
                   key={f.key}
                   type="button"
-                  role="tab"
-                  aria-selected={status === f.key}
+                                    aria-pressed={status === f.key}
                   className={`lj-seg-btn ${status === f.key ? "active" : ""}`}
                   onClick={() => setStatus(f.key)}
                 >

@@ -1,5 +1,8 @@
 "use client";
 
+import { formatStoreCurrency } from "@/lib/currency";
+import { useStore } from "@/lib/StoreContext";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ListingSummary } from "@/lib/useGenerationStream";
 import ListingPreview from "@/components/pipeline/ListingPreview";
@@ -73,6 +76,7 @@ export default function ListingsTable({
   titleEdits?: Record<string, string>;
   onTitleEdit?: (sku: string, title: string) => void;
 }) {
+  const { currentStore } = useStore();
   const [previewRow, setPreviewRow] = useState<number | null>(null);
   const refs = useRef<Record<number, HTMLTableRowElement | null>>({});
   const [query, setQuery] = useState("");
@@ -308,7 +312,7 @@ export default function ListingsTable({
                     </span>
                   </td>
                   <td className="num">
-                    ${l.price.toFixed(2)}
+                    {formatStoreCurrency(l.price, currentStore?.currency ?? "USD")}
                     {l.price_source === "manual" && (
                       <span className="lj-badge lj-badge-gold plain" title="Price set manually" style={{ marginLeft: 6 }}>
                         <IconLock /> manual

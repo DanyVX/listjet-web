@@ -192,13 +192,12 @@ export default function StyleguidePage() {
       </Section>
 
       <Section title="Segmented control">
-        <div className="lj-seg" role="tablist" aria-label="Example filter">
+        <div className="lj-seg" role="group" aria-label="Example filter">
           {[["all", "All", 50], ["active", "Active", 50], ["sold", "Sold", 0], ["ended", "Ended", 0]].map(([id, label, n]) => (
             <button
               key={String(id)}
               type="button"
-              role="tab"
-              aria-selected={seg === id}
+                            aria-pressed={seg === id}
               className={`lj-seg-btn ${seg === id ? "active" : ""}`}
               onClick={() => setSeg(String(id))}
             >
@@ -209,13 +208,12 @@ export default function StyleguidePage() {
       </Section>
 
       <Section title="Tabs / step indicators">
-        <div className="lj-tabs" role="tablist" aria-label="Example steps">
+        <div className="lj-tabs" role="group" aria-label="Example steps">
           {["Source", "Shipping & returns", "Pricing", "Description"].map((label, i) => (
             <button
               key={label}
               type="button"
-              role="tab"
-              aria-selected={tab === i}
+                            aria-pressed={tab === i}
               className={`lj-tab ${tab === i ? "active" : ""} ${i < tab ? "done" : ""}`}
               onClick={() => setTab(i)}
             >

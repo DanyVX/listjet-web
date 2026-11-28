@@ -52,7 +52,7 @@ export async function POST(req: NextRequest) {
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0] ?? "unknown";
   if (limited(ip)) {
     return NextResponse.json(
-      { error: "Too many generations at once — wait a minute and retry." },
+      { error: "Too many generations at once — wait a minute and retry.", code: "RATE_LIMITED_LOCAL", retry_after_seconds: 60, quota_status: "not_charged" },
       { status: 429 }
     );
   }
@@ -243,7 +243,7 @@ export async function POST(req: NextRequest) {
     await release(granted);
     const data = await upstream.json().catch(() => ({}));
     const msg = (data as { detail?: string }).detail || `Backend error (${upstream.status})`;
-    return NextResponse.json({ error: msg }, { status: upstream.status || 502 });
+    return NextResponse.json({ ...data, message: msg, error: msg, quota_status: "unknown" }, { status: upstream.status || 502 });
   }
 
   const reader = upstream.body.getReader();

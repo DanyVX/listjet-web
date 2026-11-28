@@ -1,6 +1,9 @@
 "use client";
 
 import type { GenerationResult, GenerationState } from "@/lib/useGenerationStream";
+import { getExportEligibility } from "@/lib/export-eligibility";
+import { formatStoreCurrency } from "@/lib/currency";
+import { useStore } from "@/lib/StoreContext";
 import ActivityTimeline from "./ActivityTimeline";
 import { IconCheck, IconDownload } from "@/components/Icons";
 
@@ -23,6 +26,7 @@ export default function SuccessScreen({
   state,
   exported,
   editedCount,
+  titleEdits,
   onGenerateCsv,
   onDownloadEbay,
   onDownloadTracking,
@@ -33,25 +37,28 @@ export default function SuccessScreen({
   exported: boolean;
   /** How many titles have been edited in the review table, for the CTA hint. */
   editedCount: number;
+  titleEdits: Record<string, string>;
   onGenerateCsv: () => void;
   onDownloadEbay: () => void;
   onDownloadTracking: () => void;
 }) {
   const validation = result.validation;
   const genTime = state.startedAt && state.finishedAt ? state.finishedAt - state.startedAt : null;
-  const readyToUpload = !validation || validation.can_export;
+  const eligibility = getExportEligibility(validation, titleEdits);
+  const readyToUpload = eligibility.canExport;
+  const { currentStore } = useStore();
 
   const stats: { value: string; label: string; tone?: "warn" | "err" }[] = [
     { value: String(result.rows ?? 0), label: "Listings" },
-    { value: String(validation?.warning_count ?? 0), label: "Warnings", tone: (validation?.warning_count ?? 0) > 0 ? "warn" : undefined },
-    { value: String(validation?.critical_count ?? 0), label: "Critical", tone: (validation?.critical_count ?? 0) > 0 ? "err" : undefined },
+    { value: validation ? String(validation.warning_count) : "—", label: "Warnings", tone: (validation?.warning_count ?? 0) > 0 ? "warn" : undefined },
+    { value: validation ? String(validation.critical_count) : "—", label: "Critical", tone: (validation?.critical_count ?? 0) > 0 ? "err" : undefined },
     // Before export the CSV hasn't been committed yet, so quoting a byte
     // size would be claiming a file exists that the user hasn't asked for.
     ...(exported
       ? [{ value: fmtBytes(result.ebay_csv?.size_bytes), label: "CSV size" }]
       : []),
     { value: genTime !== null ? fmtDuration(genTime) : "—", label: "Gen. time" },
-    { value: `$${(result.total_value ?? 0).toLocaleString()}`, label: "Total value" },
+    { value: formatStoreCurrency(result.total_value ?? 0, currentStore?.currency ?? "USD"), label: "Total value" },
   ];
 
   return (
@@ -92,9 +99,7 @@ export default function SuccessScreen({
           <div className="lj-banner-body">
             {!readyToUpload ? (
               <>
-                <strong>Not upload-ready yet.</strong> {validation?.critical_count} critical issue
-                {validation?.critical_count === 1 ? "" : "s"} would likely cause eBay to reject some rows — review
-                the readiness report below before exporting.
+                <strong>{eligibility.status === "not_checked" ? "Validation not checked." : "Not upload-ready yet."}</strong> {eligibility.reason}
               </>
             ) : exported ? (
               <>
@@ -118,20 +123,20 @@ export default function SuccessScreen({
       <div className="lj-card-foot">
         {exported ? (
           <>
-            <button className="lj-btn lj-btn-primary" onClick={onDownloadEbay}>
+            <button className="lj-btn lj-btn-primary" onClick={onDownloadEbay} disabled={!eligibility.canExport} aria-disabled={!eligibility.canExport}>
               <IconDownload /> Download eBay CSV
             </button>
-            <button className="lj-btn lj-btn-outline" onClick={onDownloadTracking}>
+            <button className="lj-btn lj-btn-outline" onClick={onDownloadTracking} disabled={!eligibility.canExport} aria-disabled={!eligibility.canExport}>
               Download tracking CSV
             </button>
           </>
         ) : (
           <>
-            <button className="lj-btn lj-btn-primary" onClick={onGenerateCsv}>
+            <button className="lj-btn lj-btn-primary" onClick={onGenerateCsv} disabled={!eligibility.canExport} aria-disabled={!eligibility.canExport} aria-describedby="export-eligibility">
               Generate CSV
             </button>
-            <span className="lj-caption">
-              {editedCount > 0
+            <span id="export-eligibility" className="lj-caption">
+              {!eligibility.canExport ? eligibility.reason : editedCount > 0
                 ? `${editedCount} title${editedCount === 1 ? "" : "s"} edited — the CSV will use your edits.`
                 : "Builds the file from the listings below, including any edits you make."}
             </span>
