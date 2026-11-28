@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
+import { formatStoreCurrency } from "@/lib/currency";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import AppShell from "@/components/AppShell";
 import EmptyState from "@/components/EmptyState";
@@ -23,7 +24,7 @@ type Run = {
   // than the one currently selected in the store switcher, which is fine:
   // a direct link shouldn't 404 just because the switcher points elsewhere,
   // it just needs to be clear which store's data this is.
-  stores: { name: string } | null;
+  stores: { name: string; currency: string } | null;
 };
 
 type RunItem = {
@@ -54,7 +55,7 @@ export default function RunDetailPage() {
       if (!s.session) { setRun(null); return; }
       const { data: runRow } = await supabaseBrowser
         .from("generation_runs")
-        .select("id, keyword, supplier, rows, warning_count, critical_count, total_value, created_at, ebay_csv_path, stores(name)")
+        .select("id, keyword, supplier, rows, warning_count, critical_count, total_value, created_at, ebay_csv_path, stores(name,currency)")
         .eq("id", params.id)
         .single();
       // supabase-js infers embedded relations as arrays (it can't see FK
@@ -143,7 +144,7 @@ export default function RunDetailPage() {
             </div>
             <div className="lj-stat">
               <span className="lj-stat-label">Value</span>
-              <span className="lj-stat-value">{run.total_value ? `$${run.total_value.toLocaleString()}` : "—"}</span>
+              <span className="lj-stat-value">{run.total_value ? formatStoreCurrency(run.total_value, run.stores?.currency ?? "USD") : "—"}</span>
             </div>
             <div className="lj-stat">
               <span className="lj-stat-label">Status</span>
@@ -188,8 +189,8 @@ export default function RunDetailPage() {
                           <div className="lj-cell-sub">{it.sku || "—"}</div>
                         </td>
                         <td>{it.category_name || "—"}</td>
-                        <td className="num">{it.price != null ? `$${it.price.toFixed(2)}` : "—"}</td>
-                        <td className="num">{it.source_price != null ? `$${it.source_price.toFixed(2)}` : "—"}</td>
+                        <td className="num">{it.price != null ? formatStoreCurrency(it.price, run.stores?.currency ?? "USD") : "—"}</td>
+                        <td className="num">{it.source_price != null ? formatStoreCurrency(it.source_price, run.stores?.currency ?? "USD") : "—"}</td>
                         <td style={{ textAlign: "right" }}>
                           {it.item_id ? (
                             <a

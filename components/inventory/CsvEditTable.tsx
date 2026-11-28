@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Papa from "papaparse";
+import { validateEditedRow } from "@/lib/edited-row";
+import { useDialogFocus } from "@/lib/useDialogFocus";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { showToast } from "@/components/ToastHost";
 import { IconLock, IconX } from "@/components/Icons";
@@ -167,8 +169,11 @@ export default function CsvEditTable({
     setEdits((e) => ({ ...e, [key]: value }));
   }
 
+  const fieldErrors = validateEditedRow(edits);
+
   async function save() {
     if (!originalRow) return;
+    if (Object.keys(fieldErrors).length) { showToast("Fix the highlighted fields before downloading.", "error"); return; }
     const changed = Object.fromEntries(
       Object.entries(edits).filter(([k, v]) => v !== (originalRow[k] ?? ""))
     );
@@ -230,16 +235,18 @@ export default function CsvEditTable({
     return originalRow != null && edits[key] !== undefined && edits[key] !== (originalRow[key] ?? "");
   }
 
+  const dialogRef = useDialogFocus(onClose);
+
   return (
     <div className="lj-layer-scrim" onClick={onClose} style={{ display: "grid", placeItems: "center", zIndex: 50 }}>
       <div
-        className="lj-card"
+        className="lj-card" ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="csv-edit-title" tabIndex={-1}
         style={{ width: "min(760px, 94vw)", maxHeight: "88vh", overflow: "auto" }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="lj-card-head">
           <div>
-            <h2 className="lj-h2">Edit via CSV</h2>
+            <h2 id="csv-edit-title" className="lj-h2">Edit via CSV</h2>
             <p className="lj-caption" style={{ marginTop: 2 }}>
               {item.sku} · downloads a ready-to-upload revise file — nothing reaches eBay until you upload it
             </p>
@@ -309,6 +316,8 @@ export default function CsvEditTable({
                             <span className="lj-select-wrap">
                               <select
                                 id={`revise-${f.key}`}
+                                aria-invalid={fieldErrors[f.key] ? "true" : undefined}
+                                aria-describedby={fieldErrors[f.key] ? `revise-error-${f.key}` : undefined}
                                 className="lj-select"
                                 value={edits[f.key] ?? originalRow?.[f.key] ?? ""}
                                 onChange={(e) => setField(f.key, e.target.value)}
@@ -321,6 +330,8 @@ export default function CsvEditTable({
                           ) : f.multiline ? (
                             <textarea
                               id={`revise-${f.key}`}
+                                aria-invalid={fieldErrors[f.key] ? "true" : undefined}
+                                aria-describedby={fieldErrors[f.key] ? `revise-error-${f.key}` : undefined}
                               className="lj-input"
                               rows={5}
                               value={edits[f.key] ?? originalRow?.[f.key] ?? ""}
@@ -329,11 +340,14 @@ export default function CsvEditTable({
                           ) : (
                             <input
                               id={`revise-${f.key}`}
+                                aria-invalid={fieldErrors[f.key] ? "true" : undefined}
+                                aria-describedby={fieldErrors[f.key] ? `revise-error-${f.key}` : undefined}
                               className="lj-input"
                               value={edits[f.key] ?? originalRow?.[f.key] ?? ""}
                               onChange={(e) => setField(f.key, e.target.value)}
                             />
                           )}
+                          {fieldErrors[f.key] && <span id={`revise-error-${f.key}`} role="alert">{fieldErrors[f.key]}</span>}
                         </div>
                       ))}
                     </div>

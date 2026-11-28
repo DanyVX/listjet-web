@@ -53,7 +53,7 @@ const proofPoints = [
   {
     icon: <IconLayers />,
     title: "Duplicate protection, every run",
-    desc: "Items you've already listed are skipped automatically — no accidental double-listings eating into your fees.",
+    desc: "Previously processed items are flagged so you can review repeats before generating a new batch.",
   },
   {
     icon: <IconBolt />,

@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { ListingSummary } from "@/lib/useGenerationStream";
 import { IconX } from "@/components/Icons";
+import { formatStoreCurrency } from "@/lib/currency";
+import { useDialogFocus } from "@/lib/useDialogFocus";
 import { useStore } from "@/lib/StoreContext";
 
-const CURRENCY_SYMBOLS: Record<string, string> = { USD: "US $", GBP: "£" };
 const TITLE_MAX = 80;
 
 /**
@@ -30,23 +31,13 @@ export default function ListingPreview({
   onClose: () => void;
 }) {
   const { currentStore } = useStore();
-  const currencySymbol = CURRENCY_SYMBOLS[currentStore?.currency ?? "USD"] ?? `${currentStore?.currency ?? "USD"} `;
   const title = titleValue ?? listing.title;
   const [imgFailed, setImgFailed] = useState(false);
 
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  const dialogRef = useDialogFocus(onClose);
 
   return (
     <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={`Listing preview: ${title}`}
       onClick={onClose}
       style={{
         position: "fixed", inset: 0, zIndex: 200,
@@ -56,11 +47,16 @@ export default function ListingPreview({
     >
       <div
         className="lj-card"
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="listing-preview-heading"
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
         style={{ maxWidth: 720, width: "100%", maxHeight: "90vh", overflowY: "auto", padding: "var(--lj-s5)" }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: "var(--lj-s2)", marginBottom: "var(--lj-s3)" }}>
-          <span className="lj-caption">Listing preview — how buyers will roughly see it on eBay</span>
+          <span id="listing-preview-heading" className="lj-caption">Listing preview — how buyers will roughly see it on eBay</span>
           <span className="lj-toolbar-spacer" />
           <button type="button" className="lj-queue-act" aria-label="Close preview" onClick={onClose}>
             <IconX />
@@ -109,7 +105,7 @@ export default function ListingPreview({
             </div>
 
             <div style={{ fontSize: "1.5rem", fontWeight: 700, marginBottom: "var(--lj-s2)" }}>
-              {currencySymbol}{listing.price.toFixed(2)}
+              {formatStoreCurrency(listing.price, currentStore?.currency ?? "USD")}
               {listing.price_source === "manual" && (
                 <span className="lj-badge lj-badge-gold plain" style={{ marginLeft: 8, verticalAlign: "middle" }}>manual price</span>
               )}
@@ -117,7 +113,7 @@ export default function ListingPreview({
 
             <dl style={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: "4px 12px", fontSize: "0.85rem" }}>
               <dt style={{ color: "var(--lj-muted)" }}>Source price</dt>
-              <dd className="lj-mono">{currencySymbol}{listing.source_price.toFixed(2)}</dd>
+              <dd className="lj-mono">{formatStoreCurrency(listing.source_price, currentStore?.currency ?? "USD")}</dd>
               <dt style={{ color: "var(--lj-muted)" }}>Category</dt>
               <dd>
                 {listing.category_name

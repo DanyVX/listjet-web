@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { formatStoreCurrency } from "@/lib/currency";
 import { useSearchParams } from "next/navigation";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { useStore } from "@/lib/StoreContext";
@@ -211,13 +212,12 @@ function ListingsPageInner() {
                 aria-label="Search listings"
               />
             </label>
-            <div className="lj-seg" role="tablist" aria-label="Filter by status">
+            <div className="lj-seg" role="group" aria-label="Filter by status">
               {FILTERS.map((f) => (
                 <button
                   key={f.key}
                   type="button"
-                  role="tab"
-                  aria-selected={status === f.key}
+                                    aria-pressed={status === f.key}
                   className={`lj-seg-btn ${status === f.key ? "active" : ""}`}
                   onClick={() => setStatus(f.key)}
                 >
@@ -297,7 +297,7 @@ function ListingsPageInner() {
                             <div className="lj-cell-sub">{r.supplier || "—"}</div>
                           </td>
                           <td className="num">{r.rows}</td>
-                          <td className="num">{r.total_value ? `$${r.total_value.toLocaleString()}` : "—"}</td>
+                          <td className="num">{r.total_value ? formatStoreCurrency(r.total_value, currentStore?.currency ?? "USD") : "—"}</td>
                           <td>
                             {st === "ok" && <span className="lj-badge lj-badge-ok">Ready</span>}
                             {st === "warn" && <span className="lj-badge lj-badge-warn">{r.warning_count} to review</span>}

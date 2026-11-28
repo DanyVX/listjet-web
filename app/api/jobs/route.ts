@@ -21,22 +21,23 @@ import { reportError } from "@/lib/observability";
  */
 
 const hits = new Map<string, { n: number; t: number }>();
-function limited(ip: string): boolean {
+function limited(ip: string): number {
   const now = Date.now();
   const rec = hits.get(ip);
   if (!rec || now - rec.t > 60_000) {
     hits.set(ip, { n: 1, t: now });
-    return false;
+    return 0;
   }
   rec.n += 1;
-  return rec.n > 4;
+  return rec.n > 4 ? Math.max(1, Math.ceil((60_000 - (now - rec.t)) / 1000)) : 0;
 }
 
 export async function POST(req: NextRequest) {
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0] ?? "unknown";
-  if (limited(ip)) {
+  const retryAfter = limited(ip);
+  if (retryAfter) {
     return NextResponse.json(
-      { error: "Too many generations at once — wait a minute and retry." },
+      { error: "Too many generations at once — wait and retry.", code: "RATE_LIMITED_LOCAL", retry_after_seconds: retryAfter, quota_status: "not_charged" },
       { status: 429 }
     );
   }
@@ -76,6 +77,7 @@ export async function POST(req: NextRequest) {
       user_id: userId,
       store_id: store.id,
       status: "queued",
+      quota_status: "held",
       request: payload,
       granted,
     })

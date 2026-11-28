@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Papa from "papaparse";
+import { useDialogFocus } from "@/lib/useDialogFocus";
+import { confirmChunk } from "@/lib/import-progress";
 import AppShell from "@/components/AppShell";
 import EmptyState from "@/components/EmptyState";
 import { showToast } from "@/components/ToastHost";
@@ -77,7 +79,9 @@ export default function InventoryPage() {
   const [bulkChecking, setBulkChecking] = useState(false);
   const [importRows, setImportRows] = useState<ImportRow[] | null>(null);
   const [importing, setImporting] = useState(false);
+  const [importProgress, setImportProgress] = useState<{ total: number; imported: number; error: string } | null>(null);
   const importInputRef = useRef<HTMLInputElement>(null);
+  const importDialogRef = useDialogFocus(() => { if (!importing) { setImportRows(null); setImportProgress(null); } }, importRows !== null);
 
   async function load() {
     if (!currentStore) {
@@ -327,6 +331,9 @@ export default function InventoryPage() {
     const valid = importRows.filter((r) => r.title);
     if (valid.length === 0) return;
     setImporting(true);
+    let succeeded = 0;
+    const previous = importProgress?.imported ?? 0;
+    const total = importProgress?.total ?? valid.length;
     try {
       const { data: s } = await supabaseBrowser.auth.getSession();
       const userId = s.session?.user.id;
@@ -348,12 +355,17 @@ export default function InventoryPage() {
       for (let i = 0; i < payload.length; i += CHUNK) {
         const { error } = await supabaseBrowser.from("inventory_items").insert(payload.slice(i, i + CHUNK));
         if (error) throw new Error(error.message);
+        succeeded += Math.min(CHUNK, payload.length - i);
       }
+      setImportProgress(null);
       showToast(`Imported ${valid.length} listing${valid.length === 1 ? "" : "s"}.`);
       setImportRows(null);
       await load();
     } catch (e) {
-      showToast(e instanceof Error ? e.message : "Import failed — rows already inserted were kept.", "error");
+      const message = e instanceof Error ? e.message : "Import failed.";
+      const next = confirmChunk({ total, imported: previous, unconfirmed: valid }, succeeded);
+      setImportRows(next.unconfirmed);
+      setImportProgress({ total: next.total, imported: next.imported, error: message });
       await load();
     } finally {
       setImporting(false);
@@ -523,7 +535,7 @@ export default function InventoryPage() {
                     aria-label="Search inventory"
                   />
                 </label>
-                <div className="lj-seg" role="tablist" aria-label="Filter by status">
+                <div className="lj-seg" role="group" aria-label="Filter by status">
                   {([
                     { key: "all", label: "All", count: counts.all },
                     { key: "active", label: "Active", count: counts.active },
@@ -533,8 +545,7 @@ export default function InventoryPage() {
                     <button
                       key={f.key}
                       type="button"
-                      role="tab"
-                      aria-selected={statusFilter === f.key}
+                                            aria-pressed={statusFilter === f.key}
                       className={`lj-seg-btn ${statusFilter === f.key ? "active" : ""}`}
                       onClick={() => setStatusFilter(f.key)}
                     >
@@ -760,17 +771,18 @@ export default function InventoryPage() {
             style={{ display: "grid", placeItems: "center", zIndex: 50 }}
           >
             <div
-              className="lj-card"
+              className="lj-card" ref={importDialogRef} role="dialog" aria-modal="true" aria-labelledby="inventory-import-title" tabIndex={-1}
               style={{ width: "min(680px, 92vw)", maxHeight: "85vh", overflow: "auto" }}
               onClick={(e) => e.stopPropagation()}
             >
               <div className="lj-card-head">
-                <h2 className="lj-h2">Import preview</h2>
+                <h2 id="inventory-import-title" className="lj-h2">{importProgress ? "Import interrupted" : "Import preview"}</h2>
                 <button type="button" className="lj-icon-btn" aria-label="Close" onClick={() => setImportRows(null)} disabled={importing}>
                   <IconX />
                 </button>
               </div>
               <div className="lj-card-section">
+                {importProgress && <p role="alert">{importProgress.imported} of {importProgress.total} rows confirmed imported. {importRows.length} rows were not confirmed. {importProgress.error} Check for duplicates before retrying if the connection failed.</p>}
                 <p className="lj-caption">
                   {importRows.length} row{importRows.length === 1 ? "" : "s"} found — {validCount} will be imported
                   {missingTitle > 0 ? `, ${missingTitle} skipped (missing a title)` : ""}.
@@ -810,9 +822,9 @@ export default function InventoryPage() {
               </div>
               <div className="lj-card-foot">
                 <button className="lj-btn lj-btn-primary" onClick={confirmImport} disabled={importing || validCount === 0}>
-                  {importing ? "Importing…" : `Import ${validCount} listing${validCount === 1 ? "" : "s"}`}
+                  {importing ? "Importing…" : importProgress ? "Retry unconfirmed rows only" : `Import ${validCount} listing${validCount === 1 ? "" : "s"}`}
                 </button>
-                <button className="lj-btn lj-btn-outline" onClick={() => setImportRows(null)} disabled={importing}>
+                <button className="lj-btn lj-btn-outline" onClick={() => { setImportRows(null); setImportProgress(null); }} disabled={importing}>
                   Cancel
                 </button>
               </div>

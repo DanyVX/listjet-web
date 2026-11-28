@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { useId } from "react";
+import { useStore } from "@/lib/StoreContext";
 import Tooltip from "@/components/Tooltip";
 import { IconChevronDown } from "@/components/Icons";
 
@@ -47,11 +49,10 @@ function ModeSwitch({
         type an exact selling price per item — only available with item
         numbers, where you can see each item before generating.
       </Tooltip>
-      <div className="lj-seg" role="tablist" aria-label="Pricing mode">
+      <div className="lj-seg" role="group" aria-label="Pricing mode">
         <button
           type="button"
-          role="tab"
-          aria-selected={pricingMode === "automatic"}
+                    aria-pressed={pricingMode === "automatic"}
           className={`lj-seg-btn ${pricingMode === "automatic" ? "active" : ""}`}
           onClick={() => onPricingModeChange("automatic")}
         >
@@ -59,8 +60,7 @@ function ModeSwitch({
         </button>
         <button
           type="button"
-          role="tab"
-          aria-selected={pricingMode === "manual"}
+                    aria-pressed={pricingMode === "manual"}
           className={`lj-seg-btn ${pricingMode === "manual" ? "active" : ""}`}
           onClick={() => onPricingModeChange("manual")}
           disabled={!manualAllowed}
@@ -85,6 +85,8 @@ function BulkAdjustments({
   embedded?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const fieldPrefix = useId();
+  const { currentStore } = useStore();
   const activeCount =
     (bulk.bulkAdjustPct ? 1 : 0) + (bulk.round99 ? 1 : 0) + (bulk.priceFloor ? 1 : 0) + (bulk.priceCeiling ? 1 : 0);
 
@@ -92,8 +94,8 @@ function BulkAdjustments({
     <div className="lj-composer-fields" style={embedded ? undefined : { marginTop: "var(--lj-s3)" }}>
           <div className="lj-form-row lj-form-row-3">
             <div className="lj-field">
-              <label className="lj-field-label">Adjust all prices %</label>
-              <input
+              <label className="lj-field-label" htmlFor={`${fieldPrefix}-bulkAdjustPct`}>Adjust all prices %</label>
+              <input id={`${fieldPrefix}-bulkAdjustPct`}
                 className="lj-input lj-mono"
                 value={bulk.bulkAdjustPct}
                 onChange={(e) => onBulkChange({ ...bulk, bulkAdjustPct: e.target.value })}
@@ -102,12 +104,12 @@ function BulkAdjustments({
               />
             </div>
             <div className="lj-field">
-              <label className="lj-field-label">Minimum price $</label>
-              <input className="lj-input lj-mono" value={bulk.priceFloor} onChange={(e) => onBulkChange({ ...bulk, priceFloor: e.target.value })} placeholder="None" inputMode="decimal" />
+              <label className="lj-field-label" htmlFor={`${fieldPrefix}-priceFloor`}>Minimum price ({currentStore?.currency ?? "USD"})</label>
+              <input id={`${fieldPrefix}-priceFloor`} className="lj-input lj-mono" value={bulk.priceFloor} onChange={(e) => onBulkChange({ ...bulk, priceFloor: e.target.value })} placeholder="None" inputMode="decimal" />
             </div>
             <div className="lj-field">
-              <label className="lj-field-label">Maximum price $</label>
-              <input className="lj-input lj-mono" value={bulk.priceCeiling} onChange={(e) => onBulkChange({ ...bulk, priceCeiling: e.target.value })} placeholder="None" inputMode="decimal" />
+              <label className="lj-field-label" htmlFor={`${fieldPrefix}-priceCeiling`}>Maximum price ({currentStore?.currency ?? "USD"})</label>
+              <input id={`${fieldPrefix}-priceCeiling`} className="lj-input lj-mono" value={bulk.priceCeiling} onChange={(e) => onBulkChange({ ...bulk, priceCeiling: e.target.value })} placeholder="None" inputMode="decimal" />
             </div>
           </div>
           <label className="lj-field-label" style={{ display: "inline-flex", alignItems: "center", gap: "var(--lj-s2)", cursor: "pointer" }}>

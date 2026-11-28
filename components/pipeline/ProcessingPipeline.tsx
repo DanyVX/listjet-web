@@ -1,5 +1,8 @@
 "use client";
 
+import { formatStoreCurrency } from "@/lib/currency";
+import { useStore } from "@/lib/StoreContext";
+
 import { useEffect, useState } from "react";
 import { STAGE_ORDER, type GenerationState, type StageName } from "@/lib/useGenerationStream";
 import LiveCounter from "@/components/LiveCounter";
@@ -47,6 +50,7 @@ const STAT_DEFS: { key: keyof GenerationState["stats"]; label: string }[] = [
 ];
 
 export default function ProcessingPipeline({ state }: { state: GenerationState }) {
+  const { currentStore } = useStore();
   const elapsed = useElapsed(state.startedAt, state.running);
   const [logOpen, setLogOpen] = useState<Record<string, boolean>>({});
 
@@ -93,7 +97,7 @@ export default function ProcessingPipeline({ state }: { state: GenerationState }
                     {currentItem ? (
                       <>
                         {currentItem.status === "fetching" && `Fetching “${currentItem.title || currentItem.item_id}”`}
-                        {currentItem.status === "built" && `Built “${currentItem.title}” — $${(currentItem.price ?? 0).toFixed(2)}`}
+                        {currentItem.status === "built" && `Built “${currentItem.title}” — ${formatStoreCurrency(currentItem.price ?? 0, currentStore?.currency ?? "USD")}`}
                         {currentItem.status === "skipped" && `Skipped ${currentItem.item_id}: ${currentItem.reason}`}
                       </>
                     ) : (
@@ -165,7 +169,7 @@ function StageDetails({ stage, state }: { stage: StageName; state: GenerationSta
   if (stage === "searching") {
     return (
       <div className="lj-run-detail">
-        <p>Found {state.itemTotal} item(s) to process after removing anything already listed.</p>
+        <p>Found {state.itemTotal} item(s) to process after excluding previously processed items.</p>
       </div>
     );
   }

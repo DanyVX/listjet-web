@@ -39,7 +39,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
 
   const { data: job, error } = await admin
     .from("generation_jobs")
-    .select("id, user_id, status, granted, progress")
+    .select("id, user_id, status, granted, progress, quota_status")
     .eq("id", id)
     .single();
 
@@ -49,7 +49,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
   }
 
   if (job.status === "succeeded" || job.status === "failed" || job.status === "canceled") {
-    return NextResponse.json({ status: job.status, message: "This run already finished." });
+    return NextResponse.json({ status: job.status, job_id: id, quota_status: job.quota_status === "held" ? "unknown" : (job.quota_status ?? "unknown"), message: "This run already finished." });
   }
 
   if (job.status === "queued") {
@@ -71,7 +71,10 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
         p_daily_tracking: true,
       });
       if (releaseError) reportError("release_listing_usage failed on cancel", releaseError);
-      return NextResponse.json({ status: "canceled" });
+      const quotaStatus = releaseError ? "release_pending" : "released";
+      const { error: statusError } = await admin.from("generation_jobs").update({ quota_status: quotaStatus }).eq("id", id);
+      if (statusError) reportError("cancel quota status update failed", statusError);
+      return NextResponse.json({ status: "canceled", job_id: id, quota_status: quotaStatus });
     }
     // Fell through: the worker claimed it first. Treat as running.
   }
@@ -90,6 +93,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
 
   return NextResponse.json({
     status: "canceling",
-    message: "Stopping after the current item — your unused quota will be returned.",
+    job_id: id, quota_status: "held",
+    message: "Stopping after the current item. Quota reconciliation will follow.",
   });
 }

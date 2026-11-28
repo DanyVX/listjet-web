@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { parseStructuredAppError } from "@/lib/error-presentation";
 import {
   applyEvent,
   initialGenerationState,
@@ -36,6 +37,8 @@ type JobRow = {
   progress: Record<string, unknown> | null;
   result: GenerationResult | null;
   error: string | null;
+  error_code?: "EBAY_DAILY_LIMIT_EXCEEDED" | "UPSTREAM_ERROR";
+  quota_status?: "not_charged" | "held" | "released" | "release_pending" | "unknown";
 };
 
 export function useGenerationJob() {
@@ -78,7 +81,7 @@ export function useGenerationJob() {
           running: false,
           finishedAt: Date.now(),
           error: {
-            statusCode: 0,
+            statusCode: 0, code: "JOB_POLL_TIMEOUT", job_id: id, quota_status: "unknown",
             message: "This run is taking unusually long. It may still finish — check your Listings in a few minutes.",
           },
         }));
@@ -118,14 +121,13 @@ export function useGenerationJob() {
       }
 
       if (job.status === "succeeded" && job.result) {
-        applyEvent({ type: "result", data: job.result }, setState);
+        applyEvent({ type: "result", data: { ...job.result, exportTrackingMode: "verified_job" } }, setState);
         return;
       }
       if (job.status === "failed") {
-        applyEvent(
-          { type: "error", status_code: 500, message: job.error ?? "Something went wrong." },
-          setState
-        );
+        setState((s) => ({ ...s, running: false, finishedAt: Date.now(), error: {
+          statusCode: 500, code: job.error_code ?? "UPSTREAM_ERROR", message: job.error ?? "Something went wrong.", job_id: id, quota_status: job.quota_status ?? "unknown",
+        } }));
         return;
       }
       if (job.status === "canceled") {
@@ -162,7 +164,7 @@ export function useGenerationJob() {
         setState((s) => ({
           ...s,
           running: false,
-          error: { statusCode: res.status, message: data.error || `Couldn't queue your run (${res.status}).` },
+          error: { statusCode: res.status, ...parseStructuredAppError(data, `Couldn't queue your run (${res.status}).`) },
         }));
         return;
       }
@@ -184,12 +186,15 @@ export function useGenerationJob() {
     }
     try {
       const { data } = await supabaseBrowser.auth.getSession();
-      await fetch(`/api/jobs/${id}/cancel`, {
+      const response = await fetch(`/api/jobs/${id}/cancel`, {
         method: "POST",
         headers: { Authorization: `Bearer ${data.session?.access_token ?? ""}` },
       });
+      const body = await response.json().catch(() => ({}));
+      if (response.ok && body.quota_status === "release_pending") setState((s) => ({ ...s, error: { statusCode: 0, code: "QUOTA_RELEASE_PENDING", quota_status: "release_pending", job_id: id, message: "Cancellation was requested, but quota release needs verification." } }));
+      if (!response.ok) setState((s) => ({ ...s, error: { statusCode: response.status, ...parseStructuredAppError({ ...body, job_id: id }, "Could not request cancellation.") } }));
     } catch {
-      // The poll loop still reflects whatever the server ends up doing.
+      setState((s) => ({ ...s, error: { statusCode: 0, code: "NETWORK_ERROR", quota_status: "unknown", job_id: id, message: "Cancellation could not be confirmed. Check the job status." } }));
     }
   }, []);
 
