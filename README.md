@@ -119,9 +119,17 @@ the wrong thing.
 13. `supabase-migration-uk-marketplace.sql`
 14. `supabase-migration-generation-jobs.sql` — the job queue
 15. `supabase-migration-store-defaults.sql` — per-store defaults + welcome-email stamp
+16. `supabase-migration-dedupe-lifecycle.sql` — lifecycle and quota fields, export RPC
+17. `supabase-migration-job-cancellation.sql` — durable cancellation flag
 
-Every file is idempotent (`if not exists` / `or replace`), so re-running
-one is safe.
+Apply new migrations to staging first and verify existing schema and policies;
+do not assume that every older migration can safely be rerun.
+
+For the cancellation change, first apply both new migrations, then deploy the
+updated Python worker, and only then deploy the updated web app. Drain active
+jobs before switching versions: older workers only read the progress flag and
+cannot see cancellation requests sent by the new web app. Confirm the worker
+and web version against staging before repeating the sequence in production.
 
 ---
 

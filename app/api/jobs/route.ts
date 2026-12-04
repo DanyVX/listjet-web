@@ -51,18 +51,25 @@ export async function POST(req: NextRequest) {
   // guard. Without this a user could queue five jobs for the same store and
   // the worker would run them back to back against the same dedupe registry
   // — each one seeing the previous one's items as already-listed.
-  const { data: active } = await admin
+  const { data: active, error: activeError } = await admin
     .from("generation_jobs")
     .select("id")
     .eq("store_id", store.id)
     .in("status", ["queued", "running"])
     .limit(1);
 
+  if (activeError) {
+    reportError("generation_jobs active lookup failed", activeError);
+    const released = await release(granted);
+    return NextResponse.json({ code: "UPSTREAM_ERROR", message: "Could not check for an active generation. Please try again.", quota_status: released ? "released" : "release_pending" }, { status: 503 });
+  }
   if (active && active.length > 0) {
-    await release(granted);
+    const released = await release(granted);
     return NextResponse.json(
       {
-        error: "A generation is already running for this store — wait for it to finish before starting another.",
+        code: "JOB_STILL_RUNNING",
+        message: "A generation is already running for this store — wait for it to finish before starting another.",
+        quota_status: released ? "released" : "release_pending",
         job_id: active[0].id,
       },
       { status: 409 }
@@ -88,9 +95,9 @@ export async function POST(req: NextRequest) {
     // Nothing will ever claim this job, so the reservation has to come back
     // here — it's the one failure the worker can't reconcile.
     reportError("generation_jobs insert failed", insertError);
-    await release(granted);
+    const released = await release(granted);
     return NextResponse.json(
-      { error: "Couldn't queue your generation. Please try again." },
+      { code: "UPSTREAM_ERROR", message: "Couldn't queue your generation. Please try again.", quota_status: released ? "released" : "release_pending" },
       { status: 500 }
     );
   }

@@ -46,7 +46,7 @@ export type PreparedGeneration = {
   limit: number;
   dailyLimit: number;
   /** Release quota back. Safe to call with <= 0 (no-op). */
-  release: (amount: number) => Promise<void>;
+  release: (amount: number) => Promise<boolean>;
 };
 
 /**
@@ -155,13 +155,19 @@ export async function prepareGeneration(
       : 25;
 
   async function release(amount: number) {
-    if (amount <= 0) return;
-    const { error } = await admin.rpc("release_listing_usage", {
-      p_user_id: userId,
-      p_release: amount,
-      p_daily_tracking: true,
-    });
-    if (error) reportError("release_listing_usage failed", error, { userId, amount });
+    if (amount <= 0) return true;
+    try {
+      const { error } = await admin.rpc("release_listing_usage", {
+        p_user_id: userId,
+        p_release: amount,
+        p_daily_tracking: true,
+      });
+      if (error) { reportError("release_listing_usage failed", error, { userId, amount }); return false; }
+      return true;
+    } catch (error) {
+      reportError("release_listing_usage failed", error, { userId, amount });
+      return false;
+    }
   }
 
   const { data: reserveRows, error: reserveError } = await admin.rpc("reserve_listing_usage", {

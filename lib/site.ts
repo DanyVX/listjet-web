@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 // Set NEXT_PUBLIC_SITE_URL once the custom domain is attached; the Vercel
 // subdomain stays as the fallback so nothing breaks before then.
 export const SITE_URL =
-  process.env.NEXT_PUBLIC_SITE_URL ?? "https://listjet-web.vercel.app";
+  process.env.NEXT_PUBLIC_SITE_URL?.trim() || "https://listjet-web.vercel.app";
 
 /**
  * Support inbox. One constant so changing it is one edit, not a grep
