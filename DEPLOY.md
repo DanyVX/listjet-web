@@ -96,6 +96,9 @@ delay would be a bad first impression for paying customers.
 - [ ] `supabase-migration-daily-usage.sql` applied, THEN `supabase-migration-atomic-usage.sql` (order matters)
 - [ ] `supabase-migration-generation-jobs.sql` applied — the current generation path needs it
 - [ ] `supabase-migration-store-defaults.sql` applied
+- [ ] `supabase-migration-dedupe-lifecycle.sql` applied and verified on staging
+- [ ] `supabase-migration-job-cancellation.sql` applied and verified on staging
+- [ ] Drain active jobs; deploy the updated Python worker before the updated web app, then test cancellation in staging (older workers cannot read the new flag)
 - [ ] Python service has `SUPABASE_URL` (bare, no trailing `/rest/v1`) and `SUPABASE_SERVICE_ROLE_KEY`, and `/health` reports `worker.enabled: true`
 - [ ] Every env var in `.env.local.example` set in Vercel with real values
 - [ ] `NEXT_PUBLIC_PADDLE_ENV=production` and Paddle account approved for live mode

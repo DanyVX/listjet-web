@@ -79,10 +79,9 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     // Fell through: the worker claimed it first. Treat as running.
   }
 
-  const progress = (job.progress as Record<string, unknown> | null) ?? {};
   const { error: flagError } = await admin
     .from("generation_jobs")
-    .update({ progress: { ...progress, cancel_requested: true } })
+    .update({ cancel_requested: true })
     .eq("id", id)
     .eq("status", "running");
 
