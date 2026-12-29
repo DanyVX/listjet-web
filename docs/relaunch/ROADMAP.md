@@ -2,6 +2,9 @@
 
 **Target:** paid pilot and then public relaunch of ListJet. **Scope:** both repos, database, infrastructure, authorization/compliance, user journey, commerce and operations. Every task below has acceptance evidence; record progress by ID in PROGRESS.md. Estimates are engineering effort bands, not calendar commitments; cloud/owner/policy approval lead times unknown. Do not leapfrog safety gates for speed.
 
+## Owner review update — Oracle and optional browser provider
+Planning freeze: do not implement or deploy until owner gives go-ahead. [TWO_AGENT_EXECUTION.md](TWO_AGENT_EXECUTION.md) defines work ownership/waves; [ORACLE_AND_API_CAPACITY_PLAN.md](ORACLE_AND_API_CAPACITY_PLAN.md) defines preferred staging and verified upstream budget requirements; [PLAYWRIGHT_PROVIDER_PLAN.md](PLAYWRIGHT_PROVIDER_PLAN.md) adds a permission-gated optional source adapter with fixture-only development initially. No eBay browser fallback for quota/rejection. Source-neutral catalog/approved API workflow is P0; optional browser provider stays disabled unless R03 rights review and R08/R14 acceptance complete and owner approves. It must not delay a catalog-first launch. This does not authorize a universal scraper or new production behavior.
+
 ## Execution model
 Priority P0 = no sale without it. P1 = required unless explicitly removed from advertised scope with owner-approved decision. P2 = defer. Start lowest-ID feasible task; dependencies define critical path. Parallelize independent tasks if supported by the environment and explicitly authorized; avoid simultaneous conflicting schema/code updates. Branch/PR per task or tightly coupled group. Update docs after each session. A task is VERIFIED only with evidence per QA.md. Use redacted evidence in these public repos.
 

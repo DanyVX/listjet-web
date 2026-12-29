@@ -2,6 +2,9 @@
 
 Last updated: 2026-12-29 (planning baseline). Keep this file updated in every meaningful PR/session. This is a public repository: use sanitized evidence only, no secrets or private financial/customer details.
 
+## Planning hold (owner requested before execution)
+Do not begin implementation or provisioning until Danial explicitly authorizes start. Review [TWO_AGENT_EXECUTION.md](TWO_AGENT_EXECUTION.md), [PLAYWRIGHT_PROVIDER_PLAN.md](PLAYWRIGHT_PROVIDER_PLAN.md) and [ORACLE_AND_API_CAPACITY_PLAN.md](ORACLE_AND_API_CAPACITY_PLAN.md). Open PR #51 contains this plan; #50 contains separate R00/R01 execution evidence and must be reconciled with this record before further work. No live source access or application deployment by this planning round.
+
 ## Next action
 **R00 then R01 and R02/R03 in parallel where available.** Read both repos' AGENTS.md, verify main/CI vs baseline, set up test environment and reproduce core issues. Do not write production data or subscribe to services. If unable to clone, use GitHub connector and CI, document local limitations. If infra access is missing, continue local fixtures, DB migration design and money path regression tests; consolidate any necessary owner permissions instead of asking repetitive questions.
 
@@ -60,3 +63,8 @@ NOT_STARTED = not executed; IN_PROGRESS = actively worked; BLOCKED = specific ex
 - Gates completed, remaining defects, risks, rollback and compatible deploy order
 - Blocker (if any), precise missing access/approval and independent work possible
 - One clear next action. Never mark verified based on code existence or assertions alone.
+
+## Planning checkpoint — 2026-12-29, R03/R14 / PR #51
+- Owner selected Oracle as first candidate and requested optional Playwright backup and two-agent work allocation, but asked to review documentation before execution. Oracle/eBay rights/limits, account eligibility and ARM64 runtime are UNVERIFIED. No new product implementation or tests ran. No production mutations, secrets, spending or external provider retrieval.
+- Documentation on relaunch/r14-aws-feasibility: source/provider contract, failure routing, security controls, test/rollback gates, Oracle/eBay capacity plan and agent ownership. Existing API #31 evidence remains synthetic core only; #30/#49 reliability drafts and #50 checkpoint must be reviewed. R03/R14 remain partial/planned, browser feature OFF; no product gates completed.
+- Next: owner review/go-ahead, then Wave 0 dual baseline and shared contract freeze; authorization is required for any external source or live service. Reconcile current main/PRs; Agent B maintains canonical checkpoint after A's evidence. Rollback this documentation by reverting its commits.

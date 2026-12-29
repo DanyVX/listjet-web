@@ -2,6 +2,9 @@
 
 **Program baseline:** 2026-12-29. **Objective:** restore the previously tested ListJet workflow, verify the 200+ listing blocker is actually solved, and safely relaunch a paid product. Do not rebuild the product merely because it has been idle.
 
+## Current owner instruction — planning freeze
+Implementation is paused pending the owner's explicit go-ahead. The Oracle-first proposal, permission-gated Playwright provider and two-agent work allocation are on web PR [#51](https://github.com/DanyVX/listjet-web/pull/51). This is not approval to provision infrastructure, scrape any website, spend or deploy. When starting, read [TWO_AGENT_EXECUTION.md](TWO_AGENT_EXECUTION.md) first for ownership and synchronization and [PLAYWRIGHT_PROVIDER_PLAN.md](PLAYWRIGHT_PROVIDER_PLAN.md) for the source contract and security boundaries. Read [ORACLE_AND_API_CAPACITY_PLAN.md](ORACLE_AND_API_CAPACITY_PLAN.md) for hosting and eBay quota decisions. See [FREE_HOSTING_COMPARISON.md](FREE_HOSTING_COMPARISON.md) and [AWS_FEASIBILITY.md](AWS_FEASIBILITY.md) for evidence and fallback candidates. Main may lag pending documentation PRs; inspect #50 and #51 before execution.
+
 ## Read in order
 1. [PROGRESS.md](PROGRESS.md) — live checkpoint, current task and handoff rule.
 2. [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) — product, history, architecture, baseline and current capabilities.
