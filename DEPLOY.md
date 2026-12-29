@@ -1,5 +1,7 @@
 # ListJet Web — Deploy & Launch Guide
 
+> **Current relaunch:** Follow the [operations runbook](docs/relaunch/OPERATIONS.md) and [release gates](docs/relaunch/ROADMAP.md) first. The historical steps below describe configuration, not authorization to replay production migrations or charge a customer. Inventory the existing schema and rehearse on staging with backups.
+
 ## Run locally
 ```bash
 npm install
@@ -30,7 +32,7 @@ app needs Supabase auth to work at all past the marketing pages.
    actually breaks if reversed:
    `generation-runs`, `run-items`, `dedupe-registry`, `csv-storage`,
    `stores`, `inventory-items`, `inventory-watch`, `category-rules`,
-   `uk-marketplace`, `generation-jobs`, `store-defaults`.
+   `uk-marketplace`, `generation-jobs`, `store-defaults`, `dedupe-lifecycle`.
 
    `generation-jobs` is required for the current generation path — the
    web app enqueues into `generation_jobs` and the Python worker claims
@@ -96,8 +98,9 @@ delay would be a bad first impression for paying customers.
 - [ ] `supabase-migration-daily-usage.sql` applied, THEN `supabase-migration-atomic-usage.sql` (order matters)
 - [ ] `supabase-migration-generation-jobs.sql` applied — the current generation path needs it
 - [ ] `supabase-migration-store-defaults.sql` applied
+- [ ] `supabase-migration-dedupe-lifecycle.sql` applied after dedupe registry and generation jobs; verify export RPC, job quota/error columns and RLS
 - [ ] Python service has `SUPABASE_URL` (bare, no trailing `/rest/v1`) and `SUPABASE_SERVICE_ROLE_KEY`, and `/health` reports `worker.enabled: true`
-- [ ] Every env var in `.env.local.example` set in Vercel with real values
+- [ ] Required environment variables set for the correct environment; optional integrations only if used
 - [ ] `NEXT_PUBLIC_PADDLE_ENV=production` and Paddle account approved for live mode
 - [ ] Live-mode webhook destination created in Paddle, pointing at your real domain
 - [ ] Full loop tested end-to-end in **sandbox**: signup → checkout → webhook → plan active → generate a listing → cancel → plan reverts

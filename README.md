@@ -1,5 +1,7 @@
 # ListJet — web
 
+> **Relaunch program:** Before making changes, read [AGENTS.md](AGENTS.md), [start here](docs/relaunch/START_HERE.md), and the [current checkpoint](docs/relaunch/PROGRESS.md). The [roadmap](docs/relaunch/ROADMAP.md) is the canonical plan across both repositories.
+
 Next.js 15 (App Router) front end and API for ListJet: bulk eBay listing
 generation. Talks to Supabase for auth/data, Paddle for billing, and the
 Python service in `listjet-api` for the actual generation pipeline.
@@ -98,9 +100,7 @@ there is no second copy to keep in sync.
 
 ## Migration order
 
-Run these in the Supabase SQL editor, in this order. Several are
-order-dependent and running them out of sequence fails or silently does
-the wrong thing.
+For a fresh disposable database, follow this dependency order. On an existing database, first inspect applied migrations, take a verified backup, and rehearse missing changes in staging using the [recovery runbook](docs/relaunch/OPERATIONS.md). Do not blindly replay scripts or change existing data.
 
 1. `supabase-schema.sql` — base tables
 2. `supabase-migration-launch.sql` — the `users` id/plan fixes
@@ -119,9 +119,9 @@ the wrong thing.
 13. `supabase-migration-uk-marketplace.sql`
 14. `supabase-migration-generation-jobs.sql` — the job queue
 15. `supabase-migration-store-defaults.sql` — per-store defaults + welcome-email stamp
+16. **`supabase-migration-dedupe-lifecycle.sql`** — dedupe states, export RPC and job quota/error columns; requires dedupe registry and generation jobs
 
-Every file is idempotent (`if not exists` / `or replace`), so re-running
-one is safe.
+Do not assume all scripts are idempotent. Some policies and legacy schema changes need explicit inspection before re-running.
 
 ---
 
