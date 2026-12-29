@@ -15,6 +15,7 @@ Decisions below are recommendations for execution and scope recorded 2026-12-29.
 | D09 | Feature scope core source/price/review/export, account/billing and recovery; direct upload/new marketplaces/AI autonomy not needed before launch. Hide unverified advertised features. | Recommended |
 | D10 | Local/staging tests and routine reversible implementation do not require repeated owner context; future agents use repo docs. Actual tool permissions, provider access, production mutations, payments, spending, external terms and destructive changes still require legitimate authorization. | Adopted |
 | D11 | Existing repos are public. No real secrets, PII, account IDs, payment details, supplier protected media or private operational logs in Git. Keep sanitized evidence. | Mandatory |
+| D13 | Retain the current generation core: 8 synthetic cases at 25/200/201/500 in both modes pass, including actual CSV and validation. Focus debugging on upstream paging, transport, job persistence, timing and quota before changing architecture. Reassess on real evidence; no live claim. | Provisional, R01 checkpoint / API PR #31 |
 | D12 | First paid pilot 3–5 sellers, then aim for 5 satisfied paying customers; no revenue guarantee; metrics are goals, not facts. | Proposed |
 
 ## Owner decision requests (not a request to stop all work)
