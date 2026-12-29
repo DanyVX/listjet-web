@@ -17,6 +17,10 @@ Decisions below are recommendations for execution and scope recorded 2026-12-29.
 | D11 | Existing repos are public. No real secrets, PII, account IDs, payment details, supplier protected media or private operational logs in Git. Keep sanitized evidence. | Mandatory |
 | D12 | First paid pilot 3–5 sellers, then aim for 5 satisfied paying customers; no revenue guarantee; metrics are goals, not facts. | Proposed |
 
+| D14 | Oracle A1 is preferred initial staging candidate, subject to actual eligibility, permitted commercial use, capacity, ARM64 tests, resource benchmarks and fallback restore. No provisioning or spend authorized. | Proposed, R14 |
+| D15 | Optional Playwright provider via source-neutral contract for explicitly permitted suppliers; default OFF, no eBay browser fallback for API quota/rejection; synthetic fixture development only until source approval. Catalog-first launch independent of browser. | Proposed, R03/R08 |
+| D16 | Two agents with exclusive API vs web/schema ownership, frozen cross-repo contract, paired PRs, canonical checkpoint maintained by Agent B. Owner explicitly requested planning before execution; pause implementation pending go-ahead. | Owner direction, planning only |
+
 ## Owner decision requests (not a request to stop all work)
 Only ask if unavailable from authorized context. Collect as one short list with options, consequences, and safe work that continues meanwhile: infrastructure access (secure invitation, not plaintext key); eBay approval/source rights and supported pilot segment; actual recurring spending limit and provider choice after benchmark; approved commercial tier and real checkout/pilot/release authority. No repeated generic "what is ListJet" or "may I fix code" questions.
 
